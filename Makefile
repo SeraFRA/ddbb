@@ -29,11 +29,11 @@ demo_mcp: prove/demo_mcp.c mcp_server.c json.c motore.c prefetch.c wal.c mcp_ser
 # gateway.c entra per il modo CLIENTE della lavagna [P10]: il lato
 # cliente del gateway e il file-porta derivato — la porta si paga solo
 # su Windows.
-prefetch_hook: prefetch_hook.c prefetch.c gateway_cliente.c json.c motore.c prefetch.h gateway.h json.h motore.h
-	$(CC) $(CFLAGS) -o $@ prefetch_hook.c prefetch.c gateway_cliente.c json.c motore.c $(LDLIBS) $(LIBS_PORTA)
+prefetch_hook: prefetch_hook.c prefetch_cliente.c gateway_cliente.c json.c motore.c prefetch.h gateway.h json.h motore.h
+	$(CC) $(CFLAGS) -o $@ prefetch_hook.c prefetch_cliente.c gateway_cliente.c json.c motore.c prefetch.c $(LDLIBS) $(LIBS_PORTA)
 
-demo_prefetch: prove/demo_prefetch.c prefetch.c json.c motore.c mcp_server.c wal.c prefetch.h json.h motore.h mcp_server.h wal.h
-	$(CC) $(CFLAGS) -o $@ prove/demo_prefetch.c prefetch.c json.c motore.c mcp_server.c wal.c $(LDLIBS)
+demo_prefetch: prove/demo_prefetch.c prefetch.c json.c motore.c mcp_server.c wal.c gateway.c gateway_cliente.c prefetch_cliente.c prefetch.h json.h motore.h mcp_server.h wal.h
+	$(CC) $(CFLAGS) -o $@ prove/demo_prefetch.c prefetch.c json.c motore.c mcp_server.c wal.c gateway.c gateway_cliente.c prefetch_cliente.c $(LDLIBS) $(LIBS_PORTA)
 
 # il banco multi-sessione (la gobba del cold start): N sessioni corte e
 # lunghe, prefetch on/off, il gate che decide se il gateway vale un mese

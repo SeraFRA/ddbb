@@ -183,6 +183,15 @@ size_t prefetch_predici_da_chiavi(const motore_risposta_t chiavi[],
                                   prefetch_predizione_t pred[],
                                   size_t max_pred);
 
+/* il produttore CLIENTE della lavagna [P10]: l'elenco si cammina a
+ * pagine dell'intervallo del filo (il cursore avanza, la lavagna e'
+ * intera, non la prima pagina) e il cuore predice sopra TUTTE le
+ * chiavi vive. Il db serve solo a trovare la porta del custode. */
+size_t prefetch_cliente_predici(const char *db, const char *traccia,
+                                size_t tlen,
+                                prefetch_predizione_t pred[],
+                                size_t max_pred);
+
 /* la STESSA predizione col Jaccard NUDO (senza i pesi del corpus
  * [P1]): l'ingresso della MISURA — quanto l'idf compra si dichiara
  * col nudo accanto, non a voce. Non e' un secondo motore: e' il
