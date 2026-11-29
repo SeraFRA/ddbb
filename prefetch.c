@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
+#include <math.h>
 #include <dirent.h>
 
 #include "prefetch.h"
@@ -53,16 +54,71 @@ static int char_token(int c)
 #define GRAMMI_SET_MAX 256
 
 static double jaccard_u16(const uint16_t *a, size_t na,
-                          const uint16_t *b, size_t nb)
+                          const uint16_t *b, size_t nb,
+                          const double *pesi)
 {
-    size_t i = 0, j = 0, inter = 0;
+    size_t i = 0, j = 0;
+    double inter = 0.0, uni = 0.0;
     while (i < na && j < nb) {
-        if (a[i] < b[j]) i++;
-        else if (a[i] > b[j]) j++;
-        else { inter++; i++; j++; }
+        if (a[i] < b[j]) {
+            uni += pesi ? pesi[a[i]] : 1.0;
+            i++;
+        } else if (a[i] > b[j]) {
+            uni += pesi ? pesi[b[j]] : 1.0;
+            j++;
+        } else {
+            double w = pesi ? pesi[a[i]] : 1.0;
+            uni += w;                   /* il gramma distinto conta UNA */
+            inter += w;
+            i++;
+            j++;
+        }
     }
-    size_t uni = na + nb - inter;
-    return uni ? (double)inter / (double)uni : 0.0;
+    for (; i < na; i++) uni += pesi ? pesi[a[i]] : 1.0;
+    for (; j < nb; j++) uni += pesi ? pesi[b[j]] : 1.0;
+    return uni > 0.0 ? inter / uni : 0.0;
+}
+
+/* i pesi del corpus [P1]: una passata conta in quante chiavi vive
+ * compare ogni bigramma (df), il peso e' log(n_chiavi / df) — il
+ * gramma comune a tutto l'elenco pesa quasi zero, il raro guida.
+ * Gramma assente dal corpus: peso 0, non puo' discriminare. Il
+ * corpus e' l'ELENCO DELLE CHIAVI del turno (mai la traccia, mai
+ * stato persistente [P1]): la tabella muore con la chiamata.
+ * NULL = corpus muto (OOM): il chiamante resta col nudo, fail-open. */
+#define GRAMMI_ALFABETO 65536           /* il gramma e' una coppia u8   */
+
+static size_t set_bigrammi(uint16_t *out, size_t cap,
+                           const char *testo, size_t len);
+
+static double *pesi_corpus(const motore_risposta_t chiavi[],
+                           size_t n_chiavi)
+{
+    uint32_t *df = calloc(GRAMMI_ALFABETO, sizeof *df);
+    if (!df)
+        return NULL;
+    uint16_t set[GRAMMI_SET_MAX];
+    for (size_t c = 0; c < n_chiavi; c++) {
+        size_t kl = chiavi[c].chiave_len;
+        if (kl == 0 || kl >= PREFETCH_CHIAVE_MAX)
+            continue;
+        size_t kn = set_bigrammi(set, GRAMMI_SET_MAX,
+                                 (const char *)chiavi[c].chiave, kl);
+        for (size_t g = 0; g < kn; g++)
+            if (df[set[g]] < n_chiavi)  /* saturo: non serve di piu'  */
+                df[set[g]]++;
+    }
+    double *pesi = malloc(GRAMMI_ALFABETO * sizeof *pesi);
+    if (!pesi) {
+        free(df);
+        return NULL;
+    }
+    const double peso_muto = log((double)n_chiavi); /* df floor 1 [P1] */
+    for (size_t g = 0; g < GRAMMI_ALFABETO; g++)
+        pesi[g] = df[g] ? log((double)n_chiavi / (double)df[g])
+                        : peso_muto;
+    free(df);
+    return pesi;
 }
 
 /* i bigrammi di un testo in un insieme ordinato e unico; il testo
@@ -127,14 +183,53 @@ size_t prefetch_predici(motore_t *m, const char *traccia, size_t tlen,
     return n;
 }
 
+/* il cuore [P10]: pesa = 1 attiva i pesi del corpus (l'idf del
+ * turno [P1]), pesa = 0 resta col Jaccard nudo (l'ingresso della
+ * MISURA). Una sola similarita': il flag non duplica niente. */
+static size_t predici_core(const motore_risposta_t chiavi[],
+                           size_t n_chiavi,
+                           const char *traccia, size_t tlen,
+                           prefetch_predizione_t pred[], size_t max_pred,
+                           int pesa);
+
 size_t prefetch_predici_da_chiavi(const motore_risposta_t chiavi[],
                                   size_t n_chiavi,
                                   const char *traccia, size_t tlen,
                                   prefetch_predizione_t pred[],
                                   size_t max_pred)
 {
+    return predici_core(chiavi, n_chiavi, traccia, tlen,
+                        pred, max_pred, 1);
+}
+
+size_t prefetch_predici_nudo(const motore_risposta_t chiavi[],
+                             size_t n_chiavi,
+                             const char *traccia, size_t tlen,
+                             prefetch_predizione_t pred[],
+                             size_t max_pred)
+{
+    return predici_core(chiavi, n_chiavi, traccia, tlen,
+                        pred, max_pred, 0);
+}
+
+/* il cuore [P10]: UNA sola similarita' — il flag `pesa` decide se i
+ * pesi del corpus parlano o se si resta col Jaccard nudo. */
+static size_t predici_core(const motore_risposta_t chiavi[],
+                           size_t n_chiavi,
+                           const char *traccia, size_t tlen,
+                           prefetch_predizione_t pred[],
+                           size_t max_pred, int pesa)
+{
     if (!chiavi || n_chiavi == 0 || !traccia || !pred || max_pred == 0)
         return 0;
+
+    /* i pesi del corpus, SE il turno li puo' pagare [P1]: sotto
+     * PREFETCH_IDF_MINIMO chiavi l'idf non significa niente e il
+     * pesato e' IDENTICO al nudo (pesi tutti 1) — si spegne da solo
+     * nel regime dove la gobba e' buona (3 chiavi, hit 1.00). */
+    double *pesi = NULL;
+    if (pesa && n_chiavi >= PREFETCH_IDF_MINIMO)
+        pesi = pesi_corpus(chiavi, n_chiavi);
 
     /* i token della traccia: inizio e fine, una passata sola */
     size_t cap_tok = 256;
@@ -143,6 +238,7 @@ size_t prefetch_predici_da_chiavi(const motore_risposta_t chiavi[],
     if (!tin || !tfi) {
         free(tin);
         free(tfi);
+        free(pesi);
         return 0;
     }
     size_t n_tok = 0, i = 0;
@@ -161,6 +257,7 @@ size_t prefetch_predici_da_chiavi(const motore_risposta_t chiavi[],
             if (!a || !b) {
                 free(a ? a : tin);
                 free(b ? b : tfi);
+                free(pesi);
                 return 0;
             }
             tin = a;
@@ -173,6 +270,7 @@ size_t prefetch_predici_da_chiavi(const motore_risposta_t chiavi[],
     if (n_tok == 0) {
         free(tin);
         free(tfi);
+        free(pesi);
         return 0;
     }
 
@@ -195,6 +293,7 @@ size_t prefetch_predici_da_chiavi(const motore_risposta_t chiavi[],
         free(wn);
         free(tin);
         free(tfi);
+        free(pesi);
         return 0;
     }
     for (size_t f = 0; f < n_finestre; f++) {
@@ -234,7 +333,7 @@ size_t prefetch_predici_da_chiavi(const motore_risposta_t chiavi[],
         double migliore = 0.0;
         for (size_t f = 0; f < n_finestre; f++) {
             double j = jaccard_u16(kset, kn, wset + f * GRAMMI_SET_MAX,
-                                   wn[f]);
+                                   wn[f], pesi);
             if (j > migliore)
                 migliore = j;
         }
@@ -270,6 +369,7 @@ size_t prefetch_predici_da_chiavi(const motore_risposta_t chiavi[],
     free(wn);
     free(tin);
     free(tfi);
+    free(pesi);
 
     /* ordina per confidenza discendente e taglia: le handle sono
      * poche e one-liner [P5] */
