@@ -52,4 +52,10 @@ bot_dev/
 # i worktree dei cantieri ad agenti (cap. 15): stanze di lavoro, non repo
 wt-*/
 
+# il banco della fase 2 gira in venv e niente di compilato entra nel repo
+__pycache__/
+gbench-study/
 
+
+
+gbench-study/

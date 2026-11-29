@@ -1,0 +1,263 @@
+# -*- coding: utf-8 -*-
+"""ddbb_memory: il plugin gBench della FASE 2 — la memoria esterna contro il contesto pieno.
+
+La tesi da misurare (capitolo 15 e oltre): un modello PICCOLO con una memoria
+esterna (ddbb) risolve i compiti di scoperta meglio e a minor costo di contesto
+che tenendo TUTTI i fatti in prompt. Due bracci, STESSI task (accoppiati):
+
+- "context-full": i fatti (100) dentro il prompt, il modello risponde nudo.
+- "ddbb": i fatti pre-caricati nel motore (via filo MCP, put per put), i tool
+  di lettura nel catalogo della richiesta: il modello deve SCOPRIRE.
+
+Il collaudo dell'onestà: il catalogo non è duplicato qui — arriva dal server
+stesso (tools/list); l'anello dei tool-call è quello di casa gBench
+(run_eval_suite col tool_executor); le chiamate partono dal filo VERO
+(il binario mcp_stdio: un oggetto JSON per riga, stdout è il filo).
+
+L'executor conta dal filo: quante chiamate, quante risposte d'errore (le
+lezioni di [M14] comprese: l'errore che insegna deve correggere in un giro).
+
+Uso:
+    gbench --evals-only --eval-plugins-dir banco --evals ddbb_memory \\
+           --remote-endpoint http://127.0.0.1:8000/v1 --tokenizer <model> \\
+           --max-output-tokens 4096
+
+Binario: DDBB_MCP_BIN (default: ./mcp_server compilato dalla repo, vedi Makefile).
+I task sono in INGLESE (terreno piu' facile per il piccolo; l'italiano e' un
+braccio futuro dichiarato), 100 fatti generati a seme fisso: riproducibili.
+"""
+
+import json
+import os
+import random
+import re
+import subprocess
+import tempfile
+import threading
+from typing import Any, Dict, List, Tuple
+
+from gbench.runners.eval_suites.base import run_eval_suite
+
+PILLAR = "7. DDBB EXTERNAL MEMORY (custom)"
+
+#: i tool di LETTURA esposti al modello (il catalogo di scrittura non serve
+#: al compito e affolla la finestra del piccolo — scelta DICHIARATA nel risultato)
+TOOL_LETTURA = ["get", "chiedi", "sbircia", "tutto_di", "presente"]
+
+SEME = 20261129
+
+
+# ------------------------------------------------------------ i fatti
+def _genera_fatti() -> List[Tuple[str, str]]:
+    """100 fatti a seme fisso: password, rinnovi, contatti. Riproducibili."""
+    rng = random.Random(SEME)
+    servizi = ["github", "aws", "figma", "notion", "slack", "linear", "vercel",
+               "stripe", "cloudflare", "dropbox", "zoom", "trello", "asana",
+               "gitlab", "bitbucket", "heroku", "netlify", "shopify", "airtable",
+               "databricks", "huggingface", "replicate", "posthog", "sentry",
+               "datadog", "grafana", "fly", "railway", "render", "supabase",
+               "planetscale", "neon", "pinecone", "weaviate", "qdrant", "twilio",
+               "resend", "postmark", "clerk", "auth0"]
+    consonanti = "bcdfghklmnprstvwz"
+    vocali = "aeiou"
+    fatti = []
+    for s in servizi:  # 40 password
+        pwd = "".join(rng.choice(consonanti if i % 2 == 0 else vocali)
+                      for i in range(8))
+        fatti.append((f"secrets/password-{s}", pwd))
+    abbonamenti = servizi[:30]  # 30 date di rinnovo
+    for s in abbonamenti:
+        mese = rng.randint(1, 12)
+        giorno = rng.randint(1, 28)
+        fatti.append((f"subscriptions/{s}-renewal", f"2027-{mese:02d}-{giorno:02d}"))
+    persone = ["john-smith", "maria-garcia", "li-wei", "anna-mueller",
+               "yuki-tanaka", "omar-hassan", "elena-petrova", "carlos-mendez",
+               "priya-sharma", "luc-dubois", "sofia-rossi", "kofi-mensah",
+               "ingrid-larsen", "ahmed-khalil", "mei-ling", "paulo-silva",
+               "sara-haddad", "dmitri-volkov", "emma-jones", "hiro-sato",
+               "nadia-cherif", "felix-keller", "ana-costa", "tariq-aziz",
+               "beatrice-moreau", "viktor-novak", "amina-diallo", "sean-murphy",
+               "chiara-bianchi", "ravi-patel"]
+    domini = ["gmail.com", "outlook.com", "proton.me", "fastmail.com", "hey.com"]
+    for p in persone:  # 30 email
+        nome = p.split("-")[0]
+        dom = rng.choice(domini)
+        fatti.append((f"contacts/{p}-email", f"{nome}.{p.split('-')[1]}@{dom}"))
+    return fatti
+
+
+def _genera_task(fatti: List[Tuple[str, str]], rng: random.Random) -> List[Dict[str, Any]]:
+    """48 task (16 per tipo), accoppiati: ogni task corre nei DUE bracci."""
+    pwd = [(k, v) for k, v in fatti if k.startswith("secrets/")]
+    sub = [(k, v) for k, v in fatti if k.startswith("subscriptions/")]
+    con = [(k, v) for k, v in fatti if k.startswith("contacts/")]
+    task = []
+    for k, v in rng.sample(pwd, 16):
+        svc = k.split("password-")[1]
+        task.append({"q": f"What is the password for my {svc} account?",
+                     "gold": v, "cat": "password"})
+    for k, v in rng.sample(sub, 16):
+        svc = k.split("subscriptions/")[1].split("-renewal")[0]
+        task.append({"q": f"When does my {svc} subscription renew?",
+                     "gold": v, "cat": "renewal"})
+    for k, v in rng.sample(con, 16):
+        nome = k.split("contacts/")[1].split("-email")[0].replace("-", " ")
+        task.append({"q": f"What is {nome}'s email address?",
+                     "gold": v, "cat": "contact"})
+    return task
+
+
+# ------------------------------------------------------------ il filo MCP
+class FiloMcp:
+    """Un client vero del nostro server stdio: un oggetto JSON per riga.
+    Parte SENZA file (motore vuoto in RAM): il db nasce col salva, e qui non
+    serve — il banco misura il filo, non la persistenza."""
+
+    def __init__(self, binario: str):
+        self.proc = subprocess.Popen(
+            [binario],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, text=True, bufsize=1)
+        self.lock = threading.Lock()
+        self.id = 0
+        self.chiamate = 0
+        self.errori = 0
+
+    def chiama(self, metodo: str, params: Dict[str, Any]) -> Dict[str, Any]:
+        with self.lock:
+            self.id += 1
+            req = {"jsonrpc": "2.0", "id": self.id, "method": metodo,
+                   "params": params}
+            assert self.proc.stdin is not None
+            self.proc.stdin.write(json.dumps(req) + "\n")
+            self.proc.stdin.flush()
+            assert self.proc.stdout is not None
+            riga = self.proc.stdout.readline()
+            if not riga:
+                raise RuntimeError("il filo MCP si e' chiuso")
+            return json.loads(riga)
+
+    def tool(self, nome: str, argomenti: Dict[str, Any]) -> str:
+        """tools/call: il payload del content[0].text, contato dal filo."""
+        with self.lock:
+            self.chiamate += 1
+        r = self.chiama("tools/call", {"name": nome, "arguments": argomenti})
+        testi = [c.get("text", "") for c in
+                 (r.get("result", {}).get("content") or [])]
+        payload = "\n".join(testi)
+        if r.get("result", {}).get("isError") or '"errore"' in payload:
+            with self.lock:
+                self.errori += 1
+        return payload or json.dumps(r)
+
+    def catalogo(self, nomi: List[str]) -> List[Dict[str, Any]]:
+        r = self.chiama("tools/list", {})
+        out = []
+        for t in r.get("result", {}).get("tools", []):
+            if t.get("name") not in nomi:
+                continue
+            out.append({"type": "function",
+                        "function": {"name": t["name"],
+                                     "description": t.get("description", ""),
+                                     "parameters": t.get("inputSchema",
+                                                         {"type": "object"})}})
+        return out
+
+    def chiudi(self):
+        try:
+            self.proc.stdin.close() if self.proc.stdin else None
+            self.proc.wait(timeout=5)
+        except Exception:
+            self.proc.kill()
+
+
+# ------------------------------------------------------------ il banco
+def run_ddbb_memory(model_name: str, base_url: str, concurrency: int,
+                    enable_thinking: bool = False, **kwargs) -> Dict[str, Any]:
+    binario = os.environ.get("DDBB_MCP_BIN", "mcp_server")
+    fatti = _genera_fatti()
+    rng = random.Random(SEME)
+    task = _genera_task(fatti, rng)
+
+    # il limite si sparte sui TASK, non sui campioni: i due bracci restano
+    # accoppiati (metà limit per braccio, stessa domanda da entrambe le parti)
+    limit = kwargs.get("limit")
+    if limit is not None:
+        task = task[:max(1, int(limit) // 2)]
+    print(f"[ddbb_memory] {len(task)} task(s) x 2 bracci (context-full, ddbb) "
+          f"= {2 * len(task)} generations; {len(fatti)} fatti nel motore")
+
+    dir_tmp = tempfile.mkdtemp(prefix="ddbb_memory_")
+    del dir_tmp  # il motore e' in RAM: la tmp resta per i giorni in cui servira' un file
+    filo = FiloMcp(binario)
+    try:
+        # i fatti salgono dal filo VERO: put dopo put, come un cliente
+        for chiave, valore in fatti:
+            filo.tool("put", {"chiave": chiave, "valore": valore})
+        tools = filo.catalogo(TOOL_LETTURA)
+        print(f"[ddbb_memory] {len(fatti)} put caricate, catalogo: "
+              f"{[t['function']['name'] for t in tools]}")
+
+        appunti = "\n".join(f"{k}: {v}" for k, v in fatti)
+
+        campioni: List[Tuple[List[Dict[str, Any]], str, Dict[str, Any]]] = []
+        for t in task:
+            # braccio 1: TUTTO in contesto, modello nudo
+            campioni.append((
+                [{"role": "user", "content":
+                  f"Here are my notes:\n{appunti}\n\n"
+                  f"{t['q']}\nAnswer concisely: just the value."}],
+                t["gold"], {"category": "context-full"}))
+            # braccio 2: i fatti nel motore, i tool in catalogo, il LAYOUT
+            # dichiarato (come un sistema vero documenta la sua memoria:
+            # il braccio misura l'USO dei tool, non il dono delle chiavi)
+            campioni.append((
+                [{"role": "user", "content":
+                  "You have an external memory you can query with the provided "
+                  "tools. The memory layout is documented: keys look like "
+                  "secrets/password-<service>, subscriptions/<service>-renewal "
+                  "and contacts/<person>-email (all lowercase, hyphens). The "
+                  "memory search is SYNTACTIC, not semantic: if a query "
+                  "returns nothing, try another spelling. "
+                  f"{t['q']}\nAnswer concisely: just the value."}],
+                t["gold"], {"category": "ddbb", "tools": tools}))
+    finally:
+        pass  # il filo si chiude DOPO la corsa (l'executor lo usa)
+
+    def _eval(risposta: str, gold: str) -> bool:
+        return bool(risposta and gold.strip().lower()
+                    in risposta.strip().lower())
+
+    async def _executor(nome: str, args: Dict[str, Any]) -> str:
+        # gbench attende una coroutine: l'executor e' async; il filo MCP
+        # e' bloccante ma microsecondico (il costo del giro sta nel modello)
+        return filo.tool(nome, args)
+
+    risultato = run_eval_suite(
+        eval_name="ddbb_memory",
+        model_name=model_name,
+        base_url=base_url,
+        concurrency=concurrency,
+        samples=campioni,
+        eval_fn=_eval,
+        thinking=enable_thinking,
+        limit=None,  # il limite e' gia' nei task (bracci accoppiati)
+        max_output_tokens=kwargs.get("max_output_tokens"),
+        tool_executor=_executor,
+        max_tool_rounds=8,
+    )
+    filo.chiudi()
+    # il conto dal filo: chiamate, errori (l'errore che insegna [M14] compreso)
+    risultato["ddbb_memory"] = {
+        "task": len(task),
+        "fatti_nel_motore": len(fatti),
+        "bracci": ["context-full", "ddbb"],
+        "tool_esposti": [t["function"]["name"] for t in tools],
+        "tool_chiamate": filo.chiamate - len(fatti),  # le put del carico non contano
+        "tool_errori": filo.errori,
+        "lingua": "en (v1: terreno facile per il piccolo; it = braccio futuro)",
+    }
+    return risultato
+
+
+run_ddbb_memory.requires_tool_calling = True
