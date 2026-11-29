@@ -777,6 +777,7 @@ int main(void)
                " — l'idf del turno fila il rumore\n", n_nudo);
     }
 
+#ifndef _WIN32
     /* ---- [P10] il cliente della lavagna cammina l'elenco: il
      * cursore avanza a pagine, la lavagna e' INTERA. Prima del
      * cammino l'hook cliente vedeva UN batch (k=64): su 200 chiavi
@@ -883,6 +884,13 @@ int main(void)
         remove("banco12c.db.lock");
         remove("banco12c.db.porta");
     }
+#else
+    /* il gate del cammino vuole un custode FORK (POSIX): su Windows
+     * e' dichiarato e delegato alla CI, che gira su Linux — la
+     * stessa convenzione del caso due-processi [I11] */
+    printf("[P10] dichiarato su Windows: il custode e' un figlio\n"
+           "     fork (POSIX) — il gate gira in CI su Linux\n");
+#endif
 
     /* ---- [MISURA] i numeri del capitolo */
     printf("[MISURA] predici su 8 KB di traccia, consuma, tocca...\n");
