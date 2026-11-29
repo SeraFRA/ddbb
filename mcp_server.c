@@ -86,6 +86,20 @@
  *       senza fare indovinare. L'argomento required mancante e'
  *       l'errore che lo nomina. La SINTASSI resta severa: JSON rotto
  *       = -32700 e il filo non si rinnega [M1]; json.c non si tocca.
+ *  [M15] IL VERBO COMPOSITO: LA SCOPERTA IN UN GIRO (capitolo 15).
+ *       Per un modello piccolo OGNI giro e' una chance di fallire in
+ *       piu' [M2]: la scoperta completa di una chiave (valore,
+ *       dimensione, scadenza, vicini) costa oggi 3+ chiamate, qui ne
+ *       costa UNA. tutto_di(chiave, byte_max=0, vicini=8) porta: il
+ *       valore bounded come sbircia (il patto DICHIARATO: byte_totali
+ *       sempre, troncato sempre), la scadenza ASSOLUTA
+ *       (motore_scadenza: 0 = per sempre), e i vicini: le chiavi del
+ *       SUO namespace (prefisso fino all'ultima '/', inclusa — senza
+ *       '/' e' l'intera arena, dichiarato), se stessa compresa, in
+ *       ordine, SOLO I NOMI (i valori sono l'affare di sbircia/get:
+ *       qui sarebbero contesto sprecato), col totale vero anche oltre
+ *       il cap. Chiave assente -> null, come get [M4]; il colpo del
+ *       prefetcher [P7] si conta anche qui: leggere e' leggere.
  *  [I11] IL DB HA UN SOLO PADRONE, E LO DICE. (Numerato nella serie
  *       del motore perche' e' geometria dei processi sul db, ma il
  *       codice vive qui: il motore non conosce i file altrui, il
@@ -132,12 +146,16 @@
  *    testo da interpretare.
  *  - STREAM/HTTP: il canale e' stdio. Un secondo trasporto e' un
  *    secondo contratto [M1]: entra solo se un chiamante lo paga.
- *  - TUTTO_DI (il verbo composito): NON ENTRA ANCORA, e il motivo e'
- *    del motore, non del layer: vuole un'API del motore che non
- *    esiste (la lettura per segmenti di una chiave, senza caricare
- *    tutto il valore in memoria per poi tagliarlo). Quando l'API ci
- *    sara', il verbo sale in un capitolo suo; prima sarebbe una
- *    bugia di efficienza con la sostanza di una get.
+ *  - TUTTO_DI: ENTRATO (capitolo 15, [M15]) — e il motivo che lo
+ *    teneva fuori e' caduto, e va registrato: si credeva di dover
+ *    caricare tutto il valore per poi tagliarlo (una bugia di
+ *    efficienza con la sostanza di una get). Ma motore_get e' un
+ *    PUNTATORE nell'arena, non una copia: leggere 3584 byte per
+ *    mostrarne 128 non copia nulla, e il taglio lo fa il layer
+ *    [M12]. RESTA FUORI l'API di lettura per segmenti del motore
+ *    (un motore_leggi_da(offset, len)): a nessun tool di oggi serve;
+ *    se un giorno un valore sara' cosi' grosso che pure il puntatore
+ *    pesa nel gesto, entra col suo contratto, non prima.
  *  - PUT/GET DI MASSA: il carico iniziale costa N round-trip — e'
  *    il costo onesto dichiarato del modello (la scrittura passa
  *    dall'LLM); un tool "carica array" nasconderebbe il costo, non
@@ -842,6 +860,101 @@ static int tool_sbircia(mcp_t *s, const jval_t *arg, jbuf_t *out)
     return 0;
 }
 
+/* [M15] il verbo composito: la scoperta completa in UN giro — il
+ * valore col patto dichiarato [M12], la scadenza assoluta, i vicini
+ * del namespace. Chiave assente -> null, come get [M4]. */
+static int tool_tutto_di(mcp_t *s, const jval_t *arg, jbuf_t *out)
+{
+    size_t kl = 0;
+    const char *chiave = arg_stringa(out, arg, "chiave", &kl);
+    if (!chiave)
+        return 1;
+    double bd = 0;
+    if (arg_intero(out, arg, "byte_max",
+                   "un intero 0..1048576 (0 = nessun limite)",
+                   0.0, 1048576.0, 0, 0.0, &bd) != 0)
+        return 1;
+    double vd = 0;
+    if (arg_intero(out, arg, "vicini", "un intero 1..64",
+                   1.0, 64.0, 0, 8.0, &vd) != 0)
+        return 1;
+    uint32_t vl = 0;
+    const uint8_t *v = motore_get(s->mo, chiave, kl, &vl);
+    if (!v) {
+        JBUF_LIT(out, "null");        /* il silenzio e' onesto [M4] */
+        return 0;
+    }
+    /* leggere e' leggere, anche in un colpo solo: il colpo del
+     * prefetcher [P7] si conta anche qui */
+    if (s->pf)
+        prefetch_tocca(s->pf, chiave, kl, s->richieste);
+    size_t mostra = 0;
+    int troncato = 0;
+    taglia(vl, (size_t)bd, &mostra, &troncato);
+    uint32_t morte = 0;
+    int ha_scadenza = motore_scadenza(s->mo, chiave, kl, &morte) ==
+                      MOTORE_OK;
+    /* la scadenza non puo' mancare a una chiave che la get ha appena
+     * restituito (stesso istante, l'orologio non si muove da solo
+     * [I8]): se manca e' un'anomalia di contratto, e si dice [M4],
+     * non si tace e non si inventa */
+    /* il namespace: prefisso fino all'ultima '/', inclusa (senza '/'
+     * e' "" = l'intera arena, dichiarato in description [M15]) */
+    size_t plen = 0;
+    for (size_t i = kl; i > 0; i--) {
+        if (chiave[i - 1] == '/') {
+            plen = i;
+            break;
+        }
+    }
+    char *tetto = malloc(plen + 4);
+    if (!tetto) {
+        payload_errore(out, -32603, "memoria finita per i vicini");
+        return 1;
+    }
+    memcpy(tetto, chiave, plen);
+    memset(tetto + plen, 0xFF, 4);   /* l'idioma di casa (prefetch.c):
+                                      * chiavi ASCII, 4 volte 0xFF e' */
+    motore_risposta_t risp[64];     /* oltre ogni chiave del prefisso */
+    size_t totali = 0;
+    size_t n = motore_intervallo(s->mo, chiave, plen, tetto, plen + 4,
+                                 (size_t)vd, risp, &totali, NULL);
+    free(tetto);
+    JBUF_LIT(out, "{\"chiave\":\"");
+    jbuf_testo(out, chiave, kl);
+    JBUF_LIT(out, "\",\"valore\":\"");
+    jbuf_testo(out, (const char *)v, mostra);
+    JBUF_LIT(out, "\",\"byte_totali\":");
+    jbuf_num(out, (double)vl);
+    JBUF_LIT(out, ",\"troncato\":");
+    /* MAI un ternario di literal dentro JBUF_LIT: sizeof("true":"false")
+     * degrada a sizeof(char*) e il buffer ingoia NUL — la storia sta in
+     * post-mortem.md; qui il ramo si scrive esplicito */
+    if (troncato)
+        JBUF_LIT(out, "true");
+    else
+        JBUF_LIT(out, "false");
+    JBUF_LIT(out, ",\"scadenza\":");
+    if (ha_scadenza)
+        jbuf_num(out, (double)morte);
+    else
+        JBUF_LIT(out, "null");      /* l'anomalia dichiarata, mai taciuta */
+    JBUF_LIT(out, ",\"vicini\":{\"prefisso\":\"");
+    jbuf_testo(out, chiave, plen);
+    JBUF_LIT(out, "\",\"totali\":");
+    jbuf_num(out, (double)totali);
+    JBUF_LIT(out, ",\"trovate\":[");
+    for (size_t i = 0; i < n; i++) {
+        if (i)
+            JBUF_LIT(out, ",");
+        JBUF_LIT(out, "\"");
+        jbuf_testo(out, (const char *)risp[i].chiave, risp[i].chiave_len);
+        JBUF_LIT(out, "\"");
+    }
+    JBUF_LIT(out, "]}}");
+    return 0;
+}
+
 static int tool_chiedi(mcp_t *s, const jval_t *arg, jbuf_t *out)
 {
     size_t ql = 0;
@@ -1183,6 +1296,25 @@ static const tool_t CATALOGO[] = {
   "\"byte del valore da mostrare (1..4096; default 128)\"}"
   "},\"required\":[\"chiave\"]}",
   tool_sbircia },
+
+{ "tutto_di",
+  "La scoperta completa di una chiave in UNA chiamata: per un modello "
+  "piccolo ogni giro in piu' e' una chance di fallire in piu'. Torna "
+  "valore, dimensione totale (byte_totali), troncato, scadenza "
+  "assoluta in tick (0 = per sempre) e i vicini: le chiavi del SUO "
+  "namespace (prefisso fino all'ultima '/'; senza '/' e' l'intera "
+  "arena), se stessa compresa, in ordine, SOLO I NOMI — i valori sono "
+  "l'affare di sbircia/get. byte_max limita il valore (0 = nessun "
+  "limite); vicini quanti nomi al massimo (1..64, default 8), col "
+  "totale vero anche oltre il cap. Chiave assente -> null.",
+  "{\"type\":\"object\",\"properties\":{"
+  "\"chiave\":{\"type\":\"string\"},"
+  "\"byte_max\":{\"type\":\"integer\",\"description\":"
+  "\"byte del valore da mostrare (0..1048576; 0 = nessun limite)\"},"
+  "\"vicini\":{\"type\":\"integer\",\"description\":"
+  "\"max nomi di vicini (1..64; default 8)\"}"
+  "},\"required\":[\"chiave\"]}",
+  tool_tutto_di },
 
 { "chiedi",
   "La domanda probabile: fino a k (intero 1..8, default 8) risposte "

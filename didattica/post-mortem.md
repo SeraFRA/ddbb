@@ -168,6 +168,25 @@ repo viaggiano a CRLF e il pattern viaggiava a LF. Rifatta
 `\r?\n`-agnostica. Lezione: i pattern di testo su file altrui non
 assumono mai il fine-riga.
 
+**Il ternario dentro la macro** — capitolo 15, `tutto_di`. Il gate
+[M15] appena nato rosseggiava con un sintomo da autopsia: il payload
+arrivava TRONCATO a meta', esattamente dopo `"troncato":false`. Il
+colpevole era nella riga piu' innocente: `JBUF_LIT(out, troncato ?
+"true" : "false")`. La macro e' `jbuf_add(b, lit, sizeof(lit) - 1)`,
+pensata per un literal: `sizeof` legge la lunghezza COMPILE-TIME
+della stringa. Ma un ternario di due literal con lunghezze DIVERSE
+("true" e' char[5], "false" e' char[6]) degrada a `char *`: e
+`sizeof(char *)` e' la larghezza del puntatore (8 su x64). Il buffer
+si e' bevuto 7 byte da una stringa che ne vale 6: i due NUL di coda
+sono finiti DENTRO il payload, e il JSON e' morto di NUL incorporato
+— json_parse lo dichiara rotto, la stampa si ferma al silenzio. Il
+fix e' il ramo esplicito (`if`/`else` con due JBUF_LIT separati), e
+il commento dov'era il bug. Lezione: una macro che legge `sizeof`
+dell'argomento e' un contratto implicito — il letterale singolo —
+che un'espressione apparentemente equivalente rompe in silenzio;
+quando la macro assorbe `sizeof`, dentro ci va un nome, non un
+calcolo.
+
 ---
 
 *Fine del registro fino al 23-11-2026. Le voci nuove entrano in italiano

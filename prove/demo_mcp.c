@@ -43,6 +43,12 @@
  *              2.5); il required mancante lo nomina (chiave); chi
  *              manca prende il default, la sintassi resta severa
  *              (il JSON rotto e' il gate [M1], e non si tocca)
+ *   GATE [M15] tutto_di (capitolo 15): UNA risposta con valore,
+ *              byte_totali, troncato, scadenza assoluta (1010 col
+ *              clock a 1000 e ttl 10) e i vicini del namespace
+ *              (solo i nomi, la forestiera esclusa, totale 4);
+ *              byte_max taglia e dichiara; il cap dei vicini non
+ *              mente sul totale; chiave assente -> null
  *   GATE [I11] il secondo opener dello stesso db cade ad alta voce;
  *              la sua caduta non acceca il primo; chiuso il primo,
  *              il secondo ci riesce (il caso due-processi lo prova
@@ -320,8 +326,8 @@ int main(void)
     printf("[M8] tools/list: i limiti dichiarati nella description...\n");
     r = chiama(s, "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}");
     const jval_t *tools = json_get(json_get(r, "result"), "tools");
-    if (!tools || tools->tipo != J_ARR || tools->n != 11) {
-        fprintf(stderr, "GATE ROTTO: attesi 11 tool, trovati %zu\n",
+    if (!tools || tools->tipo != J_ARR || tools->n != 12) {
+        fprintf(stderr, "GATE ROTTO: attesi 12 tool, trovati %zu\n",
                 tools ? tools->n : (size_t)0);
         return 1;
     }
@@ -1091,6 +1097,145 @@ int main(void)
         printf("     k=2.5, k=\"otto\", chiave e byte_max fuori: quattro"
                " errori che insegnano;\n     chi manca prende il default;"
                " la sintassi resta severa (-32700: gate [M1])\n");
+    }
+
+    /* ---- [M15] tutto_di: la scoperta completa in UN giro (cap. 15) */
+    printf("[M15] tutto_di: valore, dimensione, scadenza e vicini"
+           " in UNA chiamata...\n");
+    {
+        int ie = 0;
+        /* l'orologio e' del chiamante [I8]: il gate lo fissa, cosi' la
+         * scadenza attesa e' un numero, non una speranza */
+        jval_t *p = tool(s, "avanza", "{\"adesso\":1000}");
+        json_libera(p);
+        p = tool_e(s, "put",
+                   "{\"chiave\":\"in-corso/cap15-x\",\"valore\":"
+                   "\"il verbo composito\",\"ttl\":10}", &ie);
+        if (ie) {
+            fprintf(stderr, "GATE [M15] ROTTO: la put di cap15-x\n");
+            return 1;
+        }
+        json_libera(p);
+        const char *fratelli[3] = { "cap15-a", "cap15-b", "cap15-c" };
+        for (int i = 0; i < 3; i++) {
+            char args[128];
+            snprintf(args, sizeof args,
+                     "{\"chiave\":\"in-corso/%s\",\"valore\":"
+                     "\"fratello %d\"}", fratelli[i], i);
+            p = tool_e(s, "put", args, &ie);
+            if (ie) {
+                fprintf(stderr, "GATE [M15] ROTTO: la put del fratello"
+                                " %s\n", fratelli[i]);
+                return 1;
+            }
+            json_libera(p);
+        }
+        p = tool_e(s, "put",
+                   "{\"chiave\":\"nota/forestiera-cap15\",\"valore\":"
+                   "\"non e' un vicino\"}", &ie);
+        if (ie) {
+            fprintf(stderr, "GATE [M15] ROTTO: la put della forestiera"
+                            "\n");
+            return 1;
+        }
+        json_libera(p);
+
+        size_t plen = 0;
+        p = tool_misurato(s, "tutto_di",
+                          "{\"chiave\":\"in-corso/cap15-x\"}",
+                          &ie, &plen);
+        if (ie) {
+            fprintf(stderr, "GATE [M15] ROTTO: tutto_di rifiuta\n");
+            return 1;
+        }
+        size_t vlen = 0;
+        (void)json_str(json_get(p, "valore"), &vlen);
+        int v = 0;
+        double bt = json_num(json_get(p, "byte_totali"), &v);
+        double scad = json_num(json_get(p, "scadenza"), NULL);
+        if (vlen != 18 || !v || bt != 18.0 || e_vero(p, "troncato") ||
+                scad != 1010.0) {
+            fprintf(stderr, "GATE [M15] ROTTO: il patto del valore non"
+                    " tiene (vlen %zu, bt %f, scadenza %f)\n",
+                    vlen, bt, scad);
+            return 1;
+        }
+        const jval_t *vic = json_get(p, "vicini");
+        size_t plen_pref = 0;
+        const char *pref = json_str(json_get(vic, "prefisso"),
+                                   &plen_pref);
+        const jval_t *tro = json_get(vic, "trovate");
+        double tot = json_num(json_get(vic, "totali"), NULL);
+        if (!pref || plen_pref != 9 || strncmp(pref, "in-corso/", 9) ||
+                !tro || tro->tipo != J_ARR || tro->n != 4 ||
+                tot != 4.0) {
+            fprintf(stderr, "GATE [M15] ROTTO: i vicini non sono il"
+                            " namespace dichiarato\n");
+            return 1;
+        }
+        for (size_t i = 0; i < tro->n; i++) {
+            size_t cl = 0;
+            const char *ck = json_str(tro->figli[i], &cl);
+            if (!ck || strncmp(ck, "in-corso/", 9) != 0) {
+                fprintf(stderr, "GATE [M15] ROTTO: un vicino fuori"
+                                " namespace: %s\n", ck ? ck : "(niente)");
+                return 1;
+            }
+        }
+        printf("     scadenza 1010, prefisso in-corso/, 4 vicini:"
+               " UNA risposta di %zu byte contro i 3+ giri di get +"
+               " intervallo + niente scadenza\n", plen);
+        json_libera(p);
+
+        /* il valore bounded anche qui: byte_max taglia E dichiara */
+        p = tool(s, "tutto_di",
+                 "{\"chiave\":\"in-corso/cap15-x\",\"byte_max\":8}");
+        vlen = 0;
+        (void)json_str(json_get(p, "valore"), &vlen);
+        bt = json_num(json_get(p, "byte_totali"), &v);
+        if (vlen != 8 || !v || bt != 18.0 || !e_vero(p, "troncato")) {
+            fprintf(stderr, "GATE [M15] ROTTO: byte_max non taglia e"
+                            " non dichiara\n");
+            return 1;
+        }
+        json_libera(p);
+
+        /* il cap dei vicini: 2 nomi, ma il totale vero resta 4 */
+        p = tool(s, "tutto_di",
+                 "{\"chiave\":\"in-corso/cap15-x\",\"vicini\":2}");
+        tro = json_get(json_get(p, "vicini"), "trovate");
+        tot = json_num(json_get(json_get(p, "vicini"), "totali"), NULL);
+        if (!tro || tro->tipo != J_ARR || tro->n != 2 || tot != 4.0) {
+            fprintf(stderr, "GATE [M15] ROTTO: il cap dei vicini mente"
+                            " sul totale\n");
+            return 1;
+        }
+        json_libera(p);
+
+        /* chiave assente -> null, come get [M4] */
+        p = tool(s, "tutto_di", "{\"chiave\":\"in-corso/mai-nata\"}");
+        if (p->tipo != J_NULL) {
+            fprintf(stderr, "GATE [M15] ROTTO: il silenzio del nulla"
+                            " non e' onesto\n");
+            return 1;
+        }
+        json_libera(p);
+
+        /* pulizia: il banco non lascia figli nell'arena */
+        const char *pulizia[5] = { "in-corso/cap15-x", "in-corso/cap15-a",
+                                  "in-corso/cap15-b", "in-corso/cap15-c",
+                                  "nota/forestiera-cap15" };
+        for (int i = 0; i < 5; i++) {
+            char args[96];
+            snprintf(args, sizeof args, "{\"chiave\":\"%s\"}", pulizia[i]);
+            p = tool_e(s, "del", args, &ie);
+            json_libera(p);
+            if (ie) {
+                fprintf(stderr, "GATE [M15] ROTTO: la pulizia di %s\n",
+                        pulizia[i]);
+                return 1;
+            }
+        }
     }
 
     /* ---- [M1] i casi ostili del filo */
