@@ -30,6 +30,19 @@
  *              si rifiutano col codice -32602, non si troncano
  *   GATE [M11] il non-finito non sale sul filo: jbuf_num rifiuta
  *              inf/nan, il round-trip di 1e999 muore ad alta voce
+ *   GATE [M12] sbircia (capitolo 15): anteprima bounded 128/3584 col
+ *              troncato DICHIARATO e byte_totali esatti, payload
+ *              < 400 byte (la get cieca e' impossibile per
+ *              contratto); byte_max 4096 -> valore intero, troncato
+ *              falso; il default senza byte_max e' 128
+ *   GATE [M13] il budget byte_max su chiedi/intervallo: payload
+ *              <= cap con omissioni/troncamenti dichiarati (omessi,
+ *              troncato per voce); budget largo = identico a oggi
+ *   GATE [M14] il parsing indulgente SOLO semantico: l'errore che
+ *              insegna nomina l'argomento e RIMANDA il valore (k
+ *              2.5); il required mancante lo nomina (chiave); chi
+ *              manca prende il default, la sintassi resta severa
+ *              (il JSON rotto e' il gate [M1], e non si tocca)
  *   GATE [I11] il secondo opener dello stesso db cade ad alta voce;
  *              la sua caduta non acceca il primo; chiuso il primo,
  *              il secondo ci riesce (il caso due-processi lo prova
@@ -223,6 +236,55 @@ static jval_t *tool(mcp_t *s, const char *nome, const char *args)
     return p;
 }
 
+/* il payload di un tool CON LA SUA MISURA: la lunghezza del testo
+ * dentro il content. E' il metro del capitolo 15 — i byte che salgono
+ * nella finestra del modello sono la risorsa cara [M12][M13] */
+static jval_t *tool_misurato(mcp_t *s, const char *nome, const char *args,
+                             int *is_error, size_t *byte_payload)
+{
+    char req[4096];
+    snprintf(req, sizeof req,
+             "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\","
+             "\"params\":{\"name\":\"%s\",\"arguments\":%s}}",
+             nome, args);
+    size_t rl = 0;
+    char *grez = grezzo(s, req, &rl);
+    if (!grez) {
+        fprintf(stderr, "GATE ROTTO: nessuna risposta a: %.80s\n", req);
+        exit(1);
+    }
+    jval_t *risp = json_parse(grez, rl);
+    free(grez);
+    if (!risp) {
+        fprintf(stderr, "GATE ROTTO: risposta non-JSON\n");
+        exit(1);
+    }
+    const jval_t *ie = json_get(json_get(risp, "result"), "isError");
+    if (is_error)
+        *is_error = (ie && ie->tipo == J_BOOL && ie->booleano) ? 1 : 0;
+    const jval_t *content = json_get(json_get(risp, "result"), "content");
+    if (!content || content->tipo != J_ARR || content->n == 0) {
+        fprintf(stderr, "GATE ROTTO: envelope senza content\n");
+        exit(1);
+    }
+    size_t tl = 0;
+    const char *testo = json_str(json_get(content->figli[0], "text"), &tl);
+    if (!testo) {
+        fprintf(stderr, "GATE ROTTO: content senza text\n");
+        exit(1);
+    }
+    if (byte_payload)
+        *byte_payload = tl;
+    jval_t *p = json_parse(testo, tl);
+    if (!p) {
+        fprintf(stderr, "GATE ROTTO: payload non-JSON: %.*s\n",
+                (int)tl, testo);
+        exit(1);
+    }
+    json_libera(risp);
+    return p;
+}
+
 static int e_vero(const jval_t *oggetto, const char *chiave)
 {
     const jval_t *v = json_get(oggetto, chiave);
@@ -258,12 +320,12 @@ int main(void)
     printf("[M8] tools/list: i limiti dichiarati nella description...\n");
     r = chiama(s, "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}");
     const jval_t *tools = json_get(json_get(r, "result"), "tools");
-    if (!tools || tools->tipo != J_ARR || tools->n != 10) {
-        fprintf(stderr, "GATE ROTTO: attesi 10 tool, trovati %zu\n",
+    if (!tools || tools->tipo != J_ARR || tools->n != 11) {
+        fprintf(stderr, "GATE ROTTO: attesi 11 tool, trovati %zu\n",
                 tools ? tools->n : (size_t)0);
         return 1;
     }
-    int chiedi_visto = 0, presente_visto = 0;
+    int chiedi_visto = 0, presente_visto = 0, sbircia_visto = 0;
     for (size_t i = 0; i < tools->n; i++) {
         const jval_t *t = tools->figli[i];
         const char *nome = json_str(json_get(t, "name"), NULL);
@@ -277,8 +339,13 @@ int main(void)
             chiedi_visto = 1;
         if (strcmp(nome, "presente") == 0 && strstr(desc, "certamente"))
             presente_visto = 1;
+        /* [M12]: il limite dell'anteprima dichiarato in testa, nel
+         * canale che l'LLM legge davvero */
+        if (strcmp(nome, "sbircia") == 0 &&
+                strstr(desc, "ANTEPRIMA, NON TUTTO"))
+            sbircia_visto = 1;
     }
-    if (!chiedi_visto || !presente_visto) {
+    if (!chiedi_visto || !presente_visto || !sbircia_visto) {
         fprintf(stderr, "GATE [M8] ROTTO: i limiti non sono nella"
                         " description\n");
         return 1;
@@ -671,6 +738,359 @@ int main(void)
             return 1;
         }
         json_libera(p);
+    }
+
+    /* ---- [M12] sbircia: l'anteprima bounded (capitolo 15) — la
+     * finestra di contesto la decide il LAYER, non il modello */
+    printf("[M12] sbircia: 3584 byte di valore, 128 di anteprima...\n");
+    {
+        /* un valore che la get cieca spedirebbe intero nella finestra */
+        char grande[3585];
+        for (size_t i = 0; i < 3584; i++)
+            grande[i] = (char)('a' + (int)(i % 26));
+        grande[3584] = '\0';
+        char args[4096];
+        snprintf(args, sizeof args,
+                 "{\"chiave\":\"cap15/grande\",\"valore\":\"%s\"}",
+                 grande);
+        jval_t *p = tool(s, "put", args);
+        if (!e_vero(p, "scritto")) {
+            fprintf(stderr, "GATE ROTTO: la put del valore grande\n");
+            return 1;
+        }
+        json_libera(p);
+
+        int ie = 0;
+        size_t plen = 0;
+        p = tool_misurato(s, "sbircia",
+                          "{\"chiave\":\"cap15/grande\",\"byte_max\":128}",
+                          &ie, &plen);
+        if (ie) {
+            fprintf(stderr, "GATE [M12] ROTTO: sbircia ha detto errore\n");
+            return 1;
+        }
+        size_t vlen = 0;
+        (void)json_str(json_get(p, "valore"), &vlen);
+        int valido = 0;
+        double bt = json_num(json_get(p, "byte_totali"), &valido);
+        if (vlen != 128 || !valido || bt != 3584.0 ||
+                !e_vero(p, "troncato")) {
+            fprintf(stderr, "GATE [M12] ROTTO: anteprima %zu byte,"
+                            " totali %.0f, troncato %d\n",
+                    vlen, bt, e_vero(p, "troncato"));
+            return 1;
+        }
+        if (plen >= 400) {
+            fprintf(stderr, "GATE [M12] ROTTO: payload %zu byte >= 400:"
+                            " la finestra non e' bounded, la get cieca"
+                            " e' gratis\n", plen);
+            return 1;
+        }
+        printf("     anteprima 128/3584, troncato dichiarato:"
+               " payload %zu byte\n", plen);
+        json_libera(p);
+
+        /* il confronto onesto: la get cieca paga TUTTO il valore */
+        p = tool_misurato(s, "get", "{\"chiave\":\"cap15/grande\"}",
+                          &ie, &plen);
+        if (ie || plen < 3584) {
+            fprintf(stderr, "GATE [M12] ROTTO: la get non paga il"
+                            " valore intero\n");
+            return 1;
+        }
+        printf("     la get cieca della stessa chiave: %zu byte di"
+               " payload — l'economia del capitolo e' questa\n", plen);
+        json_libera(p);
+
+        /* byte_max 4096: il valore intero, e troncato FALSO — una
+         * risposta dichiarata, non un'assenza */
+        p = tool(s, "sbircia",
+                 "{\"chiave\":\"cap15/grande\",\"byte_max\":4096}");
+        vlen = 0;
+        (void)json_str(json_get(p, "valore"), &vlen);
+        bt = json_num(json_get(p, "byte_totali"), &valido);
+        if (vlen != 3584 || !valido || bt != 3584.0 ||
+                json_get(p, "troncato") == NULL ||
+                e_vero(p, "troncato")) {
+            fprintf(stderr, "GATE [M12] ROTTO: il valore intero non si"
+                            " dichiara non troncato\n");
+            return 1;
+        }
+        json_libera(p);
+
+        /* il default dichiarato: senza byte_max, 128 */
+        p = tool(s, "sbircia", "{\"chiave\":\"cap15/grande\"}");
+        vlen = 0;
+        (void)json_str(json_get(p, "valore"), &vlen);
+        if (vlen != 128 || !e_vero(p, "troncato")) {
+            fprintf(stderr, "GATE [M12] ROTTO: il default di byte_max"
+                            " non e' 128\n");
+            return 1;
+        }
+        json_libera(p);
+
+        /* e il silenzio resta onesto: chiave assente -> null [M4] */
+        p = tool(s, "sbircia", "{\"chiave\":\"cap15/inesistente\"}");
+        if (p->tipo != J_NULL) {
+            fprintf(stderr, "GATE [M12] ROTTO: il miss non e' null\n");
+            return 1;
+        }
+        json_libera(p);
+    }
+
+    /* ---- [M13] il budget: chiedi e intervallo si adattano e lo
+     * dichiarano (omessi + troncato per voce, mai bugie) */
+    printf("[M13] il budget byte_max: adattarsi e dichiararlo...\n");
+    {
+        int ie = 0;
+        size_t plen = 0;
+
+        /* il riferimento di chiedi: senza budget, il comportamento di
+         * sempre — stesse condizioni, stessa lista. La query e' un
+         * refuso a una cifra: 8 candidati vicini, come nel gate
+         * [M3] (la chiave esatta ne torna uno solo, e l'omissione
+         * non si puo' provare) */
+        jval_t *rif = tool(s, "chiedi", "{\"query\":\"u0010a\",\"k\":8}");
+        if (rif->tipo != J_ARR) {
+            fprintf(stderr, "GATE [M13] ROTTO: chiedi senza budget non"
+                            " e' piu' l'array di sempre\n");
+            return 1;
+        }
+        size_t n_rif = rif->n;
+        json_libera(rif);
+
+        /* budget piccolo: omissioni dichiarate, payload sotto il cap */
+        jval_t *p = tool_misurato(s, "chiedi",
+                "{\"query\":\"u0010a\",\"k\":8,\"byte_max\":200}",
+                &ie, &plen);
+        if (ie) {
+            fprintf(stderr, "GATE [M13] ROTTO: chiedi col budget ha"
+                            " detto errore\n");
+            return 1;
+        }
+        int valido = 0;
+        double om = json_num(json_get(p, "omessi"), &valido);
+        const jval_t *trovate = json_get(p, "trovate");
+        if (!valido || !trovate || trovate->tipo != J_ARR) {
+            fprintf(stderr, "GATE [M13] ROTTO: senza omessi/trovate"
+                            " la sagoma mente\n");
+            return 1;
+        }
+        if (plen > 200) {
+            fprintf(stderr, "GATE [M13] ROTTO: payload %zu oltre il"
+                            " budget 200\n", plen);
+            return 1;
+        }
+        if (trovate->n + (size_t)om != n_rif || om < 1.0) {
+            fprintf(stderr, "GATE [M13] ROTTO: mostrate %zu + omessi"
+                            " %.0f != candidati %zu (o niente"
+                            " omissione)\n",
+                    trovate->n, om, n_rif);
+            return 1;
+        }
+        printf("     chiedi budget 200: %zu voci, %.0f omesse,"
+               " payload %zu byte\n", trovate->n, om, plen);
+        json_libera(p);
+
+        /* il valore grande: la voce entra TRONCATA e lo dichiara */
+        p = tool_misurato(s, "chiedi",
+                "{\"query\":\"cap15/grande\",\"k\":8,\"byte_max\":300}",
+                &ie, &plen);
+        if (ie) {
+            fprintf(stderr, "GATE [M13] ROTTO: chiedi sul grande ha"
+                            " detto errore\n");
+            return 1;
+        }
+        trovate = json_get(p, "trovate");
+        if (!trovate || trovate->tipo != J_ARR || trovate->n == 0 ||
+                !e_vero(trovate->figli[0], "troncato")) {
+            fprintf(stderr, "GATE [M13] ROTTO: la voce grande non"
+                            " dichiara il troncamento\n");
+            return 1;
+        }
+        {
+            int v2 = 0;
+            double bt = json_num(json_get(trovate->figli[0],
+                                          "byte_totali"), &v2);
+            size_t vl = 0;
+            (void)json_str(json_get(trovate->figli[0], "valore"), &vl);
+            if (!v2 || bt != 3584.0 || vl == 0 || vl >= 3584) {
+                fprintf(stderr, "GATE [M13] ROTTO: il taglio non"
+                                " dichiara quanto resta\n");
+                return 1;
+            }
+            printf("     la voce grande: %zu/%.0f byte mostrati,"
+                   " troncato vero, payload %zu byte\n", vl, bt, plen);
+        }
+        if (plen > 300) {
+            fprintf(stderr, "GATE [M13] ROTTO: payload %zu oltre il"
+                            " budget 300\n", plen);
+            return 1;
+        }
+        json_libera(p);
+
+        /* budget largo: identico a oggi — stesse voci, valori interi,
+         * zero omissioni, nessun troncato dichiarato */
+        rif = tool(s, "chiedi", "{\"query\":\"cap15/grande\",\"k\":8}");
+        size_t n2 = rif->n;
+        size_t vl2 = 0;
+        if (n2 > 0)
+            (void)json_str(json_get(rif->figli[0], "valore"), &vl2);
+        json_libera(rif);
+        p = tool_misurato(s, "chiedi",
+                "{\"query\":\"cap15/grande\",\"k\":8,\"byte_max\":1048576}",
+                &ie, &plen);
+        if (ie) {
+            fprintf(stderr, "GATE [M13] ROTTO: chiedi col budget largo"
+                            " ha detto errore\n");
+            return 1;
+        }
+        om = json_num(json_get(p, "omessi"), &valido);
+        trovate = json_get(p, "trovate");
+        size_t vl = 0;
+        if (!valido || om != 0.0 || !trovate || trovate->n != n2) {
+            fprintf(stderr, "GATE [M13] ROTTO: budget largo != oggi"
+                            " (omessi %.0f, %zu vs %zu voci)\n",
+                    om, trovate ? trovate->n : (size_t)0, n2);
+            return 1;
+        }
+        (void)json_str(json_get(trovate->figli[0], "valore"), &vl);
+        if (json_get(trovate->figli[0], "troncato") != NULL ||
+                vl != vl2) {
+            fprintf(stderr, "GATE [M13] ROTTO: col budget largo la"
+                            " prima voce non e' quella di sempre\n");
+            return 1;
+        }
+        printf("     budget largo: identico a oggi (%d %s, valori"
+               " interi, zero omissioni)\n",
+               (int)n2, n2 == 1 ? "voce" : "voci");
+        json_libera(p);
+
+        /* intervallo col budget: il totale c'e' ancora, il batch si
+         * adatta e le omissioni si contano */
+        p = tool_misurato(s, "intervallo",
+                "{\"da\":\"u00100\",\"a\":\"u00199\",\"k\":32,"
+                "\"byte_max\":600}",
+                &ie, &plen);
+        if (ie) {
+            fprintf(stderr, "GATE [M13] ROTTO: intervallo col budget"
+                            " ha detto errore\n");
+            return 1;
+        }
+        double tot = json_num(json_get(p, "totali"), &valido);
+        om = json_num(json_get(p, "omessi"), &valido);
+        trovate = json_get(p, "trovate");
+        if (!valido || tot != 100.0 || !trovate ||
+                trovate->tipo != J_ARR) {
+            fprintf(stderr, "GATE [M13] ROTTO: intervallo senza totale"
+                            " o senza trovate\n");
+            return 1;
+        }
+        if (plen > 600) {
+            fprintf(stderr, "GATE [M13] ROTTO: payload %zu oltre il"
+                            " budget 600\n", plen);
+            return 1;
+        }
+        if (trovate->n + (size_t)om != 32 || om < 1.0) {
+            fprintf(stderr, "GATE [M13] ROTTO: intervallo %zu voci +"
+                            " %.0f omesse != 32\n", trovate->n, om);
+            return 1;
+        }
+        printf("     intervallo budget 600: %zu voci, %.0f omesse,"
+               " totali %.0f, payload %zu byte\n",
+                trovate->n, om, tot, plen);
+        json_libera(p);
+
+        /* e col budget largo l'intervallo resta quello di sempre */
+        rif = tool(s, "intervallo",
+                   "{\"da\":\"u00100\",\"a\":\"u00199\",\"k\":32}");
+        size_t nr = json_get(rif, "trovate")->n;
+        json_libera(rif);
+        p = tool_misurato(s, "intervallo",
+                "{\"da\":\"u00100\",\"a\":\"u00199\",\"k\":32,"
+                "\"byte_max\":1048576}",
+                &ie, &plen);
+        om = json_num(json_get(p, "omessi"), &valido);
+        trovate = json_get(p, "trovate");
+        if (!valido || om != 0.0 || !trovate || trovate->n != nr) {
+            fprintf(stderr, "GATE [M13] ROTTO: intervallo col budget"
+                            " largo != oggi\n");
+            return 1;
+        }
+        json_libera(p);
+        printf("     intervallo budget largo: identico a oggi"
+               " (%zu voci, zero omissioni)\n", nr);
+
+        /* il banco lascia il db come l'ha trovato */
+        p = tool(s, "del", "{\"chiave\":\"cap15/grande\"}");
+        if (!e_vero(p, "cancellata")) {
+            fprintf(stderr, "GATE ROTTO: la pulizia del valore grande\n");
+            return 1;
+        }
+        json_libera(p);
+    }
+
+    /* ---- [M14] il parsing indulgente: SOLO semantico, mai sintattico */
+    printf("[M14] il parsing indulgente: l'errore che insegna...\n");
+    {
+        /* il frazionario: l'errore nomina l'argomento E rimanda il
+         * valore ricevuto — auto-correzione a un giro */
+        int ie = 0;
+        jval_t *p = tool_e(s, "chiedi",
+                           "{\"query\":\"u00100\",\"k\":2.5}", &ie);
+        const char *err = json_str(json_get(p, "errore"), NULL);
+        if (!ie || !err || !strstr(err, "'k'") || !strstr(err, "2.5")) {
+            fprintf(stderr, "GATE [M14] ROTTO: k=2.5 non insegna:"
+                            " %s\n", err ? err : "(niente errore)");
+            return 1;
+        }
+        json_libera(p);
+
+        /* il required mancante: l'errore lo nomina */
+        p = tool_e(s, "get", "{}", &ie);
+        err = json_str(json_get(p, "errore"), NULL);
+        if (!ie || !err || !strstr(err, "chiave")) {
+            fprintf(stderr, "GATE [M14] ROTTO: il get senza chiave non"
+                            " nomina il colpevole\n");
+            return 1;
+        }
+        json_libera(p);
+
+        /* il range sbagliato insegna pure: il tetto dichiarato */
+        p = tool_e(s, "sbircia",
+                   "{\"chiave\":\"u00100\",\"byte_max\":5000}", &ie);
+        err = json_str(json_get(p, "errore"), NULL);
+        if (!ie || !err || !strstr(err, "byte_max") ||
+                !strstr(err, "5000")) {
+            fprintf(stderr, "GATE [M14] ROTTO: byte_max=5000 non"
+                            " insegna: %s\n", err ? err : "(niente)");
+            return 1;
+        }
+        json_libera(p);
+
+        /* e il tipo sbagliato pure: una stringa dove serve un intero */
+        p = tool_e(s, "chiedi",
+                   "{\"query\":\"u00100\",\"k\":\"otto\"}", &ie);
+        err = json_str(json_get(p, "errore"), NULL);
+        if (!ie || !err || !strstr(err, "'k'") || !strstr(err, "otto")) {
+            fprintf(stderr, "GATE [M14] ROTTO: k=\"otto\" non insegna:"
+                            " %s\n", err ? err : "(niente)");
+            return 1;
+        }
+        json_libera(p);
+
+        /* la cortesia e' solo per chi MANCA: senza k il default
+         * dichiarato, e nessun errore */
+        p = tool(s, "chiedi", "{\"query\":\"u00100\"}");
+        if (p->tipo != J_ARR) {
+            fprintf(stderr, "GATE [M14] ROTTO: il default di k rompe"
+                            " la risposta di sempre\n");
+            return 1;
+        }
+        json_libera(p);
+        printf("     k=2.5, k=\"otto\", chiave e byte_max fuori: quattro"
+               " errori che insegnano;\n     chi manca prende il default;"
+               " la sintassi resta severa (-32700: gate [M1])\n");
     }
 
     /* ---- [M1] i casi ostili del filo */
