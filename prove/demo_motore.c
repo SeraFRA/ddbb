@@ -1053,6 +1053,67 @@ static int autotest(void)
     }
 #endif
 
+    /* L: la scadenza di UNA chiave, il contratto del futuro "tutto_di":
+     * tick assoluto di morte per la viva (nata a 5 col ttl 10 -> 15),
+     * 0 per l'eterna (il server parte a tick 1: lo 0 non si raggiunge),
+     * MANCA per l'assente e per la gia' scaduta — e tick_morte si deve
+     * poter lasciare intatto su errore. Soglie esatte, niente medie. */
+    {
+        motore_t *v = motore_apri();
+        if (!v) {
+            printf("autotest FALLITO [L]: apri\n");
+            errori++;
+        } else {
+            motore_avanza(v, 5);                     /* il tick di nascita */
+            motore_put(v, "scadenza/viva", 12, "1", 1, 10);   /* muore al 15 */
+            motore_put(v, "scadenza/eterna", 14, "2", 1, 0);  /* per sempre  */
+            uint32_t tv = 0;
+            int rv = motore_scadenza(v, "scadenza/viva", 12, &tv);
+            if (rv != MOTORE_OK || tv != 15) {
+                printf("autotest FALLITO [L]: nata a 5 col ttl 10, "
+                       "scadenza %u (attesa 15), errore %d\n", tv, rv);
+                errori++;
+            }
+            uint32_t te = 0;
+            int re = motore_scadenza(v, "scadenza/eterna", 14, &te);
+            if (re != MOTORE_OK || te != 0) {
+                printf("autotest FALLATO [L]: ttl 0, scadenza %u "
+                       "(attesa 0 = per sempre), errore %d\n", te, re);
+                errori++;
+            }
+            uint32_t ta = 0x5A5A5A5A;
+            if (motore_scadenza(v, "scadenza/assente", 16, &ta)
+                    != MOTORE_ERR_MANCA || ta != 0x5A5A5A5A) {
+                printf("autotest FALLATO [L]: l'assente non dice MANCA "
+                       "o tocca tick_morte (%u)\n", ta);
+                errori++;
+            }
+            motore_put(v, "scadenza/breve", 13, "3", 1, 3);  /* muore all'8 */
+            motore_avanza(v, 9);                      /* oltre la morte    */
+            uint32_t tb = 0x5A5A5A5A;
+            if (motore_scadenza(v, "scadenza/breve", 13, &tb)
+                    != MOTORE_ERR_MANCA || tb != 0x5A5A5A5A) {
+                printf("autotest FALLATO [L]: la gia' scaduta non dice "
+                       "MANCA o tocca tick_morte (%u)\n", tb);
+                errori++;
+            }
+            /* le altre non sono state trascinate dalla morte altrui:
+             * la viva resta al 15 anche dopo il tick 9 */
+            uint32_t tv2 = 0;
+            int rv2 = motore_scadenza(v, "scadenza/viva", 12, &tv2);
+            if (rv2 != MOTORE_OK || tv2 != 15) {
+                printf("autotest FALLATO [L]: la viva spostata al tick 9: "
+                       "scadenza %u (attesa 15), errore %d\n", tv2, rv2);
+                errori++;
+            }
+            if (!errori) {
+                printf("autotest [L]: viva 15, eterna 0, assente e"
+                       " scaduta MANCA (tick_morte intatto): OK\n");
+            }
+            motore_chiudi(v);
+        }
+    }
+
     if (errori)
         return errori;
     remove("prova_m.db");

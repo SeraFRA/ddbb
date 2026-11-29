@@ -931,6 +931,38 @@ const uint8_t *motore_get(motore_t *m, const char *chiave, size_t klen,
     return e + DIM_HEADER + klen;
 }
 
+/* il verdetto sulla morte di UNA chiave, letto dove la casa lo tiene:
+ * nell'entry dell'arena [I1] — nato a +16 (senza il bit MORTA), ttl a
+ * +12. L'anello tiene la prenotazione della stessa morte, ma e' un
+ * derivato: qui si legge la fonte, e la somma nato+ttl e' l'aritmetica
+ * identica a quella che ha prenotato la cella in deriva() [I8]. */
+int motore_scadenza(motore_t *m, const char *chiave, size_t klen,
+                    uint32_t *tick_morte)
+{
+    int r_g = ripara(m);                 /* un controllo solo [guasto] */
+    if (r_g != MOTORE_OK)
+        return r_g;
+    if (!bloom_contiene(m, chiave, klen)) {
+        m->sonde_risparmiate++;          /* la porta del "certamente no" */
+        return MOTORE_ERR_MANCA;
+    }
+    int trovata;
+    size_t idx = trova_slot(m, calcolo_hash(chiave, klen), chiave, klen, &trovata);
+    if (!trovata)
+        return MOTORE_ERR_MANCA;
+    size_t id = (size_t)m->slot[idx].id1 - 1;
+
+    const uint8_t *e = m->data + m->voci[id].off1 - 1;
+    uint32_t ttl  = leggi_u32(e + 12);
+    uint32_t nato = leggi_u32(e + 16) & ~MORTA_BIT;
+    if (ttl != 0 && (uint32_t)(m->adesso - nato) >= ttl) {
+        muore(m, id);                    /* le esequie del lettore [I3]  */
+        return MOTORE_ERR_MANCA;         /* gia' morta per il contratto */
+    }
+    *tick_morte = ttl == 0 ? 0 : nato + ttl;
+    return MOTORE_OK;
+}
+
 int motore_del(motore_t *m, const char *chiave, size_t klen)
 {
     int r_g = ripara(m);                 /* un controllo solo [guasto] */
