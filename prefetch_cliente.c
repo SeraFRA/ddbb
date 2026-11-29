@@ -153,6 +153,58 @@ static size_t pagina(gateway_cliente_t *cl, const char *da, size_t da_n,
     return n;
 }
 
+/* la soglia del custode [P11]: la telemetria vive nel processo
+ * consumatore, il produttore cliente la CHIEDE sul filo [L3] con
+ * una tools/call a prefetch_stat — niente canali nuovi, lo stesso
+ * filo del cammino. Fail-open SEMPRE [P3]: stat muto, parso rotto,
+ * soglia assente -> il default, e si predice comunque. */
+static double chiedi_soglia(gateway_cliente_t *cl)
+{
+    jbuf_t req;
+    if (jbuf_init(&req) != 0)
+        return PREFETCH_SOGLIA;
+    JBUF_LIT(&req, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":"
+                   "\"tools/call\",\"params\":{\"name\":\"prefetch_stat\","
+                   "\"arguments\":{}}}\n");
+    size_t ok = gateway_cliente_scrivi(cl, req.p, req.n);
+    jbuf_libera(&req);
+    if (ok != 0)
+        return PREFETCH_SOGLIA;         /* filo rotto: il default [P3] */
+
+    char *riga = malloc(RISPOSTA_MAX);
+    if (!riga)
+        return PREFETCH_SOGLIA;
+    if (gateway_cliente_leggi(cl, riga, RISPOSTA_MAX) != 1) {
+        free(riga);
+        return PREFETCH_SOGLIA;
+    }
+    jval_t *busta = json_parse(riga, strlen(riga));
+    free(riga);
+    if (!busta)
+        return PREFETCH_SOGLIA;         /* -32602 (niente parcheggio
+                                           su questo db): il default   */
+    const jval_t *res = json_get(busta, "result");
+    const jval_t *contenuto = res ? json_get(res, "content") : NULL;
+    double soglia = PREFETCH_SOGLIA;
+    if (contenuto && contenuto->tipo == J_ARR && contenuto->n > 0) {
+        size_t t_n = 0;
+        const char *testo = json_str(json_get(contenuto->figli[0],
+                                               "text"), &t_n);
+        if (testo && t_n > 0) {
+            jval_t *dentro = json_parse(testo, t_n);
+            if (dentro) {
+                int v = 0;
+                double s = json_num(json_get(dentro, "soglia"), &v);
+                if (v && s > 0.0)
+                    soglia = s;
+                json_libera(dentro);
+            }
+        }
+    }
+    json_libera(busta);
+    return soglia;
+}
+
 size_t prefetch_cliente_predici(const char *db, const char *traccia,
                                 size_t tlen,
                                 prefetch_predizione_t pred[],
@@ -177,6 +229,10 @@ size_t prefetch_cliente_predici(const char *db, const char *traccia,
     gateway_cliente_t cl;
     if (gateway_cliente_apri(&cl, porta) != 0)
         return 0;
+
+    /* PRIMA la soglia del custode [P11] — una chiamata sola, il filo
+     * e' gia' aperto — poi il cammino: chi predice e' chi correge */
+    double soglia = chiedi_soglia(&cl);
 
     /* l'elenco cammina a pagine finche' il custode ne ha: il corpus
      * della predizione e' l'elenco INTERO, non la prima pagina. Le
@@ -207,8 +263,10 @@ size_t prefetch_cliente_predici(const char *db, const char *traccia,
 
     size_t predette = 0;
     if (n_voci > 0)
-        predette = prefetch_predici_da_chiavi(voci, n_voci, traccia,
-                                              tlen, pred, max_pred);
+        predette = prefetch_predici_da_chiavi_soglia(voci, n_voci,
+                                                     traccia, tlen,
+                                                     pred, max_pred,
+                                                     soglia);
     free(voci);
     free(pool);
     return predette;

@@ -33,6 +33,13 @@
  *              del capitolo: sotto, la speculazione inquina)
  *   GATE [P7] il journal: la traccia esce dai pensieri recenti,
  *              dedup per testo, dal vecchio al nuovo
+ *   GATE [P7b] il colpo onesto [P7]: LIBERO (generazione passata:
+ *              arrivato da solo, risparmio pieno e firmato) o
+ *              INDOTTO (generazione corrente: l'handle era nel
+ *              contesto); 1 e 2 esatti, il totale e' la somma
+ *   GATE [P11] la soglia si corregge dai contatori [P11]: rumore ->
+ *              sale, tema -> scende, dwell che non flappa; le
+ *              soglie attese sono numeri esatti giro per giro
  *   GATE [P9] la stalezza del produttore: la chiave solo-viva e'
  *              cieca a chi legge lo snapshot (l'hook), visibile al
  *              padrone dell'arena viva: discriminazione = prova
@@ -406,7 +413,8 @@ int main(void)
         return 1;
     }
     uint64_t vive_check = 0;
-    prefetch_stat(p, 3, NULL, &vive_check, NULL, NULL, NULL, NULL);
+    prefetch_stat(p, 3, NULL, &vive_check, NULL, NULL, NULL, NULL,
+                 NULL, NULL, NULL);
     if (vive_check != 2) {
         fprintf(stderr, "GATE [P4] ROTTO: dopo la ri-conferma le vive"
                         " sono %llu, non 2\n",
@@ -426,7 +434,8 @@ int main(void)
         return 1;
     }
     uint64_t parch = 0, vive = 0, hit = 0, morte = 0, spesa = 0, ris = 0;
-    prefetch_stat(p, 4, &parch, &vive, &hit, &morte, &spesa, &ris);
+    prefetch_stat(p, 4, &parch, &vive, &hit, &morte, &spesa, &ris,
+                 NULL, NULL, NULL);
     if (spesa != 123 + 45) {
         fprintf(stderr, "GATE [P4] ROTTO: spesa handle %llu != 168\n",
                 (unsigned long long)spesa);
@@ -465,7 +474,8 @@ int main(void)
         return 1;
     }
     prefetch_consuma(pt, staging, 100);  /* lo sweep in batch [P6] */
-    prefetch_stat(pt, 100, &parch, &vive, &hit, &morte, &spesa, &ris);
+    prefetch_stat(pt, 100, &parch, &vive, &hit, &morte, &spesa, &ris,
+                 NULL, NULL, NULL);
     if (hit != 1 || morte != 1 || vive != 0) {
         fprintf(stderr, "GATE [P5] ROTTO: hit %llu, morte %llu,"
                         " vive %llu (attesi 1, 1, 0)\n",
@@ -480,6 +490,234 @@ int main(void)
     }
     printf("     vita 32 richieste: colpo contato 1 volta, morta"
            " senza colpo = inquinamento contato\n");
+
+    /* ---- [P7b] il colpo e' LIBERO o INDOTTO [P7]: la frontiera e'
+     * la generazione. Indotto = la voce e' nata (o rinfrescata) nella
+     * generazione corrente (l'handle era nel contesto: la domanda
+     * l'ha generata l'hook); libero = generazione passata (l'agente
+     * e' arrivato da solo, il parcheggio l'ha resa a portata). Le
+     * soglie sono ESATTE: 1 libero, 2 indotti (il secondo colto col
+     * RINFRESCO: la stessa chiave ri-offerta torna nel contesto). */
+    printf("[P7b] il colpo onesto: libero o indotto...\n");
+    {
+        remove(staging);
+        prefetch_parcheggio_t *po = prefetch_parcheggio_apri(8, 32);
+        if (!po) {
+            fprintf(stderr, "memoria\n");
+            return 1;
+        }
+        /* generazione A: due voci (stessa forma del [P5], confidenze
+         * dichiarate) */
+        prefetch_predizione_t vA[2];
+        memset(vA, 0, sizeof vA);
+        snprintf(vA[0].chiave, PREFETCH_CHIAVE_MAX, "in-corso/vecchia");
+        vA[0].chiave_len = strlen(vA[0].chiave);
+        vA[0].confidenza = 0.5; vA[0].costo_scoperta = 100;
+        snprintf(vA[1].chiave, PREFETCH_CHIAVE_MAX, "in-corso/rinfrescata");
+        vA[1].chiave_len = strlen(vA[1].chiave);
+        vA[1].confidenza = 0.5; vA[1].costo_scoperta = 150;
+        if (prefetch_scrivi_staging(staging, "gen-A", vA, 2, 10) != 0 ||
+            prefetch_consuma(po, staging, 1) != 2) {
+            fprintf(stderr, "GATE [P7b] ROTTO: la generazione A non"
+                            " parcheggia\n");
+            return 1;
+        }
+        /* generazione B: una voce NUOVA + il RINFRESCO della seconda
+         * della A (l'hook la ri-offre: l'handle torna nel contesto) */
+        prefetch_predizione_t vB[2];
+        memset(vB, 0, sizeof vB);
+        snprintf(vB[0].chiave, PREFETCH_CHIAVE_MAX, "in-corso/nuova");
+        vB[0].chiave_len = strlen(vB[0].chiave);
+        vB[0].confidenza = 0.6; vB[0].costo_scoperta = 200;
+        memcpy(&vB[1], &vA[1], sizeof vB[1]);
+        if (prefetch_scrivi_staging(staging, "gen-B", vB, 2, 20) != 0 ||
+            prefetch_consuma(po, staging, 2) != 1) {
+            fprintf(stderr, "GATE [P7b] ROTTO: la generazione B non"
+                            " parcheggia (nuova 1 + rinfresco)\n");
+            return 1;
+        }
+        /* il get nel contesto della generazione B: la NUOVA e' indotta
+         * (il suo handle e' li'), la RINFRESCATA e' indotta pure (la
+         * generazione corrente l'ha ri-offerta), la VECCHIA e' libera
+         * (la B non l'ha toccata: l'agente e' arrivato da solo) */
+        if (!prefetch_tocca(po, "in-corso/nuova", 14, 2) ||
+            !prefetch_tocca(po, "in-corso/rinfrescata", 20, 2) ||
+            !prefetch_tocca(po, "in-corso/vecchia", 16, 2)) {
+            fprintf(stderr, "GATE [P7b] ROTTO: i tre colpi non sono"
+                            " arrivati tutti\n");
+            return 1;
+        }
+        uint64_t hl = 0, hi = 0, rl = 0, tot = 0;
+        prefetch_stat(po, 2, NULL, NULL, &tot, NULL, NULL, NULL,
+                     &hl, &hi, &rl);
+        if (hl != 1 || hi != 2 || tot != 3) {
+            fprintf(stderr, "GATE [P7b] ROTTO: libere %llu, indotte"
+                            " %llu, totale %llu (attesi 1, 2, 3)\n",
+                    (unsigned long long)hl, (unsigned long long)hi,
+                    (unsigned long long)tot);
+            return 1;
+        }
+        if (rl != 100) {
+            fprintf(stderr, "GATE [P7b] ROTTO: risparmio_libero %llu"
+                            " != 100 (solo la vecchia e' arrivata da"
+                            " sola)\n",
+                    (unsigned long long)rl);
+            return 1;
+        }
+        uint64_t ris_tot = 0;
+        prefetch_stat(po, 2, NULL, NULL, NULL, NULL, NULL, &ris_tot,
+                      NULL, NULL, NULL);
+        if (ris_tot != rl + 150 + 200) {
+            fprintf(stderr, "GATE [P7b] ROTTO: risparmio %llu != "
+                            "libero + indotti (%llu)\n",
+                    (unsigned long long)ris_tot,
+                    (unsigned long long)(rl + 350));
+            return 1;
+        }
+        printf("     1 libero (100 byte), 2 indotti (350): il totale"
+               " e' la somma, la firma viaggia\n");
+        prefetch_parcheggio_chiudi(po);
+        remove(staging);
+    }
+
+    /* ---- [P11] la soglia si corregge dai contatori [P11]: dopo il
+     * riscaldamento, ogni DWELL consumazioni guarda i DELTA: morie
+     * senza colpi -> SALE; colpi senza morie -> SCENDE; altrimenti
+     * tiene (l'isteresi del dwell, mai flapping). La timeline e'
+     * DETERMINISTICA: consumazioni a giro +1, ttl corto (4), voci
+     * rumorose sempre fresche (mai rinfrescate: devono MORIRE), voci
+     * tema sempre COLPITE (una morta colpita non e' inquinamento).
+     * Le soglie attese sono ESATTE: 0.12 fino al riscaldamento, +0.02
+     * al sedicesimo giro, TENUTA a 24 (morie di coda: il dwell non
+     * flappa), discesa a 32 e 40. */
+    printf("[P11] la soglia impara dai contatori...\n");
+    {
+        remove(staging);
+        prefetch_parcheggio_t *ps = prefetch_parcheggio_apri(8, 4);
+        if (!ps) {
+            fprintf(stderr, "memoria\n");
+            return 1;
+        }
+        double attesa = 0.0;
+        uint64_t movimenti = 0;
+        double prima = prefetch_soglia_corrente(ps);
+        for (uint64_t giro = 1; giro <= 40; giro++) {
+            prefetch_predizione_t v[2];
+            memset(v, 0, sizeof v);
+            char gbuf[16];
+            if (giro <= 20) {
+                /* FASE RUMORE: due voci fresche al giro, MAI toccate:
+                 * muoiono a giro+4 come inquinamento */
+                snprintf(gbuf, sizeof gbuf, "r%02llu",
+                         (unsigned long long)giro);
+                snprintf(v[0].chiave, PREFETCH_CHIAVE_MAX,
+                         "rumore/voce-%02llu",
+                         (unsigned long long)(giro * 2 - 1));
+                snprintf(v[1].chiave, PREFETCH_CHIAVE_MAX,
+                         "rumore/voce-%02llu",
+                         (unsigned long long)(giro * 2));
+            } else {
+                /* FASE TEMA: una voce fresca al giro, SUBITO colpita:
+                 * vive nel parcheggio ma non inquina (colpita != morte) */
+                snprintf(gbuf, sizeof gbuf, "t%02llu",
+                         (unsigned long long)giro);
+                snprintf(v[0].chiave, PREFETCH_CHIAVE_MAX,
+                         "tema/voce-%02llu",
+                         (unsigned long long)giro);
+            }
+            v[0].chiave_len = strlen(v[0].chiave);
+            v[0].confidenza = 0.5; v[0].costo_scoperta = 50;
+            v[1].chiave_len = strlen(v[1].chiave);
+            v[1].confidenza = 0.5; v[1].costo_scoperta = 50;
+            size_t nv = (giro <= 20) ? 2 : 1;
+            if (prefetch_scrivi_staging(staging, gbuf, v, nv, 5) != 0 ||
+                prefetch_consuma(ps, staging, giro) != nv) {
+                fprintf(stderr, "GATE [P11] ROTTO: il giro %llu non"
+                                " parcheggia\n",
+                        (unsigned long long)giro);
+                return 1;
+            }
+            if (giro > 20 &&
+                !prefetch_tocca(ps, v[0].chiave, v[0].chiave_len,
+                                giro)) {
+                fprintf(stderr, "GATE [P11] ROTTO: il colpo del giro"
+                                " %llu non arriva\n",
+                        (unsigned long long)giro);
+                return 1;
+            }
+            double adesso = prefetch_soglia_corrente(ps);
+            if (giro > 1 && fabs(adesso - prima) > 1e-9)
+                movimenti++;
+            prima = adesso;
+            /* i punti fermi della timeline: numeri, non banda. A 24
+             * le morie di coda del rumore (16) dominano ancora i 4
+             * colpi del tema: la soglia sale ANCHE li' — il dato
+             * comanda, non la narrativa; poi il tema la riporta a
+             * casa fino al default */
+            attesa = (giro < 16) ? 0.12
+                   : (giro < 24) ? 0.14
+                   : (giro < 32) ? 0.16
+                   : (giro < 40) ? 0.14
+                   : 0.12;
+            if (fabs(adesso - attesa) > 1e-9) {
+                fprintf(stderr, "GATE [P11] ROTTO: soglia %.4f al giro"
+                                " %llu (attesa %.2f)\n",
+                        adesso, (unsigned long long)giro, attesa);
+                return 1;
+            }
+        }
+        if (movimenti != 4) {
+            fprintf(stderr, "GATE [P11] ROTTO: %llu movimenti (attesi"
+                            " 4: 16 e 24 salgono — le morie di coda"
+                            " dominano la finestra mista — 32 e 40"
+                            " scendono)\n",
+                    (unsigned long long)movimenti);
+            return 1;
+        }
+        uint64_t hit_t = 0, mort_t = 0, parch_t = 0;
+        prefetch_stat(ps, 40, &parch_t, NULL, &hit_t, &mort_t, NULL,
+                     NULL, NULL, NULL, NULL);
+        if (hit_t != 20 || mort_t != 40) {
+            fprintf(stderr, "GATE [P11] ROTTO: hit %llu, morte %llu"
+                            " (attesi 20 colpi tema, 40 morie rumore)"
+                            "\n",
+                    (unsigned long long)hit_t,
+                    (unsigned long long)mort_t);
+            return 1;
+        }
+        /* la MISURA del capitolo: a soglia alta la predizione e' piu'
+         * schizzinosa — gli handle CALANO col numero, non a voce */
+        motore_risposta_t arena[40];
+        char pool[40 * 24];
+        for (int i = 0; i < 40; i++) {
+            snprintf(pool + i * 24, 24, "tema/voce-%02d", i + 1);
+            arena[i].chiave = (const uint8_t *)(pool + i * 24);
+            arena[i].chiave_len = (uint32_t)strlen(pool + i * 24);
+            arena[i].valore = (const uint8_t *)"";
+            arena[i].valore_len = 0;
+            arena[i].confidenza = 1.0;
+        }
+        const char *traccia_t = "il tema del capitolo dodici: la"
+                                " voce 40 e la voce 39 del giro";
+        prefetch_predizione_t ph[PREFETCH_PREDIZIONI_MAX];
+        size_t h12 = prefetch_predici_da_chiavi_soglia(
+            arena, 40, traccia_t, strlen(traccia_t), ph, 4, 0.12);
+        size_t h14 = prefetch_predici_da_chiavi_soglia(
+            arena, 40, traccia_t, strlen(traccia_t), ph, 4, 0.14);
+        if (h12 < h14) {
+            fprintf(stderr, "GATE [P11] ROTTO: a soglia alta gli"
+                            " handle non calano (%zu a 0.12, %zu a"
+                            " 0.14)\n", h12, h14);
+            return 1;
+        }
+        printf("     rumore 20 giri: 0.12 -> 0.14 -> 0.16 (le morie"
+               " contano il triplo dei colpi); tema 20 giri: la"
+               " finestra mista a 24 sale ancora, poi 0.14 e 0.12:"
+               " la soglia torna a casa; handle 0.12: %zu, 0.14:"
+               " %zu — il numero decide, non il gusto\n", h12, h14);
+        prefetch_parcheggio_chiudi(ps);
+        remove(staging);
+    }
 
     /* ---- [P6] il bilancio in byte, end-to-end sul filo MCP */
     printf("[P6] il bilancio attraversa il filo: get colpisce,"
