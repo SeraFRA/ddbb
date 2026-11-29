@@ -46,7 +46,11 @@ Built-in honesty, three ways:
 
 It also dedups against what the agent already has in context, and since
 chapter 14 the hook reads live through the gateway as a normal client of the
-blackboard.
+blackboard. Three refinements, each with its own gate: a per-turn mini-IDF
+that weights rare grams over common ones, a cursor walk that lets the
+blackboard client see the whole key arena instead of the first alphabetical
+page, and a self-tuning threshold driven by its own telemetry (contract
+[P11], bounds [0.08..0.35]) — never a wall clock, never a learned model.
 
 ## Measured, not promised
 
@@ -60,6 +64,7 @@ blackboard.
 | crash replay | 212/212 records exact, rotten tail truncated | `demo_wal` |
 | across the gateway door | in-process 4.27 µs → p50 12.46 µs over TCP (the kernel sits in the middle) | `demo_gateway` |
 | cold start with the prefetcher | hit-rate 1.00 with 3 talking keys (+81 bytes); a tie at 40; noise at 200 — the hump is published, not promised | `demo_multiagente`, real GLM-agent runs |
+| noise floor, weighted | common prose: 4 handles with the plain Jaccard, **0 with the weighted one** — rare grams count, common ones die | `demo_prefetch`, gate [P1b] |
 
 The economics in one line: an LLM round-trip costs 10²..10³ ms of generation; the engine answers under the millisecond at p99 — so the cost of any task is **the round**, and the layer is built to pay as few as possible (one `chiedi` returns key AND value AND confidence; `intervallo` returns the batch plus the total).
 
