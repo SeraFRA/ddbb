@@ -49,3 +49,7 @@ ricerca-mcp.md
 bot_dev/
 *.log
 
+# i worktree dei cantieri ad agenti (cap. 15): stanze di lavoro, non repo
+wt-*/
+
+

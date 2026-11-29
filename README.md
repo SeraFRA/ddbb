@@ -76,9 +76,9 @@ Positioning, stated honestly: this is not the extraction plane of Mem0/Zep/Letta
 motore.h / motore.c              the engine: public API, opaque handle, written contract
 wal.h / wal.c                    the write-ahead log: [W1]..[W6], exact replay
 json.h / json.c                  the minimal JSON parser: one source of truth for the wire
-mcp_server.h / mcp_server.c      the MCP core: 10 tools, contract [M1]..[M11]
+mcp_server.h / mcp_server.c      the MCP core: 12 tools, contract [M1]..[M15]
 mcp_stdio.c                      shell-1: stdin/stdout, one JSON object per line
-prefetch.h / prefetch.c          the speculative prefetcher: [P1]..[P10]
+prefetch.h / prefetch.c          the speculative prefetcher: [P1]..[P11]
 prefetch_hook.c                  the pre_agent hook: reads the agent's reasoning trace,
                                  predicts up to 4 keys, stages them with a TTL
 gateway.h / gateway.c            the blackboard: one custode [I11], N clients, [L1]..[L6]
@@ -93,6 +93,7 @@ Signature contract lines:
 - **[I11] one db, one owner** — the second process to open the same file falls loudly, never two silent writers on one WAL.
 - **Honesty as an API**: exact hit → confidence 1.0; fuzzy → the value with a declared similarity; nothing → silence; the Bloom filter's "maybe" is distinct from the index's "no". The audit tool makes a broken contract visible to the agent too.
 - **The clock belongs to the caller [I8]**: no wall-clock time inside the engine's decisions.
+- **The context window belongs to the layer [M12]..[M15]**: `sbircia` returns a bounded preview with exact size and declared truncation, `byte_max` makes any list answer fit a budget (omissions declared, never lied about), the composite `tutto_di` returns value, size, expiry and namespace neighbors in ONE round-trip, and parsing is indulgent where it can be taught: wrong arguments get an error that names the argument, the expected type and the received value.
 - **The speculative prefetcher**: the headline section above — the feature the market does not have, with built-in forgetting and a measured byte balance.
 
 Every gate above runs in CI on every push, with `-Werror` and ASan+UBSan: a broken contract turns the badge red. The contracts were written before the code — the full list with post mortems is in [didattica/README.md](didattica/README.md).
