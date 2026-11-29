@@ -185,11 +185,14 @@ size_t prefetch_predici(motore_t *m, const char *traccia, size_t tlen,
 
 /* il cuore [P10]: pesa = 1 attiva i pesi del corpus (l'idf del
  * turno [P1]), pesa = 0 resta col Jaccard nudo (l'ingresso della
- * MISURA). Una sola similarita': il flag non duplica niente. */
+ * MISURA). Una sola similarita': il flag non duplica niente.
+ * La SOGLIA e' del chiamante [P11]: il default per chi non corregge,
+ * quella del custode per il cliente del filo. */
 static size_t predici_core(const motore_risposta_t chiavi[],
                            size_t n_chiavi,
                            const char *traccia, size_t tlen,
                            prefetch_predizione_t pred[], size_t max_pred,
+                           double soglia,
                            int pesa);
 
 size_t prefetch_predici_da_chiavi(const motore_risposta_t chiavi[],
@@ -199,7 +202,18 @@ size_t prefetch_predici_da_chiavi(const motore_risposta_t chiavi[],
                                   size_t max_pred)
 {
     return predici_core(chiavi, n_chiavi, traccia, tlen,
-                        pred, max_pred, 1);
+                        pred, max_pred, PREFETCH_SOGLIA, 1);
+}
+
+size_t prefetch_predici_da_chiavi_soglia(const motore_risposta_t chiavi[],
+                                         size_t n_chiavi,
+                                         const char *traccia, size_t tlen,
+                                         prefetch_predizione_t pred[],
+                                         size_t max_pred,
+                                         double soglia)
+{
+    return predici_core(chiavi, n_chiavi, traccia, tlen,
+                        pred, max_pred, soglia, 1);
 }
 
 size_t prefetch_predici_nudo(const motore_risposta_t chiavi[],
@@ -209,7 +223,7 @@ size_t prefetch_predici_nudo(const motore_risposta_t chiavi[],
                              size_t max_pred)
 {
     return predici_core(chiavi, n_chiavi, traccia, tlen,
-                        pred, max_pred, 0);
+                        pred, max_pred, PREFETCH_SOGLIA, 0);
 }
 
 /* il cuore [P10]: UNA sola similarita' — il flag `pesa` decide se i
@@ -218,10 +232,17 @@ static size_t predici_core(const motore_risposta_t chiavi[],
                            size_t n_chiavi,
                            const char *traccia, size_t tlen,
                            prefetch_predizione_t pred[],
-                           size_t max_pred, int pesa)
+                           size_t max_pred,
+                           double soglia, int pesa)
 {
     if (!chiavi || n_chiavi == 0 || !traccia || !pred || max_pred == 0)
         return 0;
+    /* i bound [P11] sono del contratto: una soglia fuori dal recinto
+     * e' un bug del chiamante, il core la aggancia */
+    if (soglia < PREFETCH_SOGLIA_MIN)
+        soglia = PREFETCH_SOGLIA_MIN;
+    if (soglia > PREFETCH_SOGLIA_MAX)
+        soglia = PREFETCH_SOGLIA_MAX;
 
     /* i pesi del corpus, SE il turno li puo' pagare [P1]: sotto
      * PREFETCH_IDF_MINIMO chiavi l'idf non significa niente e il
@@ -337,7 +358,7 @@ static size_t predici_core(const motore_risposta_t chiavi[],
             if (j > migliore)
                 migliore = j;
         }
-        if (migliore < PREFETCH_SOGLIA)
+        if (migliore < soglia)
             continue;                   /* rumore, non "forse" [P5]   */
         if (n_cand < CANDIDATI_MAX) {
             memcpy(cand[n_cand].chiave, k, kl);
@@ -711,6 +732,9 @@ struct pf_voce {
     double   confidenza;
     uint64_t costo_scoperta;
     uint64_t nata;          /* il giro del chiamante [P6]            */
+    uint64_t gen;           /* la generazione che l'ha (ri)parcheggiata
+                               [P7]: l'handle e' nel contesto finche'
+                               questa e' la corrente                  */
     int      colpita;       /* il colpo conta UNA volta [P7]         */
 };
 
@@ -721,9 +745,18 @@ struct prefetch_parcheggio {
     char     ultima_gen[PREFETCH_GEN_MAX];
     uint64_t spesa_handle;
     uint64_t risparmio;
+    uint64_t risparmio_libero;   /* la firma del bilancio [P8]      */
     uint64_t parcheggiate;
     uint64_t hit;
+    uint64_t hit_libere;         /* arrivato da solo [P7]            */
+    uint64_t hit_indotte;        /* l'handle era nel contesto [P7]   */
     uint64_t morte;
+    uint64_t gen_seq;            /* le generazioni consumate, contate  */
+    uint64_t consumazioni;       /* il passo della correzione [P11]  */
+    uint64_t ultima_eval;        /* il dwell: mai flapping [P11]      */
+    uint64_t snap_hit;           /* il delta si misura tra evaluationi */
+    uint64_t snap_morte;
+    double   soglia;             /* quella corrente, corretta [P11]  */
     uint32_t ttl;
 };
 
@@ -742,6 +775,7 @@ prefetch_parcheggio_t *prefetch_parcheggio_apri(size_t capacita,
     }
     p->capacita = capacita;
     p->ttl = ttl ? ttl : PREFETCH_TTL_RICHIESTE;
+    p->soglia = PREFETCH_SOGLIA;
     return p;
 }
 
@@ -765,6 +799,37 @@ static void spazza_morti(prefetch_parcheggio_t *p, uint64_t giro)
         }
     }
     p->n = vive;
+}
+
+/* la correzione della soglia [P11]: FUNZIONE PURA dei contatori.
+ * Mai orologio da muro [I8], mai apprendimento persistente [P1]:
+ * due run dallo stesso stato di contatori decidono lo stesso passo.
+ * La finestra e' il DELTA tra evaluationi (dwell): dopo il
+ * riscaldamento, ogni DWELL consumazioni si guarda indietro —
+ * inquinamento > 3 x colpi -> piu' severa; colpi con inquinamento
+ * a zero -> piu' coraggiosa; altrimenti tiene. */
+static void correggi_soglia(prefetch_parcheggio_t *p)
+{
+    if (p->consumazioni <= PREFETCH_WARMUP)
+        return;                         /* riscaldamento: la gobba del
+                                           cold start non si tocca     */
+    if ((p->consumazioni - PREFETCH_WARMUP) % PREFETCH_DWELL != 0)
+        return;                         /* dwell: correzione solo a
+                                           WARMUP + n*DWELL, mai flap  */
+    p->ultima_eval = p->consumazioni;
+    uint64_t d_hit   = p->hit   - p->snap_hit;
+    uint64_t d_morte = p->morte - p->snap_morte;
+    p->snap_hit   = p->hit;
+    p->snap_morte = p->morte;
+    if (d_morte > 3u * d_hit) {
+        p->soglia += PREFETCH_SOGLIA_PASSO;
+        if (p->soglia > PREFETCH_SOGLIA_MAX)
+            p->soglia = PREFETCH_SOGLIA_MAX;
+    } else if (d_hit > 0 && d_morte == 0) {
+        p->soglia -= PREFETCH_SOGLIA_PASSO;
+        if (p->soglia < PREFETCH_SOGLIA_MIN)
+            p->soglia = PREFETCH_SOGLIA_MIN;
+    }
 }
 
 size_t prefetch_consuma(prefetch_parcheggio_t *p, const char *percorso,
@@ -801,6 +866,12 @@ size_t prefetch_consuma(prefetch_parcheggio_t *p, const char *percorso,
         return 0;                       /* una generazione, un colpo
                                            solo [P3] */
     }
+    /* la generazione accettata: la sua seq marca ogni voce che sta
+     * per nascere (o rinfrescarsi) [P7], e la consumazione conta il
+     * passo della correzione [P11] */
+    p->gen_seq++;
+    p->consumazioni++;
+    correggi_soglia(p);
     int valido = 0;
     uint64_t handle = (uint64_t)json_num(json_get(root, "handle"),
                                          &valido);
@@ -837,6 +908,8 @@ size_t prefetch_consuma(prefetch_parcheggio_t *p, const char *percorso,
                     p->voci[v].costo_scoperta = b;
                 }
                 p->voci[v].nata = giro;
+                p->voci[v].gen  = p->gen_seq;  /* rinfrescata: l'handle
+                                                  torna nel contesto [P7] */
                 continue;
             }
             if (p->n < p->capacita) {
@@ -858,6 +931,7 @@ size_t prefetch_consuma(prefetch_parcheggio_t *p, const char *percorso,
             p->voci[v].confidenza     = c;
             p->voci[v].costo_scoperta = b;
             p->voci[v].nata           = giro;
+            p->voci[v].gen            = p->gen_seq;
             p->voci[v].colpita        = 0;
             parcheggiate++;
         }
@@ -884,6 +958,17 @@ int prefetch_tocca(prefetch_parcheggio_t *p, const char *chiave,
             p->voci[i].colpita = 1;
             p->hit++;
             p->risparmio += p->voci[i].costo_scoperta;
+            /* il conto onesto [P7]: la frontiera e' la generazione.
+             * Nata o rinfrescata nella corrente = l'handle era nel
+             * contesto: la domanda l'ha generata l'hook (INDOTTO);
+             * una generazione fa = l'agente e' arrivato da solo
+             * (LIBERO, risparmio pieno e firmato [P8]) */
+            if (p->voci[i].gen == p->gen_seq) {
+                p->hit_indotte++;
+            } else {
+                p->hit_libere++;
+                p->risparmio_libero += p->voci[i].costo_scoperta;
+            }
         }
         return 1;
     }
@@ -893,7 +978,9 @@ int prefetch_tocca(prefetch_parcheggio_t *p, const char *chiave,
 void prefetch_stat(const prefetch_parcheggio_t *p, uint64_t giro,
                    uint64_t *parcheggiate, uint64_t *vive,
                    uint64_t *hit, uint64_t *morte,
-                   uint64_t *spesa_handle, uint64_t *risparmio)
+                   uint64_t *spesa_handle, uint64_t *risparmio,
+                   uint64_t *hit_libere, uint64_t *hit_indotte,
+                   uint64_t *risparmio_libero)
 {
     if (!p) {
         if (parcheggiate) *parcheggiate = 0;
@@ -902,6 +989,9 @@ void prefetch_stat(const prefetch_parcheggio_t *p, uint64_t giro,
         if (morte)        *morte = 0;
         if (spesa_handle) *spesa_handle = 0;
         if (risparmio)    *risparmio = 0;
+        if (hit_libere)   *hit_libere = 0;
+        if (hit_indotte)  *hit_indotte = 0;
+        if (risparmio_libero) *risparmio_libero = 0;
         return;
     }
     uint64_t v = 0;
@@ -914,4 +1004,12 @@ void prefetch_stat(const prefetch_parcheggio_t *p, uint64_t giro,
     if (morte)        *morte = p->morte;
     if (spesa_handle) *spesa_handle = p->spesa_handle;
     if (risparmio)    *risparmio = p->risparmio;
+    if (hit_libere)   *hit_libere = p->hit_libere;
+    if (hit_indotte)  *hit_indotte = p->hit_indotte;
+    if (risparmio_libero) *risparmio_libero = p->risparmio_libero;
+}
+
+double prefetch_soglia_corrente(const prefetch_parcheggio_t *p)
+{
+    return p ? p->soglia : PREFETCH_SOGLIA;
 }

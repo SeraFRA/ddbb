@@ -810,14 +810,20 @@ static int tool_prefetch_stat(mcp_t *s, const jval_t *arg, jbuf_t *out)
     }
     uint64_t parcheggiate = 0, vive = 0, hit = 0, morte = 0;
     uint64_t spesa = 0, risparmio = 0;
+    uint64_t hit_libere = 0, hit_indotte = 0, risparmio_libero = 0;
     prefetch_stat(s->pf, s->richieste, &parcheggiate, &vive, &hit,
-                  &morte, &spesa, &risparmio);
+                  &morte, &spesa, &risparmio,
+                  &hit_libere, &hit_indotte, &risparmio_libero);
     JBUF_LIT(out, "{\"parcheggiate\":");
     jbuf_num(out, (double)parcheggiate);
     JBUF_LIT(out, ",\"vive\":");
     jbuf_num(out, (double)vive);
     JBUF_LIT(out, ",\"hit\":");
     jbuf_num(out, (double)hit);
+    JBUF_LIT(out, ",\"hit_libere\":");
+    jbuf_num(out, (double)hit_libere);
+    JBUF_LIT(out, ",\"hit_indotte\":");
+    jbuf_num(out, (double)hit_indotte);
     JBUF_LIT(out, ",\"morte\":");
     jbuf_num(out, (double)morte);
     JBUF_LIT(out, ",\"hit_rate\":");
@@ -830,6 +836,10 @@ static int tool_prefetch_stat(mcp_t *s, const jval_t *arg, jbuf_t *out)
     jbuf_num(out, (double)spesa);
     JBUF_LIT(out, ",\"risparmio\":");
     jbuf_num(out, (double)risparmio);
+    JBUF_LIT(out, ",\"risparmio_libero\":");
+    jbuf_num(out, (double)risparmio_libero);
+    JBUF_LIT(out, ",\"soglia\":");
+    jbuf_num(out, prefetch_soglia_corrente(s->pf));
     JBUF_LIT(out, ",\"bilancio\":");
     /* il bilancio e' SIGNED: senza colpi la spesa vince, e il
      * numero deve dirlo (risparmio - spesa tra uint64_t faceva

@@ -64,15 +64,27 @@
  *       [I8]: il layer non vede l'anello del motore, conta i giri;
  *       mai un orologio da muro). Lo sweep e' in batch alla
  *       consumazione: mai una spazzata per richiesta.
- *  [P7] IL COLPO E' UN GET. Hit = get con valore di una chiave
- *       parcheggiata e viva; conta UNA volta; la morte per TTL non
- *       cancella il colpo. Una predizione morta senza colpo e'
- *       inquinamento, e va contata come tale.
- *  [P8] IL BILANCIO E' IN BYTE. Spesa = handle iniettati in contesto;
- *       risparmio = costo di scoperta dei colpi (misurato alla
- *       nascita, [P2]). Il gate del capitolo e' numerato: hit-rate
- *       sotto soglia = la speculazione inquina piu' di quanto
- *       risparmia, e il dato si dichiara anche quando smentisce.
+ *  [P7] IL COLPO E' UN GET, ED E' LIBERO O INDOTTO. Hit = get con
+ *       valore di una chiave parcheggiata e viva; conta UNA volta;
+ *       la morte per TTL non cancella il colpo. Una predizione morta
+ *       senza colpo e' inquinamento, e va contata come tale.
+ *       (IL CONTO ONESTO): INDOTTO = la voce e' nata (o rinfrescata)
+ *       nella generazione CORRENTE — l'handle e' nel contesto
+ *       dell'agente, la domanda l'ha generata l'hook; LIBERO = la
+ *       voce viene da una generazione passata — l'agente e' arrivato
+ *       da solo, il parcheggio l'ha solo resa a portata. La frontiera
+ *       e' la GENERAZIONE, dichiarata non risolta: un indotto di
+ *       ieri puo' essere libero oggi. Due contatori, il totale resta
+ *       la somma: risparmio = risparmio_libero + risparmio_indotto,
+ *       e chi legge il bilancio sa cosa sta comprando.
+ *  [P8] IL BILANCIO E' IN BYTE, CON FIRMA. Spesa = handle iniettati
+ *       in contesto; risparmio = costo di scoperta dei colpi
+ *       (misurato alla nascita, [P2]) — e da [P7] viaggia scisso:
+ *       risparmio_libero accanto a risparmio. Il bilancio resta
+ *       ottimista-con-firma, mai bugiardo per omissione. Il gate del
+ *       capitolo e' numerato: hit-rate sotto soglia = la speculazione
+ *       inquina piu' di quanto risparmia, e il dato si dichiara anche
+ *       quando smentisce.
  *  [P9] IL PRODUTTORE VEDE L'ULTIMO SALVA, NON L'ARENA VIVA. L'hook
  *       legge lo snapshot PDB1; il consumatore vive nel server che
  *       possiede l'arena. La stalezza e' dichiarata e limitata dalla
@@ -90,6 +102,21 @@
  *       una memoria di lavoro ci sta dentro); il costo [P2] si
  *       misura sulla forma DECODIFICATA che il filo consegna
  *       (json.c decodifica: la lunghezza e' quella vera).
+ *  [P11] LA SOGLIA SI CORREGGE DAI CONTATORI, MAI DAL GUSTO (e mai
+ *       dal calendario [I8]). La telemetria che il consumatore conta
+ *       gia' (colpi [P7], morti-senza-colpo = inquinamento) aggiusta
+ *       la soglia della predizione: FUNZIONE PURA dei contatori —
+ *       dopo il riscaldamento (WARMUP consumazioni), ogni DWELL
+ *       consumazioni: inquinamento > 3 x colpi del periodo -> SALE
+ *       di un PASSO; colpi con inquinamento a zero -> SCENDE di un
+ *       PASSO; altrimenti tiene. Bound numerati [MIN..MAX], isteresi
+ *       = il dwell (mai flapping), mai apprendimento persistente
+ *       [P1]: la soglia vive nel processo consumatore, due run dallo
+ *       stesso stato partono dalla stessa soglia. La soglia viaggia
+ *       nel filo [L3]: il produttore CLIENTE la chiede al custode
+ *       (prefetch_stat) e predice con QUELLA; il produttore SNAPSHOT
+ *       resta al default — la telemetria dell'altro processo non si
+ *       vede da li', e il limite e' dichiarato.
  *
  * =====================================================================
  * IL PESO DEL CORPUS (mini idf per turno, [P1])
@@ -152,6 +179,11 @@
 #define PREFETCH_CHIAVI_MAX  65536     /* tetto del scan delle chiavi   */
 #define PREFETCH_GEN_MAX       128     /* il turn_id come generazione    */
 #define PREFETCH_IDF_MINIMO      8     /* sotto: nudo, l'idf non vive   */
+#define PREFETCH_SOGLIA_MIN  0.08      /* bound della correzione [P11]  */
+#define PREFETCH_SOGLIA_MAX  0.35      /* bound della correzione [P11]  */
+#define PREFETCH_SOGLIA_PASSO 0.02     /* il passo della correzione     */
+#define PREFETCH_WARMUP          8     /* consumazioni prima di correggere */
+#define PREFETCH_DWELL           8     /* consumazioni tra correzioni   */
 
 /* una predizione: chiave COPIATA + il suo prezzo e il suo risparmio
  * [P2]. costo_scoperta = byte stimati della risposta che l'agente
@@ -182,6 +214,17 @@ size_t prefetch_predici_da_chiavi(const motore_risposta_t chiavi[],
                                   const char *traccia, size_t tlen,
                                   prefetch_predizione_t pred[],
                                   size_t max_pred);
+
+/* la STESSA predizione con la SOGLIA del chiamante [P11]: il produttore
+ * cliente passa quella che il custode gli ha detto via filo; il
+ * produttore snapshot resta al default. La soglia fuori dai bound
+ * [MIN..MAX] e' un bug del chiamante: il core la aggancia ai bound. */
+size_t prefetch_predici_da_chiavi_soglia(const motore_risposta_t chiavi[],
+                                         size_t n_chiavi,
+                                         const char *traccia, size_t tlen,
+                                         prefetch_predizione_t pred[],
+                                         size_t max_pred,
+                                         double soglia);
 
 /* il produttore CLIENTE della lavagna [P10]: l'elenco si cammina a
  * pagine dell'intervallo del filo (il cursore avanza, la lavagna e'
@@ -239,10 +282,21 @@ size_t prefetch_consuma(prefetch_parcheggio_t *p, const char *percorso,
 int    prefetch_tocca(prefetch_parcheggio_t *p, const char *chiave,
                       size_t klen, uint64_t giro);
 
-/* la MISURA [P8]: tutti i numeri del capitolo, niente prosa */
+/* la MISURA [P8]: tutti i numeri del capitolo, niente prosa. I due
+ * contatori del colpo [P7]: hit_libere (arrivato da solo, risparmio
+ * pieno) e hit_indotte (l'handle era nella generazione corrente:
+ * domanda generata dall'hook); il totale resta la somma, e
+ * risparmio_libero accanto a risparmio e' la firma del bilancio [P8]. */
 void prefetch_stat(const prefetch_parcheggio_t *p, uint64_t giro,
                    uint64_t *parcheggiate, uint64_t *vive,
                    uint64_t *hit, uint64_t *morte,
-                   uint64_t *spesa_handle, uint64_t *risparmio);
+                   uint64_t *spesa_handle, uint64_t *risparmio,
+                   uint64_t *hit_libere, uint64_t *hit_indotte,
+                   uint64_t *risparmio_libero);
+
+/* la soglia corrente del consumatore [P11]: la correzione e' avvenuta
+ * o no, il numero e' quello col cui il custode sta giudicando la
+ * speculazione. Null torna il default. */
+double prefetch_soglia_corrente(const prefetch_parcheggio_t *p);
 
 #endif /* PREFETCH_H */
