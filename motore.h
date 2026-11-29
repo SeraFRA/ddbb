@@ -58,6 +58,21 @@ const uint8_t  *motore_get(motore_t *m, const char *chiave, size_t klen,
                            uint32_t *valore_len);
 int             motore_del(motore_t *m, const char *chiave, size_t klen);
 
+/* il verdetto sulla morte di UNA chiave viva, senza leggerne il valore
+ * (il prossimo verbo composito "tutto_di" dovra' dichiararla). Per una
+ * chiave VIVA scrive in tick_morte il tick ASSOLUTO di morte, nato+ttl
+ * secondo la semantica inclusiva [I8]. Una fonte di verita' sola [I1]:
+ * il dato vive nell'entry dell'arena (nato e ttl), non si duplica —
+ * l'anello tiene solo la prenotazione, che qui non si tocca. Con ttl 0
+ * scrive 0 = "per sempre": il server parte a tick 1, quindi lo 0 non
+ * e' un tick raggiungibile e non puo' fingere una morte vera. Chiave
+ * assente o gia' scaduta: MOTORE_ERR_MANCA, e tick_morte resta
+ * intatto. Come ogni lettura, paga un controllo solo sul guasto e,
+ * come ogni lettore [I3], porta alle esequie una scaduta mai tumulata:
+ * per il chiamante nulla cambia, era gia' morta per tutti gli altri. */
+int motore_scadenza(motore_t *m, const char *chiave, size_t klen,
+                    uint32_t *tick_morte);
+
 /* il tempo del motore [I8]: avanza il tick ASSOLUTO (non un delta) e
  * fa scadere in batch (timing wheel: O(1) ammortizzato per scadenza) */
 void     motore_avanza(motore_t *m, uint32_t adesso);
