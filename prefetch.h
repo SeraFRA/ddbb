@@ -24,7 +24,12 @@
  *       cio' che servira' e' la similarita' tra le finestre della
  *       traccia recente (l'ultima finestra e' la piu' viva) e le
  *       chiavi del motore. Nessun modello nuovo: bigrammi NON
- *       posizionali, Jaccard, una soglia numerata.
+ *       posizionali, Jaccard, una soglia numerata. Il Jaccard e'
+ *       PESATO per rarita' nel corpus delle chiavi del TURNO (mini
+ *       idf effimero, qui sotto): i grammi che compaiono in molte
+ *       chiavi pesano quasi zero, i grammi rari guidano — il nudo
+ *       resta il punto di confronto della MISURA (banco: la stessa
+ *       similitudine, l'idf spento).
  *       (POST MORTEM, scritto col sangue del primo tentativo: il
  *       prefetcher era nato su chiedi, una query per finestra — ma
  *       i grammi del motore sono POSIZIONALI, l'hash mescola la
@@ -87,6 +92,26 @@
  *       (json.c decodifica: la lunghezza e' quella vera).
  *
  * =====================================================================
+ * IL PESO DEL CORPUS (mini idf per turno, [P1])
+ * =====================================================================
+ *  Il peso del bigramma e' log(n_chiavi / df): df = in quante chiavi
+ *  vive compare il bigramma, contate in UNA passata sull'elenco che
+ *  il chiamante consegna a predici [P10]. Il corpus e' LE CHIAVI DEL
+ *  TURNO: statistica effimera, morta con la chiamata — mai un secondo
+ *  indice persistente, mai la traccia come corpus.
+ *  LIMITI dichiarati (scritti prima, non scoperti in produzione):
+ *  - corpus sotto PREFETCH_IDF_MINIMO chiavi (~8): l'idf non significa
+ *    niente, i pesi tornano 1 e il Jaccard pesato E' il nudo — l'idf
+ *    si spegne da solo nel regime dove la gobba e' buona (3 chiavi,
+ *    hit 1.00: non si tocca);
+ *  - la confidenza [P5] resta 0..1: cambia la RICETTA della
+ *    similarita', non la promessa dell'handle;
+ *  - il corpus cambia a ogni turno: il peso muore col giro, il
+ *    peso di un gramma non e' mai memoria di un turno passato;
+ *  - un gramma che non compare in nessuna chiave del corpus pesa
+ *    0: non puo' discriminare, non deve nemmeno diluire.
+ *
+ * =====================================================================
  * I LIMITI (dichiarati in testa, non scoperti in produzione)
  * =====================================================================
  *  - similarita' SINTATTICA (bigrammi non posizionali, casefold
@@ -126,6 +151,7 @@
 #define PREFETCH_CHIAVE_MAX    256     /* chiave copiata, limite [P2]   */
 #define PREFETCH_CHIAVI_MAX  65536     /* tetto del scan delle chiavi   */
 #define PREFETCH_GEN_MAX       128     /* il turn_id come generazione    */
+#define PREFETCH_IDF_MINIMO      8     /* sotto: nudo, l'idf non vive   */
 
 /* una predizione: chiave COPIATA + il suo prezzo e il suo risparmio
  * [P2]. costo_scoperta = byte stimati della risposta che l'agente
@@ -156,6 +182,16 @@ size_t prefetch_predici_da_chiavi(const motore_risposta_t chiavi[],
                                   const char *traccia, size_t tlen,
                                   prefetch_predizione_t pred[],
                                   size_t max_pred);
+
+/* la STESSA predizione col Jaccard NUDO (senza i pesi del corpus
+ * [P1]): l'ingresso della MISURA — quanto l'idf compra si dichiara
+ * col nudo accanto, non a voce. Non e' un secondo motore: e' il
+ * cuore stesso col flag della pesatura girato. */
+size_t prefetch_predici_nudo(const motore_risposta_t chiavi[],
+                             size_t n_chiavi,
+                             const char *traccia, size_t tlen,
+                             prefetch_predizione_t pred[],
+                             size_t max_pred);
 
 /* il contratto su filo [P3]: JSON atomico, una generazione = un
  * turn_id. handle_byte = la spesa di contesto che l'hook sta per

@@ -13,6 +13,11 @@
  *   GATE [P1] la coda e' la piu' viva: la traccia lunga predice dal
  *              pensiero recente; il pensiero oltre le 64 finestre
  *              NON predice (il cap e' parte del contratto)
+ *   GATE [P1b] il peso del corpus [P1]: prosa comune che incrocia i
+ *              grammi comuni delle chiavi — il nudo accende (il
+ *              rumore e' un numero), il pesato tace; la soglia del
+ *              pesato non sposta il tema (la chiave giusta resta
+ *              sopra soglia nel gate [P1])
  *   GATE [P2] la chiave e' COPIATA: una put dopo la predizione non
  *              muove la predizione; il costo di scoperta nasce con
  *              lei ed e' > 0
@@ -726,6 +731,46 @@ int main(void)
                " produttore — e il padrone la vede: la stalezza e'"
                " un contratto scritto, non una sorpresa\n");
         mcp_chiudi(s3);
+    }
+
+    /* ---- [P1b] il corpus pesa: il nudo inquina, il pesato filtra.
+     * La prosa comune che tocca un gramma del corpus NON deve accendere
+     * predizioni; la stessa arena con tema-specificho si'. Il nudo e'
+     * il contropunto MISURATO, non un'opinione. */
+    printf("[P1b] il peso del corpus: la prosa resta muta...\n");
+    {
+        /* la traccia di prosa che incrocia i grammi comuni del
+         * corpus ("voce", il prefisso dei riempitivi): il nudo la
+         * predice, il pesato deve tacere */
+        riempi_neutro(traccia, sizeof traccia, 10);
+        strcat(traccia,
+               " voce numero trenta del registro del banco aperto");
+        size_t n_nudo = 0, n_pesato = 0;
+        motore_risposta_t elenco[PREFETCH_CHIAVI_MAX > 512 ? 512 : 512];
+        size_t n_elenco = 0;
+        /* l'elenco delle chiavi vive, come lo consegna l'intervallo:
+         * il nudo e il pesato guardano lo STESSO corpus */
+        motore_intervallo(m, "", 0, "\xff\xff\xff\xff", 4, 512,
+                          elenco, &n_elenco, NULL);
+        n_nudo = prefetch_predici_nudo(elenco, n_elenco, traccia,
+                                       strlen(traccia), pred,
+                                       PREFETCH_PREDIZIONI_MAX);
+        n_pesato = prefetch_predici(m, traccia, strlen(traccia),
+                                    pred, PREFETCH_PREDIZIONI_MAX);
+        if (n_nudo == 0) {
+            fprintf(stderr, "GATE [P1b] ROTTO: il banco non riproduce"
+                            " il rumore (il nudo non accende: il caso"
+                            " non prova niente)\n");
+            return 1;
+        }
+        if (n_pesato != 0) {
+            fprintf(stderr, "GATE [P1b] ROTTO: il pesato accende su"
+                            " prosa comune (nudo %zu, pesato %zu)\n",
+                    n_nudo, n_pesato);
+            return 1;
+        }
+        printf("     prosa comune: nudo accende %zu handle, pesato 0"
+               " — l'idf del turno fila il rumore\n", n_nudo);
     }
 
     /* ---- [MISURA] i numeri del capitolo */
