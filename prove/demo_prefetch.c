@@ -13,6 +13,11 @@
  *   GATE [P1] la coda e' la piu' viva: la traccia lunga predice dal
  *              pensiero recente; il pensiero oltre le 64 finestre
  *              NON predice (il cap e' parte del contratto)
+ *   GATE [P1b] il peso del corpus [P1]: prosa comune che incrocia i
+ *              grammi comuni delle chiavi — il nudo accende (il
+ *              rumore e' un numero), il pesato tace; la soglia del
+ *              pesato non sposta il tema (la chiave giusta resta
+ *              sopra soglia nel gate [P1])
  *   GATE [P2] la chiave e' COPIATA: una put dopo la predizione non
  *              muove la predizione; il costo di scoperta nasce con
  *              lei ed e' > 0
@@ -49,6 +54,9 @@
 # include <direct.h>
 #else
 # include <sys/stat.h>
+# include <sys/wait.h>
+# include <signal.h>
+# include <unistd.h>
 # include <unistd.h>            /* rmdir: su MinGW vive in direct.h,
                                    su Linux qui — la CI l'ha trovato */
 #endif
@@ -56,6 +64,7 @@
 #include "motore.h"
 #include "mcp_server.h"
 #include "prefetch.h"
+#include "gateway.h"
 #include "json.h"
 
 #define N_FILLER     200
@@ -727,6 +736,161 @@ int main(void)
                " un contratto scritto, non una sorpresa\n");
         mcp_chiudi(s3);
     }
+
+    /* ---- [P1b] il corpus pesa: il nudo inquina, il pesato filtra.
+     * La prosa comune che tocca un gramma del corpus NON deve accendere
+     * predizioni; la stessa arena con tema-specificho si'. Il nudo e'
+     * il contropunto MISURATO, non un'opinione. */
+    printf("[P1b] il peso del corpus: la prosa resta muta...\n");
+    {
+        /* la traccia di prosa che incrocia i grammi comuni del
+         * corpus ("voce", il prefisso dei riempitivi): il nudo la
+         * predice, il pesato deve tacere */
+        riempi_neutro(traccia, sizeof traccia, 10);
+        strcat(traccia,
+               " voce numero trenta del registro del banco aperto");
+        size_t n_nudo = 0, n_pesato = 0;
+        motore_risposta_t elenco[PREFETCH_CHIAVI_MAX > 512 ? 512 : 512];
+        size_t n_elenco = 0;
+        /* l'elenco delle chiavi vive, come lo consegna l'intervallo:
+         * il nudo e il pesato guardano lo STESSO corpus */
+        motore_intervallo(m, "", 0, "\xff\xff\xff\xff", 4, 512,
+                          elenco, &n_elenco, NULL);
+        n_nudo = prefetch_predici_nudo(elenco, n_elenco, traccia,
+                                       strlen(traccia), pred,
+                                       PREFETCH_PREDIZIONI_MAX);
+        n_pesato = prefetch_predici(m, traccia, strlen(traccia),
+                                    pred, PREFETCH_PREDIZIONI_MAX);
+        if (n_nudo == 0) {
+            fprintf(stderr, "GATE [P1b] ROTTO: il banco non riproduce"
+                            " il rumore (il nudo non accende: il caso"
+                            " non prova niente)\n");
+            return 1;
+        }
+        if (n_pesato != 0) {
+            fprintf(stderr, "GATE [P1b] ROTTO: il pesato accende su"
+                            " prosa comune (nudo %zu, pesato %zu)\n",
+                    n_nudo, n_pesato);
+            return 1;
+        }
+        printf("     prosa comune: nudo accende %zu handle, pesato 0"
+               " — l'idf del turno fila il rumore\n", n_nudo);
+    }
+
+#ifndef _WIN32
+    /* ---- [P10] il cliente della lavagna cammina l'elenco: il
+     * cursore avanza a pagine, la lavagna e' INTERA. Prima del
+     * cammino l'hook cliente vedeva UN batch (k=64): su 200 chiavi
+     * vive era cieco su 2/3 dell'arena — e su una frazione scelta
+     * dall'alfabeto, non dal contenuto. Il marcato vive IN CODA
+     * all'alfabeto: la prima pagina non lo contiene. */
+    printf("[P10] il cliente cammina l'elenco col cursore...\n");
+    {
+        remove("banco12c.db");
+        remove("banco12c.db.wal");
+        remove("banco12c.db.lock");
+        remove("banco12c.db.porta");
+        /* il db del custode: vuoto ma ESISTENTE (mcp_apri e' apri_da:
+         * apre la memoria gia' salvata, non ne inventa una) */
+        motore_t *banco = motore_apri();
+        if (!banco) {
+            fprintf(stderr, "GATE [P10] ROTTO: il banco non apre\n");
+            return 1;
+        }
+        if (motore_salva(banco, "banco12c.db") != MOTORE_OK) {
+            fprintf(stderr, "GATE [P10] ROTTO: il db non si salva\n");
+            return 1;
+        }
+        motore_chiudi(banco);
+        mcp_t *sc = mcp_apri("banco12c.db", 1, NULL);
+        if (!sc) {
+            fprintf(stderr, "GATE [P10] ROTTO: il custode non apre\n");
+            return 1;
+        }
+        char req[512];
+        for (uint32_t i = 0; i < N_FILLER; i++) {
+            snprintf(req, sizeof req,
+                     "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":"
+                     "\"tools/call\",\"params\":{\"name\":\"put\","
+                     "\"arguments\":{\"chiave\":\"lavagna/voce-%03u\","
+                     "\"valore\":\"voce %u\"}}}", i, i);
+            jval_t *r = chiama(sc, req);
+            json_libera(r);
+        }
+        /* il marcato: l'ULTIMO dell'alfabeto — senza cursore e'
+         * oltre la prima pagina (64 voci) per costruzione */
+        snprintf(req, sizeof req,
+                 "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\","
+                 "\"params\":{\"name\":\"put\",\"arguments\":{\"chiave\":"
+                 "\"zzz/marcato-fine\",\"valore\":\"il marcato chiude la"
+                 " lavagna\"}}}");
+        jval_t *rm = chiama(sc, req);
+        json_libera(rm);
+
+        /* la porta del banco: il gateway la apre e la dichiara */
+        uint32_t porta = 0;
+        gateway_t *g = gateway_apri(sc, &porta);
+        if (!g || porta == 0) {
+            fprintf(stderr, "GATE [P10] ROTTO: la porta non apre\n");
+            return 1;
+        }
+        /* la porta si scrive nel file derivato: in produzione lo fa
+         * il guscio del gateway, qui il banco fa da guscio */
+        char pporta[1024];
+        gateway_percorso_porta("banco12c.db", pporta, sizeof pporta);
+        FILE *fporta = fopen(pporta, "w");
+        if (!fporta) {
+            fprintf(stderr, "GATE [P10] ROTTO: il file-porta non si"
+                            " scrive\n");
+            return 1;
+        }
+        fprintf(fporta, "%u\n", porta);
+        fclose(fporta);
+
+        /* la traccia tocca SOLO il tema del marcato. Il custode e'
+         * un processo a parte, come in produzione: un figlio che
+         * gira il ciclo del gateway finche' il padre cammina
+         * l'elenco col cliente del filo. */
+        pid_t custode = fork();
+        if (custode == 0) {
+            for (;;)
+                gateway_gira(g, 50);   /* il custode non dorme mai  */
+            _exit(0);
+        }
+        strcpy(traccia, "riprende il marcato fine della lavagna");
+        prefetch_predizione_t pc[PREFETCH_PREDIZIONI_MAX];
+        size_t n_cli = prefetch_cliente_predici("banco12c.db", traccia,
+                                                strlen(traccia), pc,
+                                                PREFETCH_PREDIZIONI_MAX);
+        kill(custode, SIGKILL);
+        waitpid(custode, NULL, 0);
+        if (!contiene(pc, n_cli, "zzz/marcato-fine")) {
+            fprintf(stderr, "GATE [P10] ROTTO: il cursore non ha"
+                            " camminato: zzz/marcato-fine e' oltre la"
+                            " prima pagina e la predizione e' muta"
+                            " (n=%zu)\n", n_cli);
+            return 1;
+        }
+        printf("     lavagna larga: %u chiavi, il marcato in coda"
+               " all'alfabeto e' predetto (confidenza %.3f) — il"
+               " cursore ha camminato oltre la prima pagina\n",
+               N_FILLER + 1u,
+               pc[contiene(pc, n_cli, "zzz/marcato-fine") - 1]
+                   .confidenza);
+        gateway_chiudi(g);
+        mcp_chiudi(sc);
+        remove("banco12c.db");
+        remove("banco12c.db.wal");
+        remove("banco12c.db.lock");
+        remove("banco12c.db.porta");
+    }
+#else
+    /* il gate del cammino vuole un custode FORK (POSIX): su Windows
+     * e' dichiarato e delegato alla CI, che gira su Linux — la
+     * stessa convenzione del caso due-processi [I11] */
+    printf("[P10] dichiarato su Windows: il custode e' un figlio\n"
+           "     fork (POSIX) — il gate gira in CI su Linux\n");
+#endif
 
     /* ---- [MISURA] i numeri del capitolo */
     printf("[MISURA] predici su 8 KB di traccia, consuma, tocca...\n");
