@@ -54,6 +54,38 @@
  *       di verita' del filo; il main stdio e' un adattatore. Il
  *       banco di prova chiama il nucleo in process: i gate non
  *       parlano con pipe.
+ *  [M12] LA FINESTRA E' DEL LAYER, NON DEL MODELLO (capitolo 15).
+ *       La risorsa cara e' la finestra di contesto dell'LLM: chi
+ *       decide quanto entra e' il LAYER. sbircia e' l'anteprima
+ *       BOUNDED: chiave, i primi byte_max byte del valore (intero
+ *       opzionale, default 128, range 1..4096), la dimensione TOTALE
+ *       esatta in byte_totali e troncato vero/falso. Chiave assente
+ *       -> null, come get [M4]: mai bugie. ANTEPRIMA, NON TUTTO: se
+ *       serve tutto c'e' get, che paga il prezzo intero e dichiarato.
+ *  [M13] IL BUDGET SI DICHIARA, IL TAGLIO PURE. byte_max anche su
+ *       chiedi e intervallo (intero opzionale, default 0 = nessun
+ *       limite: il comportamento di sempre, byte-per-byte). Presente,
+ *       il tool ADATTA la risposta per stare nel budget: le voci
+ *       intere entrano finché ci stanno, la voce che non ci sta
+ *       intera entra col valore TAGLIATO e la voce LO DICHIARA
+ *       (troncato + byte_totali), le voci che non stanno nemmeno
+ *       tagliate si omettono e si contano nel campo omessi (come
+ *       intervallo gia' dichiara il totale). Il peso di ogni voce si
+ *       MISURA sul buffer, non si stima: l'escape puo' gonfiare e la
+ *       stima mentirebbe — il payload finale sta SEMPRE nel budget.
+ *       REGOLA INVARIABILE: il troncamento e' sempre dichiarato, mai
+ *       bugiardo — chi legge sa quanto e' stato tagliato e quanto
+ *       resta.
+ *  [M14] IL PARSING E' INDULGENTE SOLO COI SIGNIFICATI, MAI CON LA
+ *       SINTASSI (capitolo 15). L'argomento opzionale mancante prende
+ *       il default gia' dichiarato nella description; l'argomento col
+ *       tipo o il range sbagliato genera L'ERRORE CHE INSEGNA: nomina
+ *       l'argomento, dice il tipo atteso e RIMANDA il valore ricevuto
+ *       (es.: l'argomento 'k' deve essere un intero 1..8: hai mandato
+ *       2.5) — auto-correzione a un giro per il modello piccolo,
+ *       senza fare indovinare. L'argomento required mancante e'
+ *       l'errore che lo nomina. La SINTASSI resta severa: JSON rotto
+ *       = -32700 e il filo non si rinnega [M1]; json.c non si tocca.
  *  [I11] IL DB HA UN SOLO PADRONE, E LO DICE. (Numerato nella serie
  *       del motore perche' e' geometria dei processi sul db, ma il
  *       codice vive qui: il motore non conosce i file altrui, il
@@ -100,6 +132,12 @@
  *    testo da interpretare.
  *  - STREAM/HTTP: il canale e' stdio. Un secondo trasporto e' un
  *    secondo contratto [M1]: entra solo se un chiamante lo paga.
+ *  - TUTTO_DI (il verbo composito): NON ENTRA ANCORA, e il motivo e'
+ *    del motore, non del layer: vuole un'API del motore che non
+ *    esiste (la lettura per segmenti di una chiave, senza caricare
+ *    tutto il valore in memoria per poi tagliarlo). Quando l'API ci
+ *    sara', il verbo sale in un capitolo suo; prima sarebbe una
+ *    bugia di efficienza con la sostanza di una get.
  *  - PUT/GET DI MASSA: il carico iniziale costa N round-trip — e'
  *    il costo onesto dichiarato del modello (la scrittura passa
  *    dall'LLM); un tool "carica array" nasconderebbe il costo, non
@@ -470,48 +508,228 @@ static void payload_errore(jbuf_t *out, int codice, const char *msg)
     JBUF_LIT(out, "}");
 }
 
-static const char *arg_str(const jval_t *arg, const char *nome, size_t *len)
+/* -------------------------------------- il parsing indulgente [M14] */
+
+/* [M14] l'ERRORE CHE INSEGNA: nomina l'argomento, dice il tipo atteso
+ * e RIMANDA il valore ricevuto — il modello piccolo legge e si
+ * corregge in un giro, senza dovere indovinare. Il valore ricevuto si
+ * scrive col solo serializzatore del filo (una fonte di verita':
+ * "2.5", "testo" con le virgolette, true); il non-finito (1e999) non
+ * e' serializzabile e si dice cosi', non si inventa. */
+static void payload_errore_arg(jbuf_t *out, const char *nome,
+                               const char *atteso, const jval_t *v)
 {
-    return json_str(json_get(arg, nome), len);
+    JBUF_LIT(out, "{\"errore\":\"l'argomento '");
+    jbuf_testo(out, nome, strlen(nome));
+    JBUF_LIT(out, "' deve essere ");
+    jbuf_testo(out, atteso, strlen(atteso));
+    JBUF_LIT(out, ": hai mandato ");
+    if (!v) {
+        JBUF_LIT(out, "niente (manca)");
+    } else if (v->tipo == J_NUM && (v->num != v->num ||
+                                   v->num > 1e308 || v->num < -1e308)) {
+        JBUF_LIT(out, "un numero non finito");
+    } else {
+        jbuf_t tmp;
+        if (jbuf_init(&tmp) != 0 || json_scrivi(&tmp, v) != 0 ||
+                tmp.rotto) {
+            JBUF_LIT(out, "un valore che non si sa descrivere");
+        } else {
+            jbuf_testo(out, tmp.p, tmp.n);
+        }
+        jbuf_libera(&tmp);
+    }
+    JBUF_LIT(out, "\",\"codice\":");
+    jbuf_num(out, (double)-32602);
+    JBUF_LIT(out, "}");
 }
 
-/* un item {chiave, valore, confidenza} [M2][M3] */
-static void scrivi_item(jbuf_t *out, const motore_risposta_t *r)
+/* [M14] la stringa required: torna il valore col suo len, NULL =
+ * l'errore che insegna e' gia' scritto nel payload. Anche "arguments"
+ * assente e' un "manca": json_get su NULL tace e l'errore nomina il
+ * solo colpevole, l'argomento che il contratto dichiara. */
+static const char *arg_stringa(jbuf_t *out, const jval_t *arg,
+                               const char *nome, size_t *len)
+{
+    const jval_t *v = json_get(arg, nome);
+    if (!v || v->tipo != J_STR) {
+        payload_errore_arg(out, nome, "una stringa", v);
+        return NULL;
+    }
+    if (len)
+        *len = v->str_len;
+    return v->str;
+}
+
+/* [M14] l'intero col range dichiarato: assente -> il default che la
+ * description promette (obbligatorio=0); assente e obbligatorio ->
+ * l'errore che lo nomina. Sporco (tipo, frazione, fuori range, NaN
+ * via 1e999) -> l'errore che insegna. Il range si verifica PRIMA del
+ * cast: NaN e inf falliscono i confronti, il cast di un non-finito
+ * e' UB (la lezione dei gialli della review, capitolo 11). */
+static int arg_intero(jbuf_t *out, const jval_t *arg, const char *nome,
+                      const char *atteso, double minimo, double massimo,
+                      int obbligatorio, double assente, double *val)
+{
+    const jval_t *v = json_get(arg, nome);
+    if (!v) {
+        if (obbligatorio) {
+            payload_errore_arg(out, nome, atteso, NULL);
+            return -1;
+        }
+        *val = assente;             /* il default dichiarato: la cortesia */
+        return 0;                   /* e' solo per chi manca, non per chi  */
+    }                               /* sbaglia tipo o range [M14]          */
+    if (v->tipo != J_NUM) {
+        payload_errore_arg(out, nome, atteso, v);
+        return -1;
+    }
+    double d = v->num;
+    if (!(d >= minimo && d <= massimo) || d != (long long)d) {
+        payload_errore_arg(out, nome, atteso, v);
+        return -1;
+    }
+    *val = d;
+    return 0;
+}
+
+/* ------------------------------- il taglio dichiarato [M12][M13] */
+
+/* [M12] QUANTO ENTRA: la funzione di taglio sola per tutto il layer
+ * (sbircia, chiedi, intervallo — una derivazione sola). byte_max 0 =
+ * nessun taglio: il comportamento di sempre. */
+static void taglia(size_t valore_len, size_t byte_max,
+                   size_t *mostra, int *troncato)
+{
+    if (byte_max > 0 && valore_len > byte_max) {
+        *mostra = byte_max;
+        *troncato = 1;
+    } else {
+        *mostra = valore_len;
+        *troncato = 0;
+    }
+}
+
+/* la voce col taglio ESPLICITO: serve al budget [M13], che cerca il
+ * mostra piu' lungo che sta nel buffer — il troncamento si dichiara
+ * SEMPRE, con la dimensione totale che dice quanto resta */
+static void scrivi_item_taglio(jbuf_t *out, const motore_risposta_t *r,
+                               size_t mostra, int troncato)
 {
     char conf[32];
     snprintf(conf, sizeof conf, "%.3f", r->confidenza);
     JBUF_LIT(out, "{\"chiave\":\"");
     jbuf_testo(out, (const char *)r->chiave, r->chiave_len);
     JBUF_LIT(out, "\",\"valore\":\"");
-    jbuf_testo(out, (const char *)r->valore, r->valore_len);
+    jbuf_testo(out, (const char *)r->valore, mostra);
     JBUF_LIT(out, "\",\"confidenza\":");
     jbuf_add(out, conf, strlen(conf));
+    if (troncato) {
+        JBUF_LIT(out, ",\"byte_totali\":");
+        jbuf_num(out, (double)r->valore_len);
+        JBUF_LIT(out, ",\"troncato\":true");
+    }
     JBUF_LIT(out, "}");
+}
+
+/* un item {chiave, valore, confidenza} [M2][M3]; byte_max 0 = il
+ * comportamento di sempre, col taglio dichiarato quando taglia [M13] */
+static void scrivi_item(jbuf_t *out, const motore_risposta_t *r,
+                        size_t byte_max)
+{
+    size_t mostra;
+    int troncato;
+    taglia(r->valore_len, byte_max, &mostra, &troncato);
+    scrivi_item_taglio(out, r, mostra, troncato);
+}
+
+/* la coda che il chiamante scrive dopo la lista: "],"omessi":N}" —
+ * il budget la riserva PRIMA di far entrare le voci, o la coda
+ * stessa romperebbe il patto [M13] */
+#define BUDGET_CODA 32
+
+/* [M13] la lista sotto budget: le voci intere entrano finché ci
+ * stanno; la voce che non ci sta intera entra col valore tagliato al
+ * massimo che sta (e lo dichiara per voce); quelle che non stanno
+ * nemmeno tagliate si omettono e si contano — il chiamante scrive il
+ * campo omessi. Il peso si MISURA sul buffer, non si stima: l'escape
+ * puo' gonfiare fino a 6 volte e la stima mentirebbe; per questo la
+ * ricerca del mostra piu' lungo che sta e' BINARIA (il peso cresce
+ * col mostra: un confronto per bit, non un byte per byte). */
+static void scrivi_lista_budget(jbuf_t *out, const motore_risposta_t *risp,
+                                size_t n, size_t byte_max, size_t *omessi)
+{
+    *omessi = 0;
+    jbuf_t tmp;
+    if (jbuf_init(&tmp) != 0) {
+        /* niente bilancia, niente pesi: tutto dichiarato omesso, la
+         * risposta resta onesta anche senza memoria */
+        *omessi = n;
+        return;
+    }
+    size_t rimasto = 0;
+    if (byte_max > out->n + BUDGET_CODA)
+        rimasto = byte_max - out->n - BUDGET_CODA;
+    size_t scritti = 0;      /* la virgola fra le voci pesa UN byte e
+                              * PAGA come le voci: anche lei nel budget,
+                              * o il patto si rompe di una virgola */
+    for (size_t i = 0; i < n; i++) {
+        tmp.n = 0;                  /* il reset logico: si rilegge da zero */
+        scrivi_item(&tmp, &risp[i], 0);       /* la prova piu' onesta: intera */
+        size_t costo = tmp.n + (scritti ? 1 : 0);
+        if (costo <= rimasto) {
+            if (scritti++)
+                JBUF_LIT(out, ",");
+            jbuf_add(out, tmp.p, tmp.n);
+            rimasto -= costo;
+            continue;
+        }
+        tmp.n = 0;
+        scrivi_item_taglio(&tmp, &risp[i], 0, 1);  /* il minimo che puo' */
+        costo = tmp.n + (scritti ? 1 : 0);
+        if (costo > rimasto) {                     /* entrare: la voce si  */
+            (*omessi)++;                           /* omette e si conta    */
+            continue;
+        }
+        size_t lo = 0, hi = risp[i].valore_len;    /* il mostra piu' lungo */
+        while (lo < hi) {                          /* che sta nel budget   */
+            size_t mid = lo + (hi - lo + 1) / 2;
+            tmp.n = 0;
+            scrivi_item_taglio(&tmp, &risp[i], mid, 1);
+            if (tmp.n + (scritti ? 1 : 0) <= rimasto)
+                lo = mid;
+            else
+                hi = mid - 1;
+        }
+        tmp.n = 0;
+        /* mai bugiardo [M13]: troncato si dichiara SOLO se manca
+         * davvero qualcosa — lo == valore_len e' l'invariante del
+         * ramo (la voce intera non stava, e quella intera-dichiarata
+         * pesa di piu'), ma il patto non si affida a un'invariante
+         * implicita */
+        scrivi_item_taglio(&tmp, &risp[i], lo,
+                           lo < risp[i].valore_len);
+        if (scritti++)
+            JBUF_LIT(out, ",");
+        jbuf_add(out, tmp.p, tmp.n);
+        rimasto -= tmp.n;
+    }
+    jbuf_libera(&tmp);
 }
 
 static int tool_put(mcp_t *s, const jval_t *arg, jbuf_t *out)
 {
     size_t kl = 0, vl = 0;
-    const char *chiave = arg_str(arg, "chiave", &kl);
-    const char *valore = arg_str(arg, "valore", &vl);
-    if (!chiave || !valore) {
-        payload_errore(out, -32602, "servono chiave e valore (stringhe)");
+    const char *chiave = arg_stringa(out, arg, "chiave", &kl);
+    if (!chiave)
         return 1;
-    }
-    int valido = 0;
-    double ttl = json_num(json_get(arg, "ttl"), &valido);
-    if (!valido)
-        ttl = 0;
-    /* la disciplina dell'avanza, replicata (gialli della review, 22-11):
-     * NaN supera le due disuguaglianze di range — lo cattura il
-     * !(...&&...) negato; e le frazioni si buttano prima del cast,
-     * perche' (uint32_t)NaN e' UB puro e il trunc silenzioso e' una
-     * bugia gentile. */
-    if (!(ttl >= 0 && ttl <= 4294967295.0) || ttl != (uint32_t)ttl) {
-        payload_errore(out, -32602,
-                       "ttl fuori range (intero 0..4294967295)");
+    const char *valore = arg_stringa(out, arg, "valore", &vl);
+    if (!valore)
         return 1;
-    }
+    double ttl = 0;
+    if (arg_intero(out, arg, "ttl", "un intero 0..4294967295",
+                   0.0, 4294967295.0, 0, 0.0, &ttl) != 0)
+        return 1;
     /* la finestra dell'anello si verifica PRIMA dell'inchiostro: il WAL
      * non deve mai custodire un'intenzione che il motore rifiuterebbe */
     if (ttl > TTL_FINESTRA) {
@@ -557,11 +775,9 @@ static int tool_put(mcp_t *s, const jval_t *arg, jbuf_t *out)
 static int tool_get(mcp_t *s, const jval_t *arg, jbuf_t *out)
 {
     size_t kl = 0;
-    const char *chiave = arg_str(arg, "chiave", &kl);
-    if (!chiave) {
-        payload_errore(out, -32602, "serve chiave (stringa)");
+    const char *chiave = arg_stringa(out, arg, "chiave", &kl);
+    if (!chiave)
         return 1;
-    }
     uint32_t vl = 0;
     const uint8_t *v = motore_get(s->mo, chiave, kl, &vl);
     if (!v) {
@@ -578,82 +794,149 @@ static int tool_get(mcp_t *s, const jval_t *arg, jbuf_t *out)
     r.valore     = v;
     r.valore_len = vl;
     r.confidenza = 1.0;                  /* l'esatto non mente [M3]   */
-    scrivi_item(out, &r);
+    scrivi_item(out, &r, 0);
+    return 0;
+}
+
+/* [M12] l'anteprima BOUNDED: la finestra di contesto e' la risorsa
+ * cara e la decide il LAYER, non il modello. La risposta dichiara
+ * sempre TUTTO il patto: quanto entra (i primi byte_max byte), quanto
+ * resta (byte_totali) e se e' stato tagliato (troncato) — il che,
+ * per l'onesta' di casa, vale anche quando non taglia: falso e' una
+ * risposta, non un'assenza. Chiave assente -> null, come get [M4]. */
+static int tool_sbircia(mcp_t *s, const jval_t *arg, jbuf_t *out)
+{
+    size_t kl = 0;
+    const char *chiave = arg_stringa(out, arg, "chiave", &kl);
+    if (!chiave)
+        return 1;
+    double bd = 0;
+    if (arg_intero(out, arg, "byte_max", "un intero 1..4096",
+                   1.0, 4096.0, 0, 128.0, &bd) != 0)
+        return 1;
+    uint32_t vl = 0;
+    const uint8_t *v = motore_get(s->mo, chiave, kl, &vl);
+    if (!v) {
+        JBUF_LIT(out, "null");        /* il silenzio e' onesto [M4] */
+        return 0;
+    }
+    /* leggere e' leggere, anche in anticipo: il colpo del prefetcher
+     * [P7] lo conta anche l'anteprima */
+    if (s->pf)
+        prefetch_tocca(s->pf, chiave, kl, s->richieste);
+    size_t mostra = 0;
+    int troncato = 0;
+    taglia(vl, (size_t)bd, &mostra, &troncato);
+    JBUF_LIT(out, "{\"chiave\":\"");
+    jbuf_testo(out, chiave, kl);
+    JBUF_LIT(out, "\",\"valore\":\"");
+    jbuf_testo(out, (const char *)v, mostra);
+    JBUF_LIT(out, "\",\"byte_totali\":");
+    jbuf_num(out, (double)vl);
+    JBUF_LIT(out, ",\"troncato\":");
+    if (troncato)
+        JBUF_LIT(out, "true");
+    else
+        JBUF_LIT(out, "false");
+    JBUF_LIT(out, "}");
     return 0;
 }
 
 static int tool_chiedi(mcp_t *s, const jval_t *arg, jbuf_t *out)
 {
     size_t ql = 0;
-    const char *query = arg_str(arg, "query", &ql);
-    if (!query) {
-        payload_errore(out, -32602, "serve query (stringa)");
+    const char *query = arg_stringa(out, arg, "query", &ql);
+    if (!query)
         return 1;
-    }
-    int valido = 0;
-    double kd = json_num(json_get(arg, "k"), &valido);
-    /* gialli della review: NaN e compagnie passavano i confronti e
-     * finivano nel cast (UB); le frazioni si troncavano in silenzio.
-     * Assente = il default; presente e sporco = rifiutato ad alta
-     * voce. Il tetto 1e15 protegge il cast a size_t oltre 2^53, dove
-     * il double non distingue piu' gli interi. */
-    if (valido && (!(kd >= 0 && kd <= 1e15) || kd != (uint64_t)kd)) {
-        payload_errore(out, -32602,
-                       "k non valido (intero 0..1000000000000000)");
+    /* il range e' quello che la description ha sempre dichiarato
+     * (1..8): prima si troncava in silenzio, oggi insegna — la
+     * disciplina dei numeri sporchi (NaN, frazioni: gialli della
+     * review del capitolo 11) vive in arg_intero, una volta sola */
+    double kd = 0;
+    if (arg_intero(out, arg, "k", "un intero 1..8",
+                   1.0, (double)CHIEDI_K_MAX, 0,
+                   (double)CHIEDI_K_MAX, &kd) != 0)
         return 1;
-    }
-    size_t k = valido ? (size_t)kd : CHIEDI_K_MAX;
-    if (k < 1)
-        k = 1;
-    if (k > CHIEDI_K_MAX)
-        k = CHIEDI_K_MAX;
+    double bd = 0;
+    if (arg_intero(out, arg, "byte_max",
+                   "un intero 0..1048576 (0 = nessun limite)",
+                   0.0, 1048576.0, 0, 0.0, &bd) != 0)
+        return 1;
+    size_t k = (size_t)kd;
     motore_risposta_t risp[CHIEDI_K_MAX];
     size_t n = motore_chiedi(s->mo, query, ql, k, risp, NULL);
-    JBUF_LIT(out, "[");               /* vuoto = silenzio [M4]     */
-    for (size_t i = 0; i < n; i++) {
-        if (i)
-            JBUF_LIT(out, ",");
-        scrivi_item(out, &risp[i]);
+    if (bd == 0) {
+        /* nessun budget: il comportamento di sempre, byte per byte */
+        JBUF_LIT(out, "[");               /* vuoto = silenzio [M4]     */
+        for (size_t i = 0; i < n; i++) {
+            if (i)
+                JBUF_LIT(out, ",");
+            scrivi_item(out, &risp[i], 0);
+        }
+        JBUF_LIT(out, "]");
+        return 0;
     }
-    JBUF_LIT(out, "]");
+    /* [M13] col budget la forma cambia: l'array taceva sulle voci che
+     * non salgono, l'oggetto le conta in omessi — il troncamento si
+     * dichiara, mai si mente per omissione */
+    JBUF_LIT(out, "{\"trovate\":[");
+    size_t omessi = 0;
+    scrivi_lista_budget(out, risp, n, (size_t)bd, &omessi);
+    JBUF_LIT(out, "],\"omessi\":");
+    jbuf_num(out, (double)omessi);
+    JBUF_LIT(out, "}");
     return 0;
 }
 
 static int tool_intervallo(mcp_t *s, const jval_t *arg, jbuf_t *out)
 {
     size_t dal = 0, al = 0;
-    const char *da = arg_str(arg, "da", &dal);
-    const char *a  = arg_str(arg, "a", &al);
-    if (!da || !a) {
-        payload_errore(out, -32602, "servono da e a (stringhe)");
+    const char *da = arg_stringa(out, arg, "da", &dal);
+    if (!da)
         return 1;
-    }
-    int valido = 0;
-    double kd = json_num(json_get(arg, "k"), &valido);
-    /* la stessa disciplina del k di chiedi (gialli della review)      */
-    if (valido && (!(kd >= 0 && kd <= 1e15) || kd != (uint64_t)kd)) {
-        payload_errore(out, -32602,
-                       "k non valido (intero 0..1000000000000000)");
+    const char *a = arg_stringa(out, arg, "a", &al);
+    if (!a)
         return 1;
-    }
-    size_t k = valido ? (size_t)kd : INTERVALLO_K_MAX / 2;
-    if (k < 1)
-        k = 1;
-    if (k > INTERVALLO_K_MAX)
-        k = INTERVALLO_K_MAX;
+    /* il range 1..64 che la description dichiara: il default resta
+     * meta' del cap, come sempre */
+    double kd = 0;
+    if (arg_intero(out, arg, "k", "un intero 1..64",
+                   1.0, (double)INTERVALLO_K_MAX, 0,
+                   (double)(INTERVALLO_K_MAX / 2), &kd) != 0)
+        return 1;
+    double bd = 0;
+    if (arg_intero(out, arg, "byte_max",
+                   "un intero 0..1048576 (0 = nessun limite)",
+                   0.0, 1048576.0, 0, 0.0, &bd) != 0)
+        return 1;
+    size_t k = (size_t)kd;
     motore_risposta_t risp[INTERVALLO_K_MAX];
     size_t totali = 0;
     size_t n = motore_intervallo(s->mo, da, dal, a, al, k, risp,
                                  &totali, NULL);
-    JBUF_LIT(out, "{\"totali\":");   /* il batch PIU' il totale [M2] */
+    if (bd == 0) {
+        /* nessun budget: il batch PIU' il totale [M2], di sempre */
+        JBUF_LIT(out, "{\"totali\":");
+        jbuf_num(out, (double)totali);
+        JBUF_LIT(out, ",\"trovate\":[");
+        for (size_t i = 0; i < n; i++) {
+            if (i)
+                JBUF_LIT(out, ",");
+            scrivi_item(out, &risp[i], 0);
+        }
+        JBUF_LIT(out, "]}");
+        return 0;
+    }
+    /* [M13] col budget: il totale dichiara quante corrispondenze ci
+     * sono, omessi quante il budget ha lasciato a terra */
+    JBUF_LIT(out, "{\"totali\":");
     jbuf_num(out, (double)totali);
     JBUF_LIT(out, ",\"trovate\":[");
-    for (size_t i = 0; i < n; i++) {
-        if (i)
-            JBUF_LIT(out, ",");
-        scrivi_item(out, &risp[i]);
-    }
-    JBUF_LIT(out, "]}");
+    size_t omessi = 0;
+    scrivi_lista_budget(out, risp, n, (size_t)bd, &omessi);
+    JBUF_LIT(out, "],\"omessi\":");
+    jbuf_num(out, (double)omessi);
+    JBUF_LIT(out, "}");
     return 0;
 }
 
@@ -661,7 +944,8 @@ static int tool_presente(mcp_t *s, const jval_t *arg, jbuf_t *out)
 {
     const jval_t *arr = json_get(arg, "chiavi");
     if (!arr || arr->tipo != J_ARR || arr->n == 0) {
-        payload_errore(out, -32602, "serve chiavi (array non vuoto)");
+        payload_errore_arg(out, "chiavi",
+                           "un array di stringhe non vuoto", arr);
         return 1;
     }
     if (arr->n > PRESENTE_BATCH_MAX) {
@@ -670,7 +954,11 @@ static int tool_presente(mcp_t *s, const jval_t *arg, jbuf_t *out)
     }
     for (size_t i = 0; i < arr->n; i++) {
         if (!json_str(arr->figli[i], NULL)) {
-            payload_errore(out, -32602, "chiavi: tutte stringhe");
+            char msg[128];
+            snprintf(msg, sizeof msg,
+                     "l'argomento 'chiavi' deve essere un array di"
+                     " stringhe: l'elemento %zu non lo e'", i);
+            payload_errore(out, -32602, msg);
             return 1;
         }
     }
@@ -689,11 +977,9 @@ static int tool_presente(mcp_t *s, const jval_t *arg, jbuf_t *out)
 static int tool_del(mcp_t *s, const jval_t *arg, jbuf_t *out)
 {
     size_t kl = 0;
-    const char *chiave = arg_str(arg, "chiave", &kl);
-    if (!chiave) {
-        payload_errore(out, -32602, "serve chiave (stringa)");
+    const char *chiave = arg_stringa(out, arg, "chiave", &kl);
+    if (!chiave)
         return 1;
-    }
     /* la vittima si fotografa PRIMA (la get e' a costo ~zero): se il
      * motore poi rifiuta per memoria, la compensazione la rimette nel
      * log — il TTL si perde, limite dichiarato del mondo-OOM. Per la
@@ -739,13 +1025,11 @@ static int tool_del(mcp_t *s, const jval_t *arg, jbuf_t *out)
 
 static int tool_avanza(mcp_t *s, const jval_t *arg, jbuf_t *out)
 {
-    int valido = 0;
-    double t = json_num(json_get(arg, "adesso"), &valido);
-    if (!valido || t < 0 || t > 4294967295.0 || t != (uint32_t)t) {
-        payload_errore(out, -32602, "serve adesso (intero 0..4294967295)");
+    double td = 0;
+    if (arg_intero(out, arg, "adesso", "un intero 0..4294967295",
+                   0.0, 4294967295.0, 1, 0.0, &td) != 0)
         return 1;
-    }
-    motore_avanza(s->mo, (uint32_t)t);   /* l'orologio e' tuo [M6][I8] */
+    motore_avanza(s->mo, (uint32_t)td);   /* l'orologio e' tuo [M6][I8] */
     JBUF_LIT(out, "{\"adesso\":");
     jbuf_num(out, (double)motore_adesso(s->mo));
     JBUF_LIT(out, "}");
@@ -771,12 +1055,12 @@ static int tool_audit(mcp_t *s, const jval_t *arg, jbuf_t *out)
 
 static int tool_salva(mcp_t *s, const jval_t *arg, jbuf_t *out)
 {
-    size_t nl = 0;
-    const char *nome = arg_str(arg, "nome", &nl);
-    if (!nome || nl == 0) {
-        payload_errore(out, -32602, "serve nome (stringa non vuota)");
+    const jval_t *jv = json_get(arg, "nome");
+    if (!jv || jv->tipo != J_STR || jv->str_len == 0) {
+        payload_errore_arg(out, "nome", "una stringa non vuota", jv);
         return 1;
     }
+    const char *nome = jv->str;
     int r = motore_salva(s->mo, nome);
     if (r != MOTORE_OK) {
         payload_errore(out, r, msg_motore(r));
@@ -870,40 +1154,71 @@ static const tool_t CATALOGO[] = {
   "{\"type\":\"object\",\"properties\":{"
   "\"chiave\":{\"type\":\"string\"},"
   "\"valore\":{\"type\":\"string\"},"
-  "\"ttl\":{\"type\":\"integer\",\"description\":\"vita in tick; 0 = per sempre\"}"
+  "\"ttl\":{\"type\":\"integer\",\"description\":"
+  "\"vita in tick; 0 = per sempre (default 0)\"}"
   "},\"required\":[\"chiave\",\"valore\"]}",
   tool_put },
 
 { "get",
   "Ritorna il valore della chiave ESATTA con confidenza 1.0, oppure null: "
   "il silenzio e' onesto, mai bugie. Se non ricordi la chiave esatta, "
-  "usa chiedi.",
+  "usa chiedi. Se il valore e' grande e ti basta un'idea, usa sbircia "
+  "(paga solo l'anteprima, non tutto).",
   "{\"type\":\"object\",\"properties\":{"
   "\"chiave\":{\"type\":\"string\"}"
   "},\"required\":[\"chiave\"]}",
   tool_get },
 
+{ "sbircia",
+  "ANTEPRIMA, NON TUTTO: i primi byte_max byte del valore di una chiave "
+  "(byte_max: intero 1..4096, default 128). La finestra di contesto e' "
+  "la risorsa cara e la decide il LAYER, non il modello. Torna chiave, "
+  "l'anteprima, la dimensione TOTALE esatta (byte_totali) e troncato "
+  "vero/falso: il taglio e' SEMPRE dichiarato, chi legge sa quanto e' "
+  "stato tagliato e quanto resta. Chiave assente -> null (il silenzio "
+  "e' onesto). Se serve tutto il valore, usa get.",
+  "{\"type\":\"object\",\"properties\":{"
+  "\"chiave\":{\"type\":\"string\"},"
+  "\"byte_max\":{\"type\":\"integer\",\"description\":"
+  "\"byte del valore da mostrare (1..4096; default 128)\"}"
+  "},\"required\":[\"chiave\"]}",
+  tool_sbircia },
+
 { "chiedi",
-  "La domanda probabile: fino a k (max 8) risposte vicine alla query, "
-  "OGNUNA con chiave, valore e confidenza dichiarata (1.0 = esatta, "
-  "altrimenti similarita' Jaccard 0..1). ATTENZIONE: la similarita' e' "
-  "SINTATTICA (bigrammi posizionali + MinHash), NON semantica: capisce "
-  "refusi e chiavi quasi identiche, NON sinonimi. Confidenza bassa = "
-  "ritenta con un'altra formulazione: e' auto-correzione a un giro.",
+  "La domanda probabile: fino a k (intero 1..8, default 8) risposte "
+  "vicine alla query, OGNUNA con chiave, valore e confidenza dichiarata "
+  "(1.0 = esatta, altrimenti similarita' Jaccard 0..1). ATTENZIONE: la "
+  "similarita' e' SINTATTICA (bigrammi posizionali + MinHash), NON "
+  "semantica: capisce refusi e chiavi quasi identiche, NON sinonimi. "
+  "Confidenza bassa = ritenta con un'altra formulazione: e' "
+  "auto-correzione a un giro. byte_max (intero 0..1048576, default 0 = "
+  "nessun limite) e' il budget della risposta: presente, le voci che "
+  "non ci stanno si troncano o si omettono — e si dichiara quanto e' "
+  "stato tagliato (omessi, troncato per voce).",
   "{\"type\":\"object\",\"properties\":{"
   "\"query\":{\"type\":\"string\"},"
-  "\"k\":{\"type\":\"integer\",\"description\":\"max risposte (1..8)\"}"
+  "\"k\":{\"type\":\"integer\",\"description\":"
+  "\"max risposte (1..8; default 8)\"},"
+  "\"byte_max\":{\"type\":\"integer\",\"description\":"
+  "\"budget della risposta in byte (0..1048576; 0 = nessun limite)\"}"
   "},\"required\":[\"query\"]}",
   tool_chiedi },
 
 { "intervallo",
   "Tutte le chiavi vive in [da, a] in ordine di chiave, col valore: il "
-  "lavoro che un indice hash non sa fare. Ritorna fino a k coppie (max 64) "
-  "PIU' il totale delle corrispondenze anche oltre il cap.",
+  "lavoro che un indice hash non sa fare. Ritorna fino a k coppie "
+  "(intero 1..64, default 32) PIU' il totale delle corrispondenze "
+  "anche oltre il cap. byte_max (intero 0..1048576, default 0 = nessun "
+  "limite) e' il budget della risposta: presente, le voci che non ci "
+  "stano si troncano o si omettono — e si dichiara quanto e' stato "
+  "tagliato (omessi, troncato per voce).",
   "{\"type\":\"object\",\"properties\":{"
   "\"da\":{\"type\":\"string\"},"
   "\"a\":{\"type\":\"string\"},"
-  "\"k\":{\"type\":\"integer\",\"description\":\"max coppie (1..64)\"}"
+  "\"k\":{\"type\":\"integer\",\"description\":"
+  "\"max coppie (1..64; default 32)\"},"
+  "\"byte_max\":{\"type\":\"integer\",\"description\":"
+  "\"budget della risposta in byte (0..1048576; 0 = nessun limite)\"}"
   "},\"required\":[\"da\",\"a\"]}",
   tool_intervallo },
 
