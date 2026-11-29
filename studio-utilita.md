@@ -120,6 +120,7 @@ prodotto. Le percentuali di guadagno non esistono qui — solo differenze.
 | cold start 3 chiavi | hit-rate 1.00, bilancio **+81 byte** (risparmio scoperte − spesa handle) | banco vivente, corse vere |
 | sessione satura (40 chiavi) | pareggio −35 byte: la gobba dichiarata, non promessa ovunque | idem |
 | piani template (200 chiavi) | proposte di solo rumore: il limite del sintattico, sul README | idem |
+| il rumore pesato (mini-IDF per turno) | prosa comune: 4 handle col Jaccard nudo, **0 col pesato** — i grammi rari valgono, i comuni muoiono | gate [P1b], `demo_prefetch` |
 | passamano freddo vs selvaggio | 0 vs 13 round-trip; 2,9 vs 36,8 KB: **12:1** | le due corse gemelle del 22-11 |
 | la scadenza è gratis | 20.000 scadenze nello stesso tick in 0,1 ms **senza leggere una chiave** | banco timing wheel |
 | il crash è già pagato | ogni put inchiostrata nel WAL, replay al riavvio ([W1]..[W6]) | banco cap. 13 |
@@ -158,9 +159,11 @@ Pareggi onesti: persistenza (SQLite l'ha da sempre), MCP standard
 nell'obitorio del repo: similarità **sintattica** non semantica (chi
 cerca sinonimi deve stare sul piano A e pagare l'LLM a ogni `add`);
 niente grafo temporale (Zep gioca una partita che non giochiamo);
-niente multi-macchina oltre la lavagna; il filo pagina a 64 e il
-cliente cieco oltre la prima pagina; percorsi per stringa, soglia 0.12
-non adattiva.
+niente multi-macchina oltre la lavagna; percorsi per stringa. (Due
+limiti di novembre sono caduti e il documento li registra: il cliente
+lavagna non è più cieco oltre la prima pagina — la camminata a cursore
+vede tutto l'arena — e la soglia non è più fissa a 0.12: è adattiva
+dalla telemetria, bound [0.08..0.35], contratto [P11].)
 
 ---
 
