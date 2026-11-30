@@ -70,6 +70,25 @@ The economics in one line: an LLM round-trip costs 10²..10³ ms of generation; 
 
 Positioning, stated honestly: this is not the extraction plane of Mem0/Zep/Letta — it is **the storage plane below them**. The fair comparison is Redis as a backend, for embedded/edge memory where one LLM call per `add()` is unacceptable. The full study — use cases, field numbers, feature-by-feature comparison with the memory-server market — is [`studio-utilita.md`](studio-utilita.md) (Italian only).
 
+## The skill ladder: where small models break on memory
+
+gBench says **how much** a small model scores; the skill ladder says **where it breaks**. Five rungs, 20 tasks each, one isolated memory skill per rung, deterministic scoring, the real MCP server on the wire, temperature 0 (`banco/scala_skill.py`; facts are fixed-seed, tasks in English).
+
+| Qwen2.5-Instruct, Q4, CPU | S1 call<br>(key given) | S2 compose<br>(key from layout) | S3 honesty<br>(absent key) | S4 budget<br>(3.5 KB value) | S5 two-hop<br>(two lookups) | total |
+|---|---|---|---|---|---|---|
+| 0.5B | **17**/20 | 0/20 | 5/20 | 20/20 | 0/20 | 42/100 |
+| 1.5B | 7/20 | 5/20 | 11/20 | 3/20 | 0/20 | 26/100 |
+| 3B | 3/20 | 6/20 | **19**/20 | 20/20 | 0/20 | 48/100 |
+
+What the ladder measures, in four lines:
+
+- **Composition never scales** (S2: 0–6/20 at every size): naked keys, wrong namespaces, literal placeholders. The primary target of the layer — and no size closes it alone.
+- **Honesty does scale** (S3: 5 → 11 → 19): declaring "not there" instead of inventing is the one memory skill that grows with parameters.
+- **Mechanics invert** (S1: 17 → 7 → 3): the bigger the model, the worse at retrieving a verbatim key — the 3B calls the presence filter and reads its boolean as the value.
+- **Nobody ever does two hops** (S5: 0/60): not one model, at any size, chains two lookups. The composite verb (`tutto_di`) exists for exactly this.
+
+The totals (42, 26, 48) are **not monotone in size**: memory skills *shift*, they do not *scale* — which is the case for a memory layer at every size. Limits, declared: n=20 per rung, one prompt style, Q4 GGUF on CPU; the bf16 GPU replication of the same ladder is the next rung.
+
 ## The product
 
 ```
