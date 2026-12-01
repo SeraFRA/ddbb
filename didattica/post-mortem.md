@@ -223,5 +223,52 @@ rifare; il prezzo si legge in `failed_requests`, non in una frase.
 
 ---
 
-*Fine del registro fino al 1-12-2026. Le voci nuove entrano in italiano
+**Il commento diceva la cosa giusta, il codice faceva quella sbagliata**
+— `87ee520`, trovato il 2-12-2026 accendendo ASan sul banco del layer MCP
+(`demo_mcp`) mentre si scriveva il capitolo 18 (`[S7]`, i tre modi del db).
+
+Nel gate `[S5]` (dimentica) il banco doveva confrontare l'indice del db
+dopo l'azzeramento con quello di prima di imparare. Il codice era:
+
+```c
+jval_t *pd = tool(s, "dimentica", "{}");
+const char *idp = json_str(json_get(pd, "indice"), NULL);
+char indice_dopo[16] = "";
+if (idp)                 /* copia PRIMA del libera: ... */
+    snprintf(indice_dopo, sizeof indice_dopo, "%s", idp);
+json_libera(pd);
+if (!idp || strcmp(idp, indice_freddo) != 0) { ... }   /* <-- uso dopo il libera */
+```
+
+`idp` punta DENTRO il JSON della risposta: `json_libera(pd)` la restituisce,
+e il confronto successivo legge memoria liberata. La copia in `indice_dopo`
+c'era, il commento la spiegava, e poi il confronto usava ancora il puntatore
+vecchio: la copia era decorativa.
+
+- Perché non l'avevo visto: il banco su Windows passa lo stesso (il
+  contenuto liberato è ancora lì, intatto, finché nessuno lo riusa). Il
+  verde locale è un caso, non una prova.
+- Perché la CI non l'aveva fermato: **l'aveva fermato**. Ricostruito il
+  commit `87ee520` in un worktree separato e rilanciato il passo
+  `collaudo del layer MCP (ASan + UBSan)`: `EXIT=1`,
+  `heap-use-after-free ... prove/demo_mcp.c:1909`. Il "prato di primavera"
+  era il ricordo di un commit precedente, non un fatto di quel commit: uno
+  dei due (il ricordo o il verde) non era verificato, e la regola del repo
+  dice quale dei due si crede.
+- Cura: il confronto si fa sulla copia (`indice_dopo`), e l'uguaglianza
+  resta un'uguaglianza di stringhe — la soglia non si è ammorbidita.
+- Lezione: un commento che dichiara l'invariante non lo impone; dove un
+  puntatore attraversa un `json_libera`, l'unica prova che vale è il
+  sanitizer, e il sanitizer va guardato **sul commit che si pusherà**, non
+  su quello di ieri.
+
+Nello stesso giro, un secondo dettaglio dello stesso tipo ma senza
+conseguenze: il conteggio dei verbi cablato in `[M8]` (quindici) non
+conosceva il modo; il gate è diventato un'affermazione sui modi
+(quattordici in deterministico, quindici in addestrata, tre in small)
+invece di un numero fisso.
+
+---
+
+*Fine del registro fino al 2-12-2026. Le voci nuove entrano in italiano
 qua; il commit che ripara il bug lo dichiara in inglese in una riga.*

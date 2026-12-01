@@ -11,6 +11,12 @@
  *   con file.db:     caricato col validatore PDB1 [I10], scartate
  *                    dichiarate su stderr [I5]
  *
+ * Il MODO del db (deterministico | addestrata | small, [S7]) si sceglie
+ * con la variabile d'ambiente MOTORE_MCP_MODO, non con un argomento: e'
+ * una proprieta' del cliente che si collega (quale modello c'e' di la'
+ * della pipe), e il guscio resta un adattatore sottile che non conosce
+ * il catalogo. MOTORE_MCP_PROFILO=small resta l'alias di ieri.
+ *
  * I LIMITI (dichiarati in testa): una riga oltre 4 MiB e' rifiutata
  * con uscita 1 (il filo e' per richieste, non per caricare romanzi);
  * il \r di chiusura e' tollerato e scartato (i client Windows esistono).

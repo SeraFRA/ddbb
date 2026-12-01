@@ -47,20 +47,37 @@ PILLAR = "7. DDBB EXTERNAL MEMORY (custom)"
 #: refuso) ed e' la forma indulgente del verbo che il 3B aveva gia' scelto.
 TOOL_LETTURA = ["cerca", "get", "chiedi", "sbircia", "tutto_di", "presente"]
 
-#: il catalogo del profilo SMALL [M17]: due verbi di lettura, quelli che un
+#: il catalogo del modo SMALL [M17][S7]: due verbi di lettura, quelli che un
 #: modello piccolo sa scegliere (ricorda resta fuori: il modello legge, non
-#: scrive). Si accende con DDBB_MCP_PROFILO=small, che passa
-#: MOTORE_MCP_PROFILO=small AL SERVER: il braccio misura il profilo vero,
-#: non un filtro del banco.
+#: scrive). Si accende con DDBB_MCP_MODO=small, che passa
+#: MOTORE_MCP_MODO=small AL SERVER: il braccio misura il modo vero, non un
+#: filtro del banco.
 TOOL_LETTURA_SMALL = ["cerca", "apri"]
 
 SEME = 20261129
 
 
+MODI = ("deterministico", "addestrata", "small")
+
+
+def _modo() -> str:
+    """DDBB_MCP_MODO=deterministico|addestrata|small [S7]: il server parte
+    con quel modo, e il braccio dichiara la promessa che sta comprando.
+    DDBB_MCP_PROFILO=small resta l'alias di ieri (e un profilo non e' un
+    modo: `small` e' uno dei tre). Un valore che non conosciamo non si
+    indovina: deterministico, come fa il server."""
+    m = os.environ.get("DDBB_MCP_MODO", "").strip().lower()
+    if m in MODI:
+        return m
+    if os.environ.get("DDBB_MCP_PROFILO", "").strip().lower() == "small":
+        return "small"
+    return "deterministico"
+
+
 def _profilo_small() -> bool:
-    """DDBB_MCP_PROFILO=small: il server parte col catalogo di tre verbi, e
-    il carico dei fatti usa il gemello `ricorda` invece di `put`."""
-    return os.environ.get("DDBB_MCP_PROFILO", "").strip().lower() == "small"
+    """Il modo small: catalogo di tre verbi, e il carico dei fatti usa il
+    gemello `ricorda` invece di `put`."""
+    return _modo() == "small"
 
 #: Il suffisso appeso a OGNI domanda. Era sempre acceso; ora e' OPT-IN,
 #: default SPENTO, perche' c'e' un'ipotesi da rendere testabile invece che
@@ -161,10 +178,9 @@ class FiloMcp:
     Parte SENZA file (motore vuoto in RAM): il db nasce col salva, e qui non
     serve — il banco misura il filo, non la persistenza."""
 
-    def __init__(self, binario: str, profilo_small: bool = False):
+    def __init__(self, binario: str, modo: str = "deterministico"):
         env = dict(os.environ)
-        if profilo_small:
-            env["MOTORE_MCP_PROFILO"] = "small"
+        env["MOTORE_MCP_MODO"] = modo
         self.proc = subprocess.Popen(
             [binario],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -240,8 +256,9 @@ def run_ddbb_memory(model_name: str, base_url: str, concurrency: int,
 
     dir_tmp = tempfile.mkdtemp(prefix="ddbb_memory_")
     del dir_tmp  # il motore e' in RAM: la tmp resta per i giorni in cui servira' un file
-    small = _profilo_small()
-    filo = FiloMcp(binario, profilo_small=small)
+    modo = _modo()
+    small = modo == "small"
+    filo = FiloMcp(binario, modo=modo)
     # il verbo di scrittura: nel profilo small `put` e' escluso e il suo
     # gemello e' `ricorda` (l'errore che insegna [M17] lo direbbe comunque)
     verbo_scrittura = "ricorda" if small else "put"
@@ -251,7 +268,7 @@ def run_ddbb_memory(model_name: str, base_url: str, concurrency: int,
             filo.tool(verbo_scrittura, {"chiave": chiave, "valore": valore})
         tools = filo.catalogo(TOOL_LETTURA_SMALL if small else TOOL_LETTURA)
         print(f"[ddbb_memory] {len(fatti)} {verbo_scrittura} caricate, "
-              f"profilo {'small' if small else 'pieno'}, catalogo: "
+              f"modo {modo}, catalogo: "
               f"{[t['function']['name'] for t in tools]}")
 
         appunti = "\n".join(f"{k}: {v}" for k, v in fatti)
@@ -314,6 +331,7 @@ def run_ddbb_memory(model_name: str, base_url: str, concurrency: int,
         "tool_errori": filo.errori,
         # dichiarato nel risultato: senza questo, un numero sui tool-call non
         # si sa a quale prompt appartiene (vedi SUFFISSO_CONCISO)
+        "modo": modo,
         "profilo": "small" if small else "pieno",
         "suffisso_conciso": bool(_suffisso()),
         "lingua": "en (v1: terreno facile per il piccolo; it = braccio futuro)",
