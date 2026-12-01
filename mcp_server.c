@@ -345,6 +345,48 @@
  *       dichiara il modo in serverInfo, e ogni risposta di cerca in
  *       forma a oggetto lo ripete in `modo_db`.
  *
+ *  [S8] LA RICERCA CHE RISPONDE, E L'APERTURA CHE RISOLVE (capitolo 19).
+ *       Nasce da una misura, non da un'idea: la fase 3 su gBench (48
+ *       campioni per modello, tre Qwen) ha mostrato che il tool
+ *       rispondeva bene e la risposta NON arrivava al modello. Tre modi
+ *       di fallire, tutti letti nei transcript:
+ *         (a) 1.5B: 57 chiamate, TUTTE `cerca`, ZERO `apri` — trovava la
+ *             chiave giusta e si fermava, rispondendo dal NOME ("the
+ *             password is 'password'");
+ *         (b) 0.5B: 31 `apri`, tutte e 31 `null` — chiave col namespace
+ *             OMESSO (`asana-renewal` invece di
+ *             `subscriptions/asana-renewal`), mentre il prompt diceva
+ *             che il namespace e' opzionale: vero per `cerca`, falso per
+ *             `apri`. Contraddizione nostra;
+ *         (c) 3B: il secondo salto lo fa (30 `apri`, nessun null) e paga
+ *             il costo di farlo: 24/48.
+ *       Controfattuale MISURATO, rigenerando i 100 fatti dal seme del
+ *       banco: la risposta giusta sta GIA' nella PRIMA voce di `cerca` in
+ *       13/48 campioni (0.5B), 38/48 (1.5B), 47/48 (3B). Quindi:
+ *       (1) `cerca` RISPONDE: porta `valore` per le prime voci, troncato
+ *           al budget dichiarato (`valore_max`, default 128 byte, tetto
+ *           4096) e col patto di [M12] sempre scritto — `byte_totali` e
+ *           `troncato` per voce. Acceso DI DEFAULT NEL MODO SMALL (dove
+ *           il secondo salto non si fa) e spento nei modi pieni, dove la
+ *           risposta resta identica a prima byte per byte: chi vuole i
+ *           valori lo dice (`con_valori`). Un protocollo a due salti
+ *           chiesto a un modello piccolo e' un protocollo che non si
+ *           esegue: la superficie resta TRE verbi, e uno di loro deve
+ *           bastare;
+ *       (2) `apri` RISOLVE: se la chiave esatta non c'e', la cerca con lo
+ *           STESSO scorer di `cerca` (una fonte sola: la funzione di
+ *           classifica e' condivisa, non ricopiata) e, se il migliore
+ *           passa la soglia, apre QUELLO e lo DICHIARA — `risolto_da` (la
+ *           chiave vera) e `confidenza`. Sotto soglia resta `null`: il
+ *           silenzio e' onesto, l'invenzione no. Con `risolvi:false` si
+ *           torna all'apertura esatta.
+ *       LIMITI DICHIARATI: i valori in risposta costano byte di contesto
+ *       (il budget lo dice, `byte_max` lo taglia); la risoluzione
+ *       permissiva puo' aprire la chiave SBAGLIATA — per questo dichiara
+ *       la confidenza e non inventa mai un valore; e resta vero che la
+ *       ricerca e' per forma, non per significato: nessuna delle due
+ *       riparazioni trova un sinonimo.
+ *
  * =====================================================================
  * OBITUARIO: COSA NON E' UN TOOL, E PERCHE'
  * =====================================================================
@@ -2133,6 +2175,7 @@ static void ricerca_click(mcp_t *s, const char *chiave, size_t kl)
 typedef struct {
     const uint8_t *chiave;
     uint32_t       chiave_len;
+    const uint8_t *valore;       /* [S8] serve alla ricerca che risponde */
     uint32_t       valore_len;
     double         confidenza;
 } cerca_voce_t;
@@ -2169,7 +2212,12 @@ static void voce_inserisci(cerca_voce_t v[], size_t *n, size_t k,
         (*n)++;
 }
 
-static void scrivi_voce_cerca(jbuf_t *out, const cerca_voce_t *v)
+/* [S8] la voce scrive il valore quando la ricerca RISPONDE (modo small,
+ * o con_valori): troncato al budget e col patto di [M12] sempre scritto —
+ * byte_totali e troncato non si omettono mai. valore_max 0 = niente
+ * valore (la forma di sempre, byte per byte). */
+static void scrivi_voce_cerca(jbuf_t *out, const cerca_voce_t *v,
+                              size_t valore_max)
 {
     char conf[32];
     snprintf(conf, sizeof conf, "%.3f", v->confidenza);
@@ -2179,6 +2227,23 @@ static void scrivi_voce_cerca(jbuf_t *out, const cerca_voce_t *v)
     jbuf_num(out, (double)v->valore_len);
     JBUF_LIT(out, ",\"confidenza\":");
     jbuf_add(out, conf, strlen(conf));
+    if (valore_max > 0) {
+        size_t mostra = 0;
+        int troncato = 0;
+        taglia(v->valore_len, valore_max, &mostra, &troncato);
+        JBUF_LIT(out, ",\"valore\":\"");
+        jbuf_testo(out, (const char *)(v->valore ? v->valore
+                                                : (const uint8_t *)""),
+                   mostra);
+        JBUF_LIT(out, "\",\"byte_totali\":");
+        jbuf_num(out, (double)v->valore_len);
+        JBUF_LIT(out, ",\"troncato\":");
+        /* NON con JBUF_LIT: la macro misura sizeof del letterale, e un
+         * ternario non e' un letterale — scriverebbe len 8 su "true"
+         * (il banco l'ha preso al primo giro: un NUL e una 't' dentro il
+         * JSON) */
+        jbuf_add(out, troncato ? "true" : "false", troncato ? 4 : 5);
+    }
     JBUF_LIT(out, "}");
 }
 
@@ -2187,7 +2252,7 @@ static void scrivi_voce_cerca(jbuf_t *out, const cerca_voce_t *v)
  * peso si misura sul buffer, non si stima. */
 static void scrivi_lista_cerca_budget(jbuf_t *out, const cerca_voce_t *voci,
                                       size_t n, size_t byte_max,
-                                      size_t *omessi)
+                                      size_t valore_max, size_t *omessi)
 {
     *omessi = 0;
     jbuf_t tmp;
@@ -2201,7 +2266,7 @@ static void scrivi_lista_cerca_budget(jbuf_t *out, const cerca_voce_t *voci,
     size_t scritti = 0;
     for (size_t i = 0; i < n; i++) {
         tmp.n = 0;
-        scrivi_voce_cerca(&tmp, &voci[i]);
+        scrivi_voce_cerca(&tmp, &voci[i], valore_max);
         size_t costo = tmp.n + (scritti ? 1 : 0);
         if (costo > rimasto) {
             (*omessi)++;
@@ -2217,6 +2282,77 @@ static void scrivi_lista_cerca_budget(jbuf_t *out, const cerca_voce_t *voci,
 
 /* [M16] cerca: la ricerca permissiva. Il verbo del NOME (i valori sono
  * l'affare di apri). Il silenzio resta risposta [M4]: array vuoto. */
+/* [S8] LA CLASSIFICA, UNA VOLTA. Prende la query GIA' normalizzata,
+ * la spezza in token con la stessa funzione delle chiavi, passeggia le
+ * vive (due passate: prima il totale, poi il batch, come il prefetcher
+ * [P10]) e riempie le prime k. Ritorna 0, o -1 su memoria finita.
+ * La usano `cerca` (la sua lista) e `apri` (la risoluzione permissiva):
+ * nessuno riscrive il punteggio da capo. */
+static int cerca_classifica(mcp_t *s, const char *qnorm, size_t qn,
+                            size_t k, int addestrata,
+                            cerca_voce_t voci[], size_t *nv)
+{
+    const char *tok[CERCA_TOKENS_MAX];
+    size_t tl[CERCA_TOKENS_MAX];
+    size_t nt = 0;
+    for (size_t i = 0; i < qn && nt < CERCA_TOKENS_MAX; ) {
+        while (i < qn && qnorm[i] == ' ')
+            i++;
+        size_t inizio = i;
+        while (i < qn && qnorm[i] != ' ')
+            i++;
+        size_t l = i - inizio;
+        if (l >= CERCA_TOKEN_MIN_LEN) {
+            tok[nt] = qnorm + inizio;
+            tl[nt] = l;
+            nt++;
+        }
+    }
+    *nv = 0;
+    if (nt == 0)
+        return 0;                    /* nessun token utile: silenzio */
+    if (k > CERCA_K_MAX)
+        k = CERCA_K_MAX;
+
+    size_t totali = 0;
+    motore_intervallo(s->mo, "", 0, "ÿÿÿÿ", 4, 0, NULL,
+                      &totali, NULL);
+    if (totali > CERCA_CHIAVI_MAX)
+        totali = CERCA_CHIAVI_MAX;   /* il tetto dichiarato [M16] */
+    if (totali == 0)
+        return 0;
+    motore_risposta_t *chiavi = malloc(totali * sizeof *chiavi);
+    if (!chiavi)
+        return -1;
+    size_t n = motore_intervallo(s->mo, "", 0, "ÿÿÿÿ", 4,
+                                 totali, chiavi, NULL, NULL);
+    char knorm[CERCA_CHIAVE_MAX];
+    for (size_t i = 0; i < n; i++) {
+        size_t nl = normalizza((const char *)chiavi[i].chiave,
+                               chiavi[i].chiave_len, knorm, sizeof knorm);
+        if (nl == 0)
+            continue;                /* chiave di soli separatori: muta */
+        double c = confidenza_cerca(knorm, nl, tok, tl, nt);
+        if (addestrata)              /* [S3] il fattore del lessico */
+            c *= ricerca_fattore(s->ric, knorm, nl, tok, nt);
+        if (c > CERCA_CONF_MAX)
+            c = CERCA_CONF_MAX;      /* 1.0 resta dell'esatto [M16] */
+        if (c < CERCA_SOGLIA)
+            continue;                /* sotto soglia: non e' un "forse" */
+        cerca_voce_t nuova;
+        nuova.chiave = chiavi[i].chiave;
+        nuova.chiave_len = chiavi[i].chiave_len;
+        nuova.valore = chiavi[i].valore;
+        nuova.valore_len = chiavi[i].valore_len;
+        nuova.confidenza = c;
+        voce_inserisci(voci, nv, k, &nuova);
+    }
+    free(chiavi);                    /* le chiavi tornate sono PUNTATORI
+                                      * all'arena: restano vivi, la copia
+                                      * era la lista */
+    return 0;
+}
+
 static int tool_cerca(mcp_t *s, const jval_t *arg, jbuf_t *out)
 {
     size_t ql = 0;
@@ -2234,6 +2370,28 @@ static int tool_cerca(mcp_t *s, const jval_t *arg, jbuf_t *out)
                    0.0, 1048576.0, 0, 0.0, &bd) != 0)
         return 1;
     size_t k = (size_t)kd;
+    /* [S8] il valore in risposta: acceso nel modo small (dove il secondo
+     * salto non si fa) e spento nei modi pieni, dove la risposta resta
+     * identica a prima byte per byte. valore_max e' il budget per voce. */
+    double vmax = 0;
+    if (arg_intero(out, arg, "valore_max",
+                   "un intero 0..4096 (0 = nessun valore)",
+                   0.0, 4096.0, 0, 128.0, &vmax) != 0)
+        return 1;
+    size_t valore_max = (size_t)vmax;
+    int con_valori = (mcp_modo(s) == MCP_MODO_SMALL) ? 1 : 0;
+    {
+        const jval_t *jc = json_get(arg, "con_valori");
+        if (jc) {
+            if (jc->tipo != J_BOOL) {
+                payload_errore_arg(out, "con_valori", "true o false", jc);
+                return 1;
+            }
+            con_valori = jc->booleano;
+        }
+    }
+    if (!con_valori)
+        valore_max = 0;              /* la forma di sempre */
 
     /* [S7] il modo: il db ha il suo (s->modo), e la chiamata puo' solo
      * ADDOLCIRE — chiedere addestrata dove l'apprendimento e' spento e'
@@ -2269,72 +2427,20 @@ static int tool_cerca(mcp_t *s, const jval_t *arg, jbuf_t *out)
             con_modo = 1;
         }
     }
-    /* la query si normalizza e si spezza con la STESSA funzione delle
-     * chiavi: due normalizzazioni diverse sarebbero due bug */
+    /* la query si normalizza con la STESSA funzione delle chiavi: due
+     * normalizzazioni diverse sarebbero due bug. La tokenizzazione sta
+     * dentro `cerca_classifica` [S8], che e' l'unica a leggerla */
     char qnorm[CERCA_QUERY_MAX];
     size_t qn = normalizza(query, ql, qnorm, sizeof qnorm);
-    const char *tok[CERCA_TOKENS_MAX];
-    size_t tl[CERCA_TOKENS_MAX];
-    size_t nt = 0;
-    for (size_t i = 0; i < qn && nt < CERCA_TOKENS_MAX; ) {
-        while (i < qn && qnorm[i] == ' ')
-            i++;
-        size_t inizio = i;
-        while (i < qn && qnorm[i] != ' ')
-            i++;
-        size_t l = i - inizio;
-        if (l >= CERCA_TOKEN_MIN_LEN) {
-            tok[nt] = qnorm + inizio;
-            tl[nt] = l;
-            nt++;
-        }
-    }
-    if (nt == 0) {                   /* nessun token utile: silenzio */
-        JBUF_LIT(out, "[]");
-        return 0;
-    }
 
-    /* il scan delle chiavi vive: due passate (prima il totale, poi il
-     * batch) come il prefetcher [P10] — una fonte sola per l'elenco */
-    size_t totali = 0;
-    motore_intervallo(s->mo, "", 0, "\xff\xff\xff\xff", 4, 0, NULL,
-                      &totali, NULL);
-    if (totali > CERCA_CHIAVI_MAX)
-        totali = CERCA_CHIAVI_MAX;   /* il tetto dichiarato [M16] */
+    /* [S8] la classifica: una funzione sola, la stessa che usa `apri`
+     * per risolvere una chiave col namespace omesso. Due copie dello
+     * scorer sarebbero due bug che si allontanano */
     cerca_voce_t voci[CERCA_K_MAX];
     size_t nv = 0;
-    if (totali > 0) {
-        motore_risposta_t *chiavi = malloc(totali * sizeof *chiavi);
-        if (!chiavi) {
-            payload_errore(out, -32603, "memoria finita per la ricerca");
-            return 1;
-        }
-        size_t n = motore_intervallo(s->mo, "", 0, "\xff\xff\xff\xff", 4,
-                                     totali, chiavi, NULL, NULL);
-        char knorm[CERCA_CHIAVE_MAX];
-        for (size_t i = 0; i < n; i++) {
-            size_t nl = normalizza((const char *)chiavi[i].chiave,
-                                   chiavi[i].chiave_len, knorm,
-                                   sizeof knorm);
-            if (nl == 0)
-                continue;            /* chiave di soli separatori: muta */
-            double c = confidenza_cerca(knorm, nl, tok, tl, nt);
-            if (addestrata)          /* [S3] il fattore del lessico */
-                c *= ricerca_fattore(s->ric, knorm, nl, tok, nt);
-            if (c > CERCA_CONF_MAX)
-                c = CERCA_CONF_MAX;  /* 1.0 resta dell'esatto [M16] */
-            if (c < CERCA_SOGLIA)
-                continue;            /* sotto soglia: non e' un "forse" */
-            cerca_voce_t nuova;
-            nuova.chiave = chiavi[i].chiave;
-            nuova.chiave_len = chiavi[i].chiave_len;
-            nuova.valore_len = chiavi[i].valore_len;
-            nuova.confidenza = c;
-            voce_inserisci(voci, &nv, k, &nuova);
-        }
-        free(chiavi);                /* le chiavi tornate sono
-                                        PUNTATORI all'arena: restano
-                                        vivi, la copia era la lista */
+    if (cerca_classifica(s, qnorm, qn, k, addestrata, voci, &nv) != 0) {
+        payload_errore(out, -32603, "memoria finita per la ricerca");
+        return 1;
     }
 
     /* [S2] la generazione del click: le chiavi di QUESTA cerca e la
@@ -2361,7 +2467,7 @@ static int tool_cerca(mcp_t *s, const jval_t *arg, jbuf_t *out)
         for (size_t i = 0; i < nv; i++) {
             if (i)
                 JBUF_LIT(out, ",");
-            scrivi_voce_cerca(out, &voci[i]);
+            scrivi_voce_cerca(out, &voci[i], valore_max);
         }
         JBUF_LIT(out, "]");
         return 0;
@@ -2374,10 +2480,11 @@ static int tool_cerca(mcp_t *s, const jval_t *arg, jbuf_t *out)
         for (size_t i = 0; i < nv; i++) {
             if (i)
                 JBUF_LIT(out, ",");
-            scrivi_voce_cerca(out, &voci[i]);
+            scrivi_voce_cerca(out, &voci[i], valore_max);
         }
     } else {
-        scrivi_lista_cerca_budget(out, voci, nv, (size_t)bd, &omessi);
+        scrivi_lista_cerca_budget(out, voci, nv, (size_t)bd, valore_max,
+                                  &omessi);
     }
     JBUF_LIT(out, "],\"omessi\":");
     jbuf_num(out, (double)omessi);
@@ -2541,15 +2648,60 @@ static int tool_apri(mcp_t *s, const jval_t *arg, jbuf_t *out)
                    "un intero 0..1048576 (0 = tutto il valore)",
                    0.0, 1048576.0, 0, 0.0, &bd) != 0)
         return 1;
+    /* [S8] la risoluzione: se la chiave esatta non c'e' si cerca con lo
+     * STESSO scorer di `cerca` e si apre il migliore, DICHIARANDOLO. Il
+     * modello piccolo scrive `asana-renewal` e la chiave vera e'
+     * `subscriptions/asana-renewal`: senza questa riga prende `null` e
+     * risponde a caso (31 su 31, misurato in fase 3). Sotto soglia resta
+     * `null`: non si inventa niente. */
+    const char *chiave_vera = chiave;
+    size_t chiave_vera_len = kl;
+    char risolta[CERCA_CHIAVE_MAX];
+    double conf_risolta = -1.0;
+    int risolvi = 1;
+    {
+        const jval_t *jr = json_get(arg, "risolvi");
+        if (jr) {
+            if (jr->tipo != J_BOOL) {
+                payload_errore_arg(out, "risolvi", "true o false", jr);
+                return 1;
+            }
+            risolvi = jr->booleano;
+        }
+    }
     uint32_t vl = 0;
     const uint8_t *v = motore_get(s->mo, chiave, kl, &vl);
+    if (!v && risolvi) {
+        char qnorm[CERCA_QUERY_MAX];
+        size_t qn = normalizza(chiave, kl, qnorm, sizeof qnorm);
+        cerca_voce_t voci[1];
+        size_t nv = 0;
+        if (cerca_classifica(s, qnorm, qn, 1, 0, voci, &nv) != 0) {
+            payload_errore(out, -32603, "memoria finita per la risoluzione");
+            return 1;
+        }
+        if (nv > 0 && voci[0].chiave_len < sizeof risolta) {
+            memcpy(risolta, voci[0].chiave, voci[0].chiave_len);
+            risolta[voci[0].chiave_len] = '\0';
+            uint32_t vl2 = 0;
+            const uint8_t *v2 = motore_get(s->mo, risolta,
+                                           voci[0].chiave_len, &vl2);
+            if (v2) {
+                v = v2;
+                vl = vl2;
+                chiave_vera = risolta;
+                chiave_vera_len = voci[0].chiave_len;
+                conf_risolta = voci[0].confidenza;
+            }
+        }
+    }
     if (!v) {
         JBUF_LIT(out, "null");        /* il silenzio e' onesto [M4] */
         return 0;
     }
     /* [S2] il click implicito: la chiave aperta era fra i risultati
      * dell'ultima cerca? Allora quella query ha portato a un colpo */
-    ricerca_click(s, chiave, kl);
+    ricerca_click(s, chiave_vera, chiave_vera_len);
     /* leggere e' leggere: il colpo del prefetcher [P7] si conta qui */
     if (s->pf)
         prefetch_tocca(s->pf, chiave, kl, s->richieste);
@@ -2557,8 +2709,21 @@ static int tool_apri(mcp_t *s, const jval_t *arg, jbuf_t *out)
     int troncato = 0;
     taglia(vl, (size_t)bd, &mostra, &troncato);
     JBUF_LIT(out, "{\"chiave\":\"");
-    jbuf_testo(out, chiave, kl);
-    JBUF_LIT(out, "\",\"valore\":\"");
+    jbuf_testo(out, chiave_vera, chiave_vera_len);
+    JBUF_LIT(out, "\"");
+    if (chiave_vera != chiave) {
+        /* [S8] la chiave e' stata RISOLTA: si dichiara da dove e con che
+         * confidenza. Chi legge sa cosa ha aperto davvero. La chiave si
+         * chiude SEMPRE prima, altrimenti il numero della confidenza si
+         * porta dietro una virgoletta di troppo (rotto al primo giro) */
+        char conf[40];
+        snprintf(conf, sizeof conf, "%.3f", conf_risolta);
+        JBUF_LIT(out, ",\"risolto_da\":\"");
+        jbuf_testo(out, chiave, kl);
+        JBUF_LIT(out, "\",\"confidenza\":");
+        jbuf_add(out, conf, strlen(conf));
+    }
+    JBUF_LIT(out, ",\"valore\":\"");
     jbuf_testo(out, (const char *)v, mostra);
     JBUF_LIT(out, "\",\"byte_totali\":");
     jbuf_num(out, (double)vl);
@@ -2824,13 +2989,24 @@ static const tool_t CATALOGO[] = {
   "limite) e' il budget della risposta: presente, le voci che non ci "
   "stanno si OMETTONO e si contano (omessi). LIMITI: cerca per FORMA "
   "(casefold, separatori unificati, sottostringa, refuso di un "
-  "carattere), NON per significato: i sinonimi restano fuori.",
+  "carattere), NON per significato: i sinonimi restano fuori. "
+  "NEL MODO SMALL LA RISPOSTA PORTA ANCHE IL VALORE delle prime voci "
+  "(valore, byte_totali, troncato; budget per voce in valore_max, "
+  "default 128 byte): un modello piccolo non fa il secondo salto, "
+  "quindi il primo deve bastare. Nei modi pieni i valori non arrivano "
+  "salvo con_valori:true.",
   "{\"type\":\"object\",\"properties\":{"
   "\"query\":{\"type\":\"string\"},"
   "\"k\":{\"type\":\"integer\",\"description\":"
   "\"max nomi (1..32; default 5)\"},"
   "\"byte_max\":{\"type\":\"integer\",\"description\":"
   "\"budget della risposta in byte (0..1048576; 0 = nessun limite)\"},"
+  "\"con_valori\":{\"type\":\"boolean\",\"description\":"
+  "\"porta il valore delle voci (default: true nel modo small, false "
+  "nei modi pieni)\"},"
+  "\"valore_max\":{\"type\":\"integer\",\"description\":"
+  "\"budget in byte del valore di ogni voce (0..4096; default 128; "
+  "0 = nessun valore)\"},"
   "\"modo\":{\"type\":\"string\",\"description\":"
   "\"esatta oppure addestrata: il secondo pesa i token col lessico "
   "imparato dai giudizi, e dichiara la VERSIONE della tabella (indice). "
@@ -2872,12 +3048,18 @@ static const tool_t CATALOGO[] = {
   "0..1048576, default 0 = tutto il valore) limita quanto valore "
   "entra: con un budget torna l'anteprima e il patto DICHIARATO — "
   "byte_totali (la dimensione vera) e troncato vero/falso, sempre. "
-  "Chiave assente -> null (il silenzio e' onesto, mai bugie). Se non "
-  "ricordi il nome esatto, usa cerca prima.",
+  "Se la chiave esatta non c'e', la RISOLVE con la stessa ricerca di "
+  "cerca (namespace omesso, maiuscole, un refuso) e lo DICHIARA: "
+  "risolto_da (cio' che hai chiesto) e confidenza (0..1). Sotto soglia, "
+  "o con risolvi:false, la chiave assente resta null (il silenzio e' "
+  "onesto, mai bugie). Se non ricordi il nome esatto, apri risolve da "
+  "solo; cerca serve a vedere le alternative.",
   "{\"type\":\"object\",\"properties\":{"
   "\"chiave\":{\"type\":\"string\"},"
   "\"byte_max\":{\"type\":\"integer\",\"description\":"
-  "\"byte del valore da mostrare (0..1048576; 0 = tutto)\"}"
+  "\"byte del valore da mostrare (0..1048576; 0 = tutto)\"},"
+  "\"risolvi\":{\"type\":\"boolean\",\"description\":"
+  "\"risolvi la chiave permissivamente se non esiste (default true)\"}"
   "},\"required\":[\"chiave\"]}",
   tool_apri },
 

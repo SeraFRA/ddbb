@@ -12,6 +12,28 @@ non due; il motore tiene al massimo 65536 chiavi vive (una memoria di
 lavoro, non un magazzino); la latenza e' per singola chiamata sul motore,
 mai quella di un LLM.
 
+## [Unreleased]
+
+La fase 3 ha misurato il difetto vero del modo `small`: **il secondo salto**.
+Un modello piccolo non apre la chiave che ha appena trovato — la 1.5B ha
+fatto 57 ricerche e zero aperture, la 0.5B ha aperto il nome sbagliato 31
+volte su 31. Il rimedio non e' un prompt migliore: e' togliere il salto.
+
+### Added
+
+- **`cerca` che risponde** `[S8]`: nel modo `small` la risposta porta il
+  **valore** delle prime voci, col patto di `[M12]` scritto accanto
+  (`byte_totali` esatto, `troncato` vero/falso), `valore_max` 0..4096
+  (default 128) e `con_valori:false` per la forma di ieri. Nei modi pieni i
+  valori restano spenti: la risposta non cambia sotto i piedi.
+- **`apri` che risolve** `[S8]`: se la chiave esatta non c'e', la cerca con
+  lo stesso scorer di `cerca` e lo **dichiara** (`risolto_da`, `confidenza`);
+  sotto soglia, o con `risolvi:false`, resta `null`. L'invenzione non e' un
+  servizio.
+- **Il banco del benchmark** (`banco/ddbb_memory.py`) dichiara le due
+  promesse: la ricerca porta il valore, l'apertura risolve il namespace
+  dimenticato.
+
 ## [0.1.0] - 2026-12-02
 
 La prima versione, e il numero e' **0.1.0** perche' e' la verita': il
