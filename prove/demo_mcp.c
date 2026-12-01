@@ -1324,7 +1324,7 @@ int main(void)
         /* le chiavi del caso misurato, coi distrattori VERI: chi cerca
          * "aws" vuole secrets/password-aws, non in-corso/aws-migration */
         const char *seed[][2] = {
-            { "secrets/password-aws",     "AKIA-esempio-ruotata" },
+            { "secrets/password-aws",     "valore-esempio-ruotato" },
             { "secrets/password-grafana", "gf-admin-2026" },
             { "secrets/password-aurora",  "aurora-pg-01" },
             { "in-corso/aws-migration",   "spostare gli indici" },
@@ -1575,6 +1575,10 @@ int main(void)
                     tl && tl->tipo == J_ARR ? tl->n : (size_t)0);
             return 1;
         }
+        /* il valore scritto qui sotto, e la sua lunghezza VERA: il gate
+         * non incolla un 12 a memoria (un valore cambiato non deve poter
+         * far passare in silenzio un byte_totali sbagliato) */
+        static const char valore_scritto[] = "valore-esempio";
         const char *attesi[3] = { "cerca", "apri", "ricorda" };
         int visti[3] = { 0, 0, 0 };
         for (size_t i = 0; i < tl->n; i++) {
@@ -1604,9 +1608,11 @@ int main(void)
         /* i tre verbi servono DAVVERO: ricorda scrive, cerca trova,
          * apri apre col budget (get e sbircia in un verbo solo) */
         int ie = 0;
-        p = tool_e(sm, "ricorda",
-                   "{\"chiave\":\"secrets/password-aws\","
-                   "\"valore\":\"AKIA-esempio\"}", &ie);
+        char args_ricorda[128];
+        snprintf(args_ricorda, sizeof args_ricorda,
+                 "{\"chiave\":\"secrets/password-aws\","
+                 "\"valore\":\"%s\"}", valore_scritto);
+        p = tool_e(sm, "ricorda", args_ricorda, &ie);
         if (ie || !e_vero(p, "scritto")) {
             fprintf(stderr, "GATE [M17] ROTTO: ricorda non scrive\n");
             return 1;
@@ -1630,7 +1636,9 @@ int main(void)
         int ok = 0;
         (void)json_str(json_get(p, "valore"), &vlen);
         double bt = json_num(json_get(p, "byte_totali"), &ok);
-        if (ie || vlen != 4 || !ok || bt != 12.0 || !e_vero(p, "troncato")) {
+        if (ie || vlen != 4 || !ok ||
+                bt != (double)(sizeof valore_scritto - 1) ||
+                !e_vero(p, "troncato")) {
             fprintf(stderr, "GATE [M17] ROTTO: apri col budget non taglia"
                             " e non dichiara (vlen %zu, bt %.0f)\n",
                     vlen, bt);
@@ -1640,7 +1648,8 @@ int main(void)
         p = tool_e(sm, "apri", "{\"chiave\":\"secrets/password-aws\"}", &ie);
         vlen = 0;
         (void)json_str(json_get(p, "valore"), &vlen);
-        if (ie || vlen != 12 || e_vero(p, "troncato")) {
+        if (ie || vlen != sizeof valore_scritto - 1 ||
+                e_vero(p, "troncato")) {
             fprintf(stderr, "GATE [M17] ROTTO: apri senza budget non da'"
                             " tutto il valore (vlen %zu)\n", vlen);
             return 1;

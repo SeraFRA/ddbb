@@ -40,11 +40,27 @@ from gbench.runners.eval_suites.base import run_eval_suite
 
 PILLAR = "7. DDBB EXTERNAL MEMORY (custom)"
 
-#: i tool di LETTURA esposti al modello (il catalogo di scrittura non serve
-#: al compito e affolla la finestra del piccolo — scelta DICHIARATA nel risultato)
-TOOL_LETTURA = ["get", "chiedi", "sbircia", "tutto_di", "presente"]
+#: i tool di LETTURA esposti al modello nel profilo PIENO (il catalogo di
+#: scrittura non serve al compito e affolla la finestra del piccolo — scelta
+#: DICHIARATA nel risultato). `cerca` e' la ricerca permissiva del capitolo 16
+#: [M16]: e' la cura dei fallimenti misurati il 30-11 (namespace omesso,
+#: refuso) ed e' la forma indulgente del verbo che il 3B aveva gia' scelto.
+TOOL_LETTURA = ["cerca", "get", "chiedi", "sbircia", "tutto_di", "presente"]
+
+#: il catalogo del profilo SMALL [M17]: due verbi di lettura, quelli che un
+#: modello piccolo sa scegliere (ricorda resta fuori: il modello legge, non
+#: scrive). Si accende con DDBB_MCP_PROFILO=small, che passa
+#: MOTORE_MCP_PROFILO=small AL SERVER: il braccio misura il profilo vero,
+#: non un filtro del banco.
+TOOL_LETTURA_SMALL = ["cerca", "apri"]
 
 SEME = 20261129
+
+
+def _profilo_small() -> bool:
+    """DDBB_MCP_PROFILO=small: il server parte col catalogo di tre verbi, e
+    il carico dei fatti usa il gemello `ricorda` invece di `put`."""
+    return os.environ.get("DDBB_MCP_PROFILO", "").strip().lower() == "small"
 
 #: Il suffisso appeso a OGNI domanda. Era sempre acceso; ora e' OPT-IN,
 #: default SPENTO, perche' c'e' un'ipotesi da rendere testabile invece che
@@ -145,11 +161,14 @@ class FiloMcp:
     Parte SENZA file (motore vuoto in RAM): il db nasce col salva, e qui non
     serve — il banco misura il filo, non la persistenza."""
 
-    def __init__(self, binario: str):
+    def __init__(self, binario: str, profilo_small: bool = False):
+        env = dict(os.environ)
+        if profilo_small:
+            env["MOTORE_MCP_PROFILO"] = "small"
         self.proc = subprocess.Popen(
             [binario],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE, text=True, bufsize=1)
+            stderr=subprocess.PIPE, text=True, bufsize=1, env=env)
         self.lock = threading.Lock()
         self.id = 0
         self.chiamate = 0
@@ -221,13 +240,18 @@ def run_ddbb_memory(model_name: str, base_url: str, concurrency: int,
 
     dir_tmp = tempfile.mkdtemp(prefix="ddbb_memory_")
     del dir_tmp  # il motore e' in RAM: la tmp resta per i giorni in cui servira' un file
-    filo = FiloMcp(binario)
+    small = _profilo_small()
+    filo = FiloMcp(binario, profilo_small=small)
+    # il verbo di scrittura: nel profilo small `put` e' escluso e il suo
+    # gemello e' `ricorda` (l'errore che insegna [M17] lo direbbe comunque)
+    verbo_scrittura = "ricorda" if small else "put"
     try:
-        # i fatti salgono dal filo VERO: put dopo put, come un cliente
+        # i fatti salgono dal filo VERO: scrittura dopo scrittura, come un cliente
         for chiave, valore in fatti:
-            filo.tool("put", {"chiave": chiave, "valore": valore})
-        tools = filo.catalogo(TOOL_LETTURA)
-        print(f"[ddbb_memory] {len(fatti)} put caricate, catalogo: "
+            filo.tool(verbo_scrittura, {"chiave": chiave, "valore": valore})
+        tools = filo.catalogo(TOOL_LETTURA_SMALL if small else TOOL_LETTURA)
+        print(f"[ddbb_memory] {len(fatti)} {verbo_scrittura} caricate, "
+              f"profilo {'small' if small else 'pieno'}, catalogo: "
               f"{[t['function']['name'] for t in tools]}")
 
         appunti = "\n".join(f"{k}: {v}" for k, v in fatti)
@@ -248,8 +272,10 @@ def run_ddbb_memory(model_name: str, base_url: str, concurrency: int,
                   "tools. The memory layout is documented: keys look like "
                   "secrets/password-<service>, subscriptions/<service>-renewal "
                   "and contacts/<person>-email (all lowercase, hyphens). The "
-                  "memory search is SYNTACTIC, not semantic: if a query "
-                  "returns nothing, try another spelling. "
+                  "memory search matches on form, not on meaning: the "
+                  "namespace is optional, case and '-', '_', '/' are ignored, "
+                  "and one typo is tolerated — but a synonym will not be "
+                  "found. If a query returns nothing, try another spelling. "
                   + _domanda(t["q"])}],
                 t["gold"], {"category": "ddbb", "tools": tools}))
     finally:
@@ -288,6 +314,7 @@ def run_ddbb_memory(model_name: str, base_url: str, concurrency: int,
         "tool_errori": filo.errori,
         # dichiarato nel risultato: senza questo, un numero sui tool-call non
         # si sa a quale prompt appartiene (vedi SUFFISSO_CONCISO)
+        "profilo": "small" if small else "pieno",
         "suffisso_conciso": bool(_suffisso()),
         "lingua": "en (v1: terreno facile per il piccolo; it = braccio futuro)",
     }
