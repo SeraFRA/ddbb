@@ -32,6 +32,8 @@ FASI = {
               "id": "francescoseragni/ddbb-fase3", "titolo": "ddbb fase3"},
     "fase4": {"copione": "kaggle_fase4.py", "cartella": "kernel-fase4",
               "id": "francescoseragni/ddbb-fase4", "titolo": "ddbb fase4"},
+    "fase5": {"copione": "kaggle_fase5.py", "cartella": "kernel-fase5",
+              "id": "francescoseragni/ddbb-fase5", "titolo": "ddbb fase5"},
 }
 
 
@@ -58,8 +60,8 @@ def cella_ipynb(sorgente: str) -> dict:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("fase", nargs="?", default="fase4", choices=sorted(FASI),
-                    help="quale fase impacchettare (default: fase4)")
+    ap.add_argument("fase", nargs="?", default="fase5", choices=sorted(FASI),
+                    help="quale fase impacchettare (default: fase5)")
     argomenti = ap.parse_args()
     fase = argomenti.fase
     scelte = FASI[fase]

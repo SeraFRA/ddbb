@@ -1,0 +1,15 @@
+{
+  "id": "francescoseragni/ddbb-fase5",
+  "title": "ddbb fase5",
+  "code_file": "notebook-fase5.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_tpu": false,
+  "enable_internet": true,
+  "dataset_sources": [],
+  "kernel_sources": [],
+  "competition_sources": [],
+  "model_sources": []
+}
