@@ -46,6 +46,38 @@ TOOL_LETTURA = ["get", "chiedi", "sbircia", "tutto_di", "presente"]
 
 SEME = 20261129
 
+#: Il suffisso appeso a OGNI domanda. Era sempre acceso; ora e' OPT-IN,
+#: default SPENTO, perche' c'e' un'ipotesi da rendere testabile invece che
+#: da credere: quel "just the value" SPEGNE le chiamate nei modelli piccoli.
+#: I numeri del run del 30-11 la sospettano: sul braccio ddbb (48 campioni)
+#: l'1.5B ha fatto 20 chiamate al motore contro le 48 dello 0.5B e le 110
+#: del 3B (tool_chiamate in kaggle-output/results-fase2/12-01-002041) — cioe'
+#: AL PIU' 28 campioni su 48 senza nessuna chiamata (28 solo se ogni campione
+#: che chiama chiama una volta sola: il conto viene dal filo, non dai
+#: campioni). Un'istruzione che chiede "solo il valore" spinge a rispondere a
+#: memoria, non ad andare a leggere — e senza chiamate il braccio ddbb misura
+#: il modello, non la memoria.
+#: COME SI TESTA: stessa corsa (stesso seme, stessi 48 task, stesso modello),
+#: DDBB_ANSWER_SUFFIX spento contro =1. Il numero che decide e' tool_chiamate
+#: del braccio ddbb all'1.5B (20 il 30-11) con la sua accuracy: se sale sopra
+#: 20 senza peggiorare l'accuracy, il suffisso era il colpevole; se resta 20,
+#: non lo era e la causa va cercata altrove (catalogo, template, modello).
+SUFFISSO_CONCISO = "Answer concisely: just the value."
+
+
+def _suffisso() -> str:
+    """Il suffisso conciso, o stringa vuota: si accende solo con
+    DDBB_ANSWER_SUFFIX=1 (accetta 1/yes/true/on). L'ipotesi che lo tiene
+    spento sta sopra, in SUFFISSO_CONCISO, col numero e col test."""
+    acceso = os.environ.get("DDBB_ANSWER_SUFFIX", "").strip().lower()
+    return SUFFISSO_CONCISO if acceso in ("1", "yes", "true", "on") else ""
+
+
+def _domanda(domanda: str) -> str:
+    """La domanda, col suffisso conciso in coda SOLO se acceso."""
+    suffisso = _suffisso()
+    return f"{domanda}\n{suffisso}" if suffisso else domanda
+
 
 # ------------------------------------------------------------ i fatti
 def _genera_fatti() -> List[Tuple[str, str]]:
@@ -205,8 +237,7 @@ def run_ddbb_memory(model_name: str, base_url: str, concurrency: int,
             # braccio 1: TUTTO in contesto, modello nudo
             campioni.append((
                 [{"role": "user", "content":
-                  f"Here are my notes:\n{appunti}\n\n"
-                  f"{t['q']}\nAnswer concisely: just the value."}],
+                  f"Here are my notes:\n{appunti}\n\n" + _domanda(t["q"])}],
                 t["gold"], {"category": "context-full"}))
             # braccio 2: i fatti nel motore, i tool in catalogo, il LAYOUT
             # dichiarato (come un sistema vero documenta la sua memoria:
@@ -219,7 +250,7 @@ def run_ddbb_memory(model_name: str, base_url: str, concurrency: int,
                   "and contacts/<person>-email (all lowercase, hyphens). The "
                   "memory search is SYNTACTIC, not semantic: if a query "
                   "returns nothing, try another spelling. "
-                  f"{t['q']}\nAnswer concisely: just the value."}],
+                  + _domanda(t["q"])}],
                 t["gold"], {"category": "ddbb", "tools": tools}))
     finally:
         pass  # il filo si chiude DOPO la corsa (l'executor lo usa)
@@ -255,6 +286,9 @@ def run_ddbb_memory(model_name: str, base_url: str, concurrency: int,
         "tool_esposti": [t["function"]["name"] for t in tools],
         "tool_chiamate": filo.chiamate - len(fatti),  # le put del carico non contano
         "tool_errori": filo.errori,
+        # dichiarato nel risultato: senza questo, un numero sui tool-call non
+        # si sa a quale prompt appartiene (vedi SUFFISSO_CONCISO)
+        "suffisso_conciso": bool(_suffisso()),
         "lingua": "en (v1: terreno facile per il piccolo; it = braccio futuro)",
     }
     return risultato
