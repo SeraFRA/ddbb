@@ -258,6 +258,27 @@ static jval_t *tool(mcp_t *s, const char *nome, const char *args)
     return p;
 }
 
+/* [S6] la posizione (1-based) di una chiave nei risultati di una cerca in
+ * modo addestrata; 0 = non c'e'. E' il metro del corpus aziendale. */
+static int s6_posizione(mcp_t *s, const char *query, const char *bersaglio)
+{
+    char args[256];
+    snprintf(args, sizeof args,
+             "{\"query\":\"%s\",\"k\":32,\"modo\":\"addestrata\"}", query);
+    jval_t *p = tool(s, "cerca", args);
+    const jval_t *tr = json_get(p, "trovate");
+    int pos = 0;
+    for (size_t i = 0; tr && i < tr->n; i++) {
+        const char *k = json_str(json_get(tr->figli[i], "chiave"), NULL);
+        if (k && strcmp(k, bersaglio) == 0) {
+            pos = (int)i + 1;
+            break;
+        }
+    }
+    json_libera(p);
+    return pos;
+}
+
 /* [S2] due liste di risultati sono UGUALI quando ogni voce ha la stessa
  * chiave e la stessa confidenza, nello stesso ordine: il confronto che
  * rende "addestrata == esatta a freddo" un fatto e non un'impressione */
@@ -1916,6 +1937,108 @@ int main(void)
                 return 1;
             }
         }
+    }
+
+    /* ---- [S6] l'esperimento aziendale: il guadagno, misurato */
+    printf("[S6] il corpus aziendale: quanto compra l'apprendimento...\n");
+    {
+        /* sei famiglie, quattro varianti: il token della famiglia compare
+         * in TUTTE le varianti, quindi nessuna regola lessicale puo'
+         * preferire una variante all'altra. Solo il feedback lo fa. La
+         * variante bersaglio e' l'ULTIMA per il lessico (nome piu' lungo:
+         * finisce in fondo alla classifica a parita' di punteggio), quindi
+         * prima dell'apprendimento non e' ne' prima ne' in top-3. */
+        enum { FAM = 6, VAR = 4, COLPI = 3, BERSAGLIO = 3 };
+        static const char *const fam[FAM] = {
+            "tastiera", "monitor", "cavo", "stampante", "sedia", "lampada"
+        };
+        static const char *const var[VAR] = { "base", "pro", "max", "mini" };
+        int ie = 0;
+        for (int f = 0; f < FAM; f++) {
+            for (int v = 0; v < VAR; v++) {
+                char args[256];
+                snprintf(args, sizeof args,
+                         "{\"chiave\":\"prodotti/%s-%s\",\"valore\":\"x\"}",
+                         fam[f], var[v]);
+                jval_t *p = tool_e(s, "put", args, &ie);
+                json_libera(p);
+                if (ie) {
+                    fprintf(stderr, "GATE [S6] ROTTO: la put di %s-%s\n",
+                            fam[f], var[v]);
+                    return 1;
+                }
+            }
+        }
+        jval_t *pd = tool(s, "dimentica", "{}");   /* si parte puliti */
+        json_libera(pd);
+
+        int prima1 = 0, prima3 = 0, dopo1 = 0, dopo3 = 0;
+        for (int f = 0; f < FAM; f++) {
+            char bersaglio[128];
+            snprintf(bersaglio, sizeof bersaglio, "prodotti/%s-%s",
+                     fam[f], var[BERSAGLIO]);
+            int pos = s6_posizione(s, fam[f], bersaglio);
+            if (pos == 1)
+                prima1++;
+            if (pos >= 1 && pos <= 3)
+                prima3++;
+        }
+        /* l'apprendimento: COLPI giudizi per famiglia, dal "cliente" */
+        for (int f = 0; f < FAM; f++) {
+            for (int r = 0; r < COLPI; r++) {
+                char args[256];
+                snprintf(args, sizeof args,
+                         "{\"query\":\"%s\",\"utile\":true,"
+                         "\"chiave\":\"prodotti/%s-%s\"}",
+                         fam[f], fam[f], var[BERSAGLIO]);
+                jval_t *p = tool(s, "giudica", args);
+                json_libera(p);
+            }
+        }
+        for (int f = 0; f < FAM; f++) {
+            char bersaglio[128];
+            snprintf(bersaglio, sizeof bersaglio, "prodotti/%s-%s",
+                     fam[f], var[BERSAGLIO]);
+            int pos = s6_posizione(s, fam[f], bersaglio);
+            if (pos == 1)
+                dopo1++;
+            if (pos >= 1 && pos <= 3)
+                dopo3++;
+        }
+        /* le soglie sono scritte PRIMA del run: la testa si conquista
+         * tutta, e il top-3 guadagna almeno due famiglie */
+        if (dopo1 != FAM) {
+            fprintf(stderr, "GATE [S6] ROTTO: dopo %d giudizi la testa e'"
+                            " %d/%d, non %d/%d\n",
+                    FAM * COLPI, dopo1, FAM, FAM, FAM);
+            return 1;
+        }
+        if (dopo3 - prima3 < 2) {
+            fprintf(stderr, "GATE [S6] ROTTO: recall@3 %d -> %d: il guadagno"
+                            " dichiarato e' almeno 2\n", prima3, dopo3);
+            return 1;
+        }
+        printf("     recall@1 %d/%d -> %d/%d | recall@3 %d/%d -> %d/%d"
+               " (%d giudizi, %d chiavi)\n",
+               prima1, FAM, dopo1, FAM, prima3, FAM, dopo3, FAM,
+               FAM * COLPI, FAM * VAR);
+
+        /* pulizia: la scena non resta nell'arena, e la tabella nemmeno */
+        for (int f = 0; f < FAM; f++) {
+            for (int v = 0; v < VAR; v++) {
+                char args[128];
+                snprintf(args, sizeof args,
+                         "{\"chiave\":\"prodotti/%s-%s\"}", fam[f], var[v]);
+                jval_t *p = tool_e(s, "del", args, &ie);
+                json_libera(p);
+                if (ie) {
+                    fprintf(stderr, "GATE [S6] ROTTO: la pulizia\n");
+                    return 1;
+                }
+            }
+        }
+        pd = tool(s, "dimentica", "{}");
+        json_libera(pd);
     }
 
     /* ---- LA MISURA: il capitolo vive anche qui */
