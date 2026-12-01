@@ -114,15 +114,16 @@ Measured on this bench (`demo_mcp`, 2000 keys, three runs on one machine): `cerc
 ## How we use it ourselves (a census, not a testimonial)
 
 This repository was built in one continuous session of a coding agent whose
-working memory is ddbb: 18 days of wall clock, 193 human turns, 1,363
-assistant messages, 3,306 tool calls. The numbers below come from that
+working memory is ddbb: 17.9 days of wall clock, 193 human turns, 1,363
+assistant messages, 3,307 tool calls. The numbers below come from that
 client's session journal and from the engine's own `audit` / `prefetch_stat`,
-and they answer a question no benchmark asks: **what do you actually use this
-thing for?**
+through [`strumenti/censimento-uso.py`](strumenti/censimento-uso.py) (run it
+yourself), and they answer a question no benchmark asks: **what do you
+actually use this thing for?**
 
 | what we measured | the number |
 |---|---|
-| tool calls in the thread | 3,306, of which **331 are memory calls (10.0%)** |
+| tool calls in the thread | 3,307, of which **331 are memory calls (10.0%)** |
 | the verbs actually used | `put` 115, `salva` 83, `get` 74, `del` 21, `chiedi` 13, `intervallo` 12, `prefetch_stat` 8, `audit` 3, `avanza` 1, `presente` 1 |
 | what the whiteboard held at the end | **30 live entries, 51,287 bytes** (`in-corso/` 20 entries / 39,421 B, `nota/` 10 / 11,866 B); median entry 1,759 B, largest 3,038 B |
 | the same db, two sources agreeing | the call log counts 50 distinct keys written, 20 deleted, 30 alive; `audit` on the engine reports 30 alive, 30 declared, coherent |
@@ -135,7 +136,7 @@ What that says, in one line: the dominant use case of ddbb is **the handover
 note** — a short entry kept current across turns and read at every re-entry,
 not a knowledge base. The rest is a small pile of findings that are read once
 and then **killed explicitly** when they enter the repo: 20 of the 50 keys
-written over 18 days died that way. That is why the contract insists on `del`
+written over 17.9 days died that way. That is why the contract insists on `del`
 as part of the design and why the note is short enough to be read in one hop.
 
 What it is **not**: a productivity measurement. There is no control arm here —
