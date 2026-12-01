@@ -270,5 +270,46 @@ invece di un numero fisso.
 
 ---
 
+**La perdita che il difetto rumoroso copriva, e il detector che avevo spento
+io** — `81f087b`, trovato dalla CI il 2-12-2026, un'ora dopo il push.
+
+Riparato l'uso-dopo-il-libera del gate `[S5]`, il passo
+`collaudo del layer MCP (ASan + UBSan)` è arrivato per la prima volta in
+fondo alla corsa e ha fatto i conti: **795024 byte in 9 allocazioni**,
+tutte da `mcp_apri` (`mcp_server.c:706`), cioè una `ricerca_t` per ogni
+server aperto dal banco. Due difetti distinti, uno solo visibile:
+
+- `mcp_chiudi` liberava `s` ma **non** `s->ric` (la tabella dei giudizi
+  allocata in `mcp_apri` dal capitolo 17): otto server chiusi bene
+  lasciavano otto tabelle per strada;
+- i cinque cammini di **abbandono a metà nascita** di `mcp_apri`
+  (`custode_prendi` fallito su un db già posseduto, `motore_apri_da`
+  fallito, `wal_apri` fallito, memoria) liberavano `s` con la stessa
+  dimenticanza: è il nono, quello del gate `[I11]`, che apre il secondo
+  padrone apposta per vederlo cadere.
+
+Perché è vissuto tanto: la corsa **non arrivava mai al conteggio delle
+perdite**, perché usciva prima sull'uso-dopo-il-libera. Un difetto
+rumoroso a monte teneva nascosto un difetto silenzioso a valle — e la CI
+era rossa per il primo, non per il secondo. Riparato il primo, il secondo
+è comparso da solo.
+
+Perché non l'avevo visto in locale, e questa è la parte che riguarda me:
+avevo lanciato ASan con `ASAN_OPTIONS=detect_leaks=0`. Non l'ho fatto per
+male: l'avevo copiato dalla mia stessa abitudine, e quella variabile
+spegne esattamente il controllo che conta. Il comando della CI non ce
+l'ha, e la CI aveva ragione. Lezione, nella forma più stretta: **non si
+verifica un collaudo con una variante più debole del collaudo vero** —
+se il passo ufficiale è una riga di `gcc`, quella riga si copia, non si
+riscrive.
+
+Cura: una porta sola per la morte di un server, `mcp_abbandona` (tabella
+e struttura), usata da `mcp_chiudi` e da tutti e cinque i cammini di
+abbandono. Verificato con i sei passi ASan+UBSan della CI, eseguiti con il
+loro comando esatto e **senza** `detect_leaks=0`: tutti `EXIT=0`, zero
+perdite.
+
+---
+
 *Fine del registro fino al 2-12-2026. Le voci nuove entrano in italiano
 qua; il commit che ripara il bug lo dichiara in inglese in una riga.*

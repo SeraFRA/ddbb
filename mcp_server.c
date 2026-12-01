@@ -694,6 +694,19 @@ static int modo_da_testo(const char *t)
     return -1;
 }
 
+/* [S3] la morte di un server: la tabella dei giudizi se ne va con lui.
+ * UNA funzione per TUTTI i cammini — la chiusura normale e l'abbandono a
+ * meta' nascita (mcp_apri che rinuncia) — perche' il difetto facile e'
+ * dimenticarne uno, ed e' esattamente quello che e' successo: il collaudo
+ * ASan della CI conta anche le perdite, e le ha viste lui, non l'occhio. */
+static void mcp_abbandona(mcp_t *s)
+{
+    if (!s)
+        return;
+    free(s->ric);
+    free(s);
+}
+
 mcp_t *mcp_apri(const char *percorso_db, uint32_t adesso, size_t *scartate)
 {
     if (scartate)
@@ -705,7 +718,7 @@ mcp_t *mcp_apri(const char *percorso_db, uint32_t adesso, size_t *scartate)
      * il server non serve, e si fallisce qui ad alta voce */
     s->ric = calloc(1, sizeof *s->ric);
     if (!s->ric) {
-        free(s);
+        mcp_abbandona(s);
         return NULL;
     }
 #ifndef _WIN32
@@ -755,7 +768,7 @@ mcp_t *mcp_apri(const char *percorso_db, uint32_t adesso, size_t *scartate)
         /* il lucchetto viene PRIMA di toccare il file [I11]: e' la
          * prima cosa che chi vuole diventare padrone deve vincere */
         if (custode_prendi(s, percorso_db) != 0) {
-            free(s);
+            mcp_abbandona(s);
             return NULL;
         }
         snprintf(s->percorso_db, sizeof s->percorso_db, "%s", percorso_db);
@@ -770,7 +783,7 @@ mcp_t *mcp_apri(const char *percorso_db, uint32_t adesso, size_t *scartate)
         }
         if (!s->mo) {
             custode_lascia(s);
-            free(s);
+            mcp_abbandona(s);
             return NULL;
         }
         /* il WAL vive accanto al db (capitolo 13): prima si riavvolge
@@ -782,7 +795,7 @@ mcp_t *mcp_apri(const char *percorso_db, uint32_t adesso, size_t *scartate)
         if (!s->wal) {
             custode_lascia(s);
             motore_chiudi(s->mo);
-            free(s);
+            mcp_abbandona(s);
             return NULL;
         }
         size_t scarti_wal = 0;
@@ -813,7 +826,7 @@ mcp_t *mcp_apri(const char *percorso_db, uint32_t adesso, size_t *scartate)
     } else {
         s->mo = motore_apri();
         if (!s->mo) {
-            free(s);
+            mcp_abbandona(s);
             return NULL;
         }
         motore_avanza(s->mo, adesso);
@@ -829,7 +842,8 @@ void mcp_chiudi(mcp_t *s)
     wal_chiudi(s->wal);
     prefetch_parcheggio_chiudi(s->pf);
     motore_chiudi(s->mo);
-    free(s);
+    /* [S3] e la sua tabella, per la stessa porta di ogni altra morte */
+    mcp_abbandona(s);
 }
 
 void mcp_contatori(const mcp_t *s, uint64_t *richieste, uint64_t *byte_payload)
