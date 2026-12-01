@@ -4,7 +4,7 @@
 
 **Un database in C puro, nato da un array di valori contigui e cresciuto fino a un motore con persistenza, indice appreso, memoria semantica — e un layer MCP che lo rende uno strumento chiamabile dagli agenti.**
 
-Progetto didattico per autodidatti: ogni file è un capitolo autonomo e compilabile, verificato con test automatici e **numeri misurati contro la teoria** — mai promessi, sempre misurati. Zero librerie esterne: solo C11 e la stdlib. I post mortem della storia vivono nel [registro](post-mortem.md) accanto (i commit d'epoca li portano nel messaggio: la storia è per interi commit, quelli nuovi in inglese sono solo la messa in servizio).
+Progetto didattico per autodidatti: ogni file è un capitolo autonomo e compilabile, verificato con test automatici e **numeri misurati contro la teoria** — mai promessi, sempre misurati. Zero librerie esterne: solo C11 e la stdlib. I post mortem della storia vivono nel [registro](post-mortem.md) accanto (i commit d'epoca li portano nel messaggio: la storia è per interi commit, quelli nuovi in inglese sono solo la messa in servizio). Le tesi ancora da misurare, coi loro criteri di morte, stanno nella [preregistrazione](preregistrazione.md): scritte prima dei numeri, per non piegarle dopo.
 
 ---
 
