@@ -311,5 +311,34 @@ perdite.
 
 ---
 
+**Il ternario dentro una macro che misura i letterali, e la virgoletta di
+troppo** — `b024c67`, trovati dal banco il 2-12-2026 mentre nasceva `[S8]`.
+
+Due difetti nello stesso pomeriggio, entrambi su un JSON che sembrava
+giusto e non lo era, entrambi presi dal banco prima del commit.
+
+Il primo: `JBUF_LIT` e' una macro costruita su `sizeof` del suo argomento,
+e va bene finche' l'argomento e' un letterale. Per il campo `troncato`
+avevo scritto `JBUF_LIT(out, troncato ? "true" : "false")`: `sizeof` di un
+ternario e' `sizeof(char *)`, otto byte, quindi il buffer si e' mangiato il
+NUL e la memoria che seguiva — nel payload comparivano `true`, un NUL e una
+`t` di troppo. Il JSON non era JSON, e chi legge avrebbe dato la colpa al
+filo. Cura: `jbuf_add` con la lunghezza esplicita (`troncato ? 4 : 5`), e
+la nota resta nel punto esatto (`mcp_server.c`, `scrivi_voce_cerca`),
+perche' la trappola e' la macro, non il campo.
+
+Il secondo: aprendo una chiave risolta, il ramo nuovo scriveva
+`"chiave":"..."` e poi `,"risolto_da":...` senza chiudere la virgoletta
+della chiave quando la risoluzione scattava: il numero della confidenza si
+portava dietro una virgoletta di troppo e il payload diventava illeggibile
+dallo stesso parser che lo aveva prodotto. Cura: la chiave si chiude sempre
+prima dei campi opzionali — l'ordine dei campi non e' estetica, e' sintassi.
+
+Lezione, la stessa nei due casi: **il JSON si scrive con le lunghezze
+esplicite e si verifica col parser, mai a occhio**. Un payload che sembra
+giusto si legge, dall'altra parte del filo, come un errore di rete.
+
+---
+
 *Fine del registro fino al 2-12-2026. Le voci nuove entrano in italiano
 qua; il commit che ripara il bug lo dichiara in inglese in una riga.*
