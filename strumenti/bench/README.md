@@ -18,8 +18,9 @@ ha prodotti accanto, altrimenti sono racconto.
 | `kaggle_fase1.py` | fase 1: i modelli **nudi** su gBench standard (golden, `seal_tools`, `t_eval`), un server vLLM per modello | le baseline del README (context-full) |
 | `kaggle_fase2.py` | fase 2: il braccio **memoria esterna** contro il contesto pieno, 48 task accoppiati, plug-in `banco/ddbb_memory.py` | il primo confronto: 0% / 0% / 52,1% |
 | `kaggle_fase3.py` | fase 3: lo stesso confronto col profilo `small` (3 verbi) dichiarato dal log | 0% / 0% / 50,0% e la diagnosi che ha prodotto `[S8]` |
-| `costruisci-kernel-fase3.py` | impacchetta uno script in un kernel Kaggle e lo spinge | l'ultima corsa (privata) |
-| `kernel-metadata-fase3.json` | la metadata del kernel (GPU T4, dataset, output) | l'ultima corsa |
+| `kaggle_fase4.py` | fase 4: la stessa griglia della fase 3 col contratto `[S8]` (la ricerca che porta il valore, l'apertura che risolve), pin al commit sotto misura | non ancora corsa: e' la prossima |
+| `costruisci-kernel.py` | impacchetta un copione in un kernel Kaggle (`... fase3` per la vecchia, default fase4) | le metadata che Kaggle vuole accanto |
+| `kernel-fase4/` | il notebook e la metadata generati, pronti per `kaggle kernels push -p` | idem |
 | `NOTA-AMBIENTE.md` | il racconto d'ambiente in italiano: cosa era rotto, cosa ho cambiato, cosa non ho potuto verificare | la memoria delle due corse perse |
 
 ## Come si rilancia una fase
@@ -38,10 +39,25 @@ schema e' quello di `kaggle_fase3.py`, in tre celle con un preflight in mezzo:
    rende un disconnettersi un fastidio e non una perdita;
 4. **cella 3** — il riepilogo: i file da scaricare e i numeri da estrarre.
 
-Per spingerlo su Kaggle, `costruisci-kernel-fase3.py` cambia solo i percorsi
-della metadata (`id`, `title`, `code_file`, `dataset_sources`); le corse sono
-private e il limite GPU gratuito impone **una sola** alla volta — non due in
-parallelo, che e' il secondo errore che abbiamo pagato.
+Per spingerlo su Kaggle, `costruisci-kernel.py` spezza il copione in celle e
+scrive la metadata che Kaggle vuole accanto (`kaggle kernels push -p
+strumenti/bench/kernel-fase4`); le corse sono private e il limite GPU gratuito
+impone **una sola** alla volta — non due in parallelo, che e' il secondo errore
+che abbiamo pagato.
+
+La fase 4 si puo' provare **prima di spendere GPU**, perche' la sua preflight
+gira anche fuori da Kaggle:
+
+```bash
+DDBB_SOLO_PREFLIGHT=1 DDBB_MCP_BIN=./mcp_server.exe   DDBB_PLUGIN=banco/ddbb_memory.py python strumenti/bench/kaggle_fase4.py
+```
+
+Misurato il 2-12-2026: contro il binario **vecchio** (senza `[S8]`) la
+preflight si ferma con `[S8] spento — la prima voce di cerca non porta il
+valore (valore=None, campi=['chiave','confidenza','valore_byte'])`, che e' la
+prova che il quinto anello non e' decorazione; contro il binario con `[S8]`
+passa e stampa `cerca -> "ok", byte_totali=2` e `apri('fase4') ->
+'preflight/fase4', risolto_da='fase4', confidenza=0.95`.
 
 I risultati **non** entrano nel repo (sono centinaia di MB e sono dati, non
 codice): finiscono in `gbench-study/kaggle-output*/`, e nel repo resta il
