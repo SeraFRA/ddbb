@@ -354,8 +354,8 @@ def preflight(binario, plugin, modo, verbi_attesi, verbi_lettura):
             raise SystemExit(f"PREFLIGHT FALLITO: `get` e' stato servito (o "
                              f"rifiutato senza insegnare il gemello): il modo "
                              f"non e' small. Risposta: {testo[:300]}")
-        print(f"    i tre verbi rispondono; `get` rifiutato col gemello "
-              f"`apri` (modo vero, non filtro)", flush=True)
+        print("    i tre verbi rispondono; `get` rifiutato col gemello "
+              "`apri` (modo vero, non filtro)", flush=True)
 
         # 5. [S8]: la ricerca RISPONDE e l'apertura RISOLVE - l'anello che
         # distingue questa fase dalla 3. Si legge il JSON, non una sottostringa:

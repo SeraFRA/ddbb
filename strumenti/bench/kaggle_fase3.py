@@ -358,8 +358,8 @@ def preflight(binario, plugin, modo, verbi_attesi, verbi_lettura):
             raise SystemExit(f"PREFLIGHT FALLITO: `get` e' stato servito (o "
                              f"rifiutato senza insegnare il gemello): il modo "
                              f"non e' small. Risposta: {testo[:300]}")
-        print(f"    i tre verbi rispondono; `get` rifiutato col gemello "
-              f"`apri` (modo vero, non filtro)", flush=True)
+        print("    i tre verbi rispondono; `get` rifiutato col gemello "
+              "`apri` (modo vero, non filtro)", flush=True)
         coda = filo.chiudi()
         if coda:
             print(f"    stderr del motore: {coda[:300]}", flush=True)
