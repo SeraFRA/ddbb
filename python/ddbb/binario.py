@@ -123,7 +123,13 @@ def scarica(versione: str = VERSIONE, forza: bool = False) -> str:
     atteso = None
     for riga in righe:
         pezzi = riga.split()
-        if len(pezzi) == 2 and Path(pezzi[1]).name == nome:
+        if len(pezzi) != 2:
+            continue
+        # sha256sum marca i file in modo binario con un '*' davanti al
+        # nome (`*mcp_server-...`): senza toglierlo il confronto non
+        # trova mai il file, e la release sembra rotta quando non lo e'
+        candidato = Path(pezzi[1].lstrip("*")).name
+        if candidato == nome:
             atteso = pezzi[0]
             break
     if not atteso:
