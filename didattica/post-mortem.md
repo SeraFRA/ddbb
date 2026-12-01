@@ -340,5 +340,49 @@ giusto si legge, dall'altra parte del filo, come un errore di rete.
 
 ---
 
+**Il nome rimasto in piedi quando ho sostituito un blocco** — `a69ebbd`,
+trovato dalla corsa di Kaggle della fase 5, il 2-12-2026 alle 22:13.
+
+La fase 5 e' nata da un copione generato per sostituzione: ho preso
+`kaggle_fase4.py`, ho cambiato il commit sotto misura, ho sostituito il blocco
+del "tetto misurato a tavolino" con la PREVISIONE di questa fase — e ho
+lasciato in piedi la riga che lo consumava, in `riepilogo()`
+(`strumenti/bench/kaggle_fase5.py:730`):
+
+    tetto = TETTO.get(nome)
+
+`TETTO` non esisteva piu'. Il kernel ha corso i tre modelli (i risultati erano
+gia' su disco alle 21:57), e poi e' morto **nell'ultima cella**, quella che li
+legge:
+
+    NameError: name 'TETTO' is not defined
+
+Il danno vero non sono i dati — non ne e' stato perso uno — ma il segnale:
+nella dashboard la corsa si chiama `ERROR`, e `ERROR` si legge "la corsa non ha
+funzionato". Costo: la fiducia di una notte intera su una misura che invece era
+completa.
+
+Perche' non l'ho visto: `python -m py_compile` **compila**, non risolve i nomi;
+e quella cella gira solo alla fine di una corsa da cinquanta minuti, che e'
+esattamente il posto peggiore per scoprire un refuso. La scusa vera e' che i
+risultati della fase 4 erano gia' sul disco: il riepilogo si poteva **eseguire
+su quelli**, senza GPU, prima di spedire il copione. Non l'ho fatto.
+
+Lezione doppia, e la seconda vale piu' della prima: **un passo che gira solo
+alla fine di un lavoro lungo va esercitato PRIMA del lavoro**; e accanto al
+compilatore ci vuole chi guarda i nomi — non i tipi, i nomi. Il rimedio e' un
+passo di CI che gira `pyflakes` su tutto il Python che spediamo, e la prova che
+avrebbe preso il bug e' questa, eseguita sulla versione committata:
+
+    $ python -m pyflakes <la versione con il bug>
+    parte:730:17: undefined name 'TETTO'
+
+Il codice riparato e' in `a69ebbd`, insieme al passo di CI; il riepilogo legge
+anche il verbo di ogni chiamata invece del contenuto, perche' `apri` porta
+anch'esso `valore` e la fase 5 contava 45 "ricerche col valore" su un modello
+che non aveva mai chiamato `cerca`.
+
+---
+
 *Fine del registro fino al 2-12-2026. Le voci nuove entrano in italiano
 qua; il commit che ripara il bug lo dichiara in inglese in una riga.*

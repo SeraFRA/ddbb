@@ -18,10 +18,11 @@ Two claims, both falsifiable:
   accident.
 - **Our own benchmark first said the external memory loses: 0% against a full
   context's 72.9% and 64.6%.** We published that, read the 48 transcripts to
-  find the reason (the models never made the second hop), and changed the
-  contract. Same grid, one knob later: **35.4% / 64.6% / 85.4%** against
-  **72.9% / 64.6% / 66.7%** — a tie at 1.5B, and at 3B the memory **beats**
-  stuffing the notes into the prompt (41/48 vs 32/48, paired, p = 0.006).
+  find the reason — the models never made the second hop — changed the
+  contract, and finally found that **our scorer was the bottleneck too**: a
+  literal string match counted "January 14, 2027" wrong against `2027-01-14`.
+  With dates read in any format: **43.8% / 87.5% / 91.7%** against a full
+  context's **79.2% / 83.3% / 91.7%**.
 
 ```bash
 # the Python client has no dependencies: it finds the binary, or downloads it
@@ -100,9 +101,25 @@ tasks (48/48 pairs verified by gold answer). The first run hurt:
 | ddbb, before the fix | 0.0% | 0.0% | 50.0% |
 | **ddbb, after the fix** | **35.4%** | **64.6%** | **85.4%** |
 
-Sign test on the pairs, after the fix: 1.5B is a **tie** (31/48 both, p = 0.64),
-3B is a **win** (41/48 vs 32/48, p = 0.006), 0.5B still loses (17/48 vs 35/48,
-p = 0.0007). Three verbs, no notes in the prompt, no fine-tuning.
+Two rulers, both published, because the difference is the finding. The bench
+scores with a literal match (`gold in answer`); a date, though, has many
+spellings, and a model that answers "January 14, 2027" has answered
+`2027-01-14` correctly. The same runs, rescored with dates read in any format
+([`strumenti/bench/ripunteggia.py`](strumenti/bench/ripunteggia.py)):
+
+| accuracy | 0.5B | 1.5B | 3B |
+|---|---|---|---|
+| full context, literal | 72.9% | 64.6% | 66.7% |
+| full context, dates read | 79.2% | 83.3% | 91.7% |
+| **ddbb, literal** | 35.4% | 64.6% | 85.4% |
+| **ddbb, dates read** | **43.8%** | **87.5%** | **91.7%** |
+
+With the literal ruler the story was "the memory beats a full context at 3B,
+p = 0.006". With a ruler that accepts a date in prose that win is a **tie**
+(44/48 both), and the 1.5B goes from a tie to a nominal lead (44/48 vs 40/48,
+p = 0.17, not significant). Both numbers stay here, because we cannot publish
+the one that flatters us and hide the ruler that produced it. Three verbs, no
+notes in the prompt, no fine-tuning.
 
 The transcripts named the cause, and it was not "semantics": the models never
 made the **second hop**. The 1.5B searched 57 times and opened the found key
@@ -176,6 +193,11 @@ The most frequent use of ddbb is not a knowledge base. It is **the handover
 note**: one short entry kept current and read at every re-entry, plus findings
 that are read once and **killed explicitly** when they enter the repo (20 of 50
 keys died that way — that is why `del` is in the contract).
+
+Two contracts came out of that loop, each with its gate: `[S8]` (the search
+answers with the value, the open resolves the key) and `[S9]` (the small
+profile does not advertise an argument it does not have — after `[S9]` the 3B's
+wasted requests fell from 49 to 0 and its calls from 126 to 60).
 
 What this is **not**: a productivity measurement. There is no control arm, so
 nothing here proves the memory made the work faster.

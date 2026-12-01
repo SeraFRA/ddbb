@@ -21,6 +21,22 @@ volte su 31. Il rimedio non e' un prompt migliore: e' togliere il salto.
 
 ### Notes
 
+- **Il righello era il collo di bottiglia, non il modello** (fase 5, 2-12).
+  La fase 5 (griglia identica alla 4, unica manopola `[S9]`) ha chiuso i turni
+  sprecati — le richieste di `modo:"addestrata"` del 3B scendono da **49 a 0**
+  e le chiamate da **126 a 60** — ma con il righello **letterale** del banco
+  l'accuracy sembrava peggiorare sul 3B (85,42 -> 66,67%). I transcript dicono
+  il contrario: su 50 campioni sbagliati nei tre modelli, **32 avevano il
+  valore esatto nella risposta-tool** e avevano risposto in prosa ("January
+  14, 2027" contro il gold `2027-01-14`). Riscrivendo il giudizio con le date
+  lette in qualunque grafia (`strumenti/bench/ripunteggia.py`, che NON tocca i
+  punteggi ufficiali): ddbb **43,75 / 87,50 / 91,67%** contro il contesto pieno
+  **79,17 / 83,33 / 91,67%**; la "vittoria" della fase 4 sul 3B
+  (41/48 contro 32/48, p=0,006) diventa un **pareggio** (44/48 contro 44/48) e
+  l'1.5B passa da pareggio a vantaggio nominale (44/48 contro 40/48, p=0,17,
+  non significativo). Entrambi i numeri restano nel README: pubblicare solo il
+  righello che ci fa bella figura sarebbe la disonestà che il progetto dichiara
+  di non volere.
 - **La fase 4 ha spostato i numeri, e li sposta la diagnosi.** Stessa griglia
   della fase 3 (48 task x 2 bracci, Qwen2.5 0.5B/1.5B/3B su T4), una manopola
   sola: il codice del server col contratto `[S8]`. Prima: **0.0 / 0.0 / 50.0%**
