@@ -15,7 +15,7 @@ Zero dependencies: C11 and the standard library, one binary. Every claim in this
 ```bash
 make motore_demo && ./motore_demo   # engine + bench: EXIT!=0 if a contract breaks
 make mcp_server                    # the MCP server over stdio: ./mcp_server [file.db [tick]]
-make demo_mcp                      # the MCP layer bench: gates [M1]..[M17] + MEASUREMENT
+make demo_mcp                      # the MCP layer bench: gates [M1]..[M17] + [S1]..[S5] + MEASUREMENT
 ```
 
 You need `gcc` and `make` (on Windows: MinGW + `mingw32-make`). Any chapter also builds alone: `make database_quotient`.
@@ -106,7 +106,7 @@ Measured on this bench (`demo_mcp`, 2000 keys, three runs on one machine): `cerc
 motore.h / motore.c              the engine: public API, opaque handle, written contract
 wal.h / wal.c                    the write-ahead log: [W1]..[W6], exact replay
 json.h / json.c                  the minimal JSON parser: one source of truth for the wire
-mcp_server.h / mcp_server.c      the MCP core: 13 tools (3 in the small profile), [M1]..[M17]
+mcp_server.h / mcp_server.c      the MCP core: 15 tools (3 in the small profile), [M1]..[M17] + [S1]..[S5]
 mcp_stdio.c                      shell-1: stdin/stdout, one JSON object per line
 prefetch.h / prefetch.c          the speculative prefetcher: [P1]..[P11]
 prefetch_hook.c                  the pre_agent hook: reads the agent's reasoning trace,
