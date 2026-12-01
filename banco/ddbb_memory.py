@@ -181,14 +181,33 @@ class FiloMcp:
     def __init__(self, binario: str, modo: str = "deterministico"):
         env = dict(os.environ)
         env["MOTORE_MCP_MODO"] = modo
+        # Lo stderr del server va su un FILE, non su un tubo: un tubo che
+        # nessuno legge si riempie a 64 KiB e a quel punto il figlio si
+        # blocca DENTRO una write, senza un errore che lo dica (trappola
+        # dichiarata in strumenti/bench/NOTA-AMBIENTE.md §3). Misurato: 2000
+        # put scrivono 68 byte di stderr, quindi oggi non scatta — e' una
+        # assicurazione per i volumi che loggano di piu', non la riparazione
+        # di un blocco visto. Il file tiene le ultime righe per la diagnosi.
+        self._err = tempfile.TemporaryFile(mode="w+b")
         self.proc = subprocess.Popen(
             [binario],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE, text=True, bufsize=1, env=env)
+            stderr=self._err, text=True, bufsize=1, env=env)
         self.lock = threading.Lock()
         self.id = 0
         self.chiamate = 0
         self.errori = 0
+
+    def stderr_ultime(self, quante: int = 20) -> str:
+        """Le ultime righe di stderr del server: la diagnosi che il tubo
+        non drenato non avrebbe mai consegnato."""
+        try:
+            self._err.flush()
+            self._err.seek(0)
+            testo = self._err.read().decode("utf-8", "replace")
+        except Exception:
+            return ""
+        return chr(10).join(testo.splitlines()[-quante:])
 
     def chiama(self, metodo: str, params: Dict[str, Any]) -> Dict[str, Any]:
         with self.lock:
@@ -236,6 +255,11 @@ class FiloMcp:
             self.proc.wait(timeout=5)
         except Exception:
             self.proc.kill()
+        finally:
+            try:
+                self._err.close()
+            except Exception:
+                pass
 
 
 # ------------------------------------------------------------ il banco

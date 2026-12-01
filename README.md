@@ -145,6 +145,7 @@ gateway.h / gateway.c            the blackboard: one custode [I11], N clients, [
 mcp_gateway.c                    shell-2: the TCP door on 127.0.0.1
 python/                          the Python client of the wire (no deps) + `prova_fumo.py`
 strumenti/                       compila-rilascio.sh: the release binaries, verified
+strumenti/bench/                 the external bench (Kaggle + gBench): the code behind the numbers
 prove/                           the benches: a numbered gate per invariant, + MEASUREMENTs
 didattica/                       the educational path (closed) + the full story, in Italian
 ```

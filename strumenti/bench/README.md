@@ -1,0 +1,65 @@
+# Il banco esterno: come si producono i numeri del README
+
+Qui dentro c'e' il banco che ha misurato la memoria di lavoro di ddbb con
+modelli veri (gBench, Qwen2.5 0.5B/1.5B/3B), non i banchi C del motore: quelli
+vivono in `prove/`. La differenza conta, perche' questo banco non e' un gate —
+e' una **corsa**, e una corsa produce un numero, non un verde.
+
+Il motivo per cui questi file stanno nel repo: fino al 2-12-2026 vivevano solo
+dentro `gbench-study/` (un clone del progetto gBench, **gitignored**) su una
+macchina sola. Cioe': ogni numero del README era riproducibile solo finche'
+quella cartella restava viva. I numeri pubblicati devono avere il codice che li
+ha prodotti accanto, altrimenti sono racconto.
+
+## Cosa c'e' dentro
+
+| file | cos'e' | che numero ha prodotto |
+|---|---|---|
+| `kaggle_fase1.py` | fase 1: i modelli **nudi** su gBench standard (golden, `seal_tools`, `t_eval`), un server vLLM per modello | le baseline del README (context-full) |
+| `kaggle_fase2.py` | fase 2: il braccio **memoria esterna** contro il contesto pieno, 48 task accoppiati, plug-in `banco/ddbb_memory.py` | il primo confronto: 0% / 0% / 52,1% |
+| `kaggle_fase3.py` | fase 3: lo stesso confronto col profilo `small` (3 verbi) dichiarato dal log | 0% / 0% / 50,0% e la diagnosi che ha prodotto `[S8]` |
+| `costruisci-kernel-fase3.py` | impacchetta uno script in un kernel Kaggle e lo spinge | l'ultima corsa (privata) |
+| `kernel-metadata-fase3.json` | la metadata del kernel (GPU T4, dataset, output) | l'ultima corsa |
+| `NOTA-AMBIENTE.md` | il racconto d'ambiente in italiano: cosa era rotto, cosa ho cambiato, cosa non ho potuto verificare | la memoria delle due corse perse |
+
+## Come si rilancia una fase
+
+Il kernel Kaggle non ha un venv da amministrare: c'e' `pip`, poi `gbench`. Lo
+schema e' quello di `kaggle_fase3.py`, in tre celle con un preflight in mezzo:
+
+1. **cella 1** — `pip install vllm gbench`, clone del repo, compilazione del
+   binario (`mcp_server`), `DDBB_MCP_BIN` e `DDBB_MCP_MODO` nell'ambiente;
+2. **cella 1b** — **preflight** del braccio ddbb: apre il filo MCP vero,
+   `tools/list`, e **si ferma** se il catalogo non e' quello che il plugin
+   conosce (musica gia' sentita: un binario vecchio fa fallire la corsa senza
+   dirlo);
+3. **cella 2** — le corse, un `vllm serve` per modello, e **lo zip cumulativo
+   riscritto dopo ogni corsa**: e' la lezione delle due corse perse, quella che
+   rende un disconnettersi un fastidio e non una perdita;
+4. **cella 3** — il riepilogo: i file da scaricare e i numeri da estrarre.
+
+Per spingerlo su Kaggle, `costruisci-kernel-fase3.py` cambia solo i percorsi
+della metadata (`id`, `title`, `code_file`, `dataset_sources`); le corse sono
+private e il limite GPU gratuito impone **una sola** alla volta — non due in
+parallelo, che e' il secondo errore che abbiamo pagato.
+
+I risultati **non** entrano nel repo (sono centinaia di MB e sono dati, non
+codice): finiscono in `gbench-study/kaggle-output*/`, e nel repo resta il
+numero con la sua citazione.
+
+## I difetti dichiarati di questo banco
+
+Scritti qui perche' chi legge un numero deve sapere quanto vale.
+
+- **`context-full` non e' confrontabile fra fasi diverse** quando cambia anche
+  una sola manopola (il suffisso di risposta, il numero di fatti): nella fase 3
+  e' cambiato, e il README lo dice invece di far finta che sia la stessa cosa.
+- **Il sandbox di gBench non gira su Kaggle** (bubblewrap assente): `golden`
+  misura il modello, ma il codice del test gira sull'host come root. Va scritto
+  accanto al numero, non arrotondato.
+- **Una GPU sola sul piano gratuito**: le fasi non vanno in parallelo, e una
+  disconnessione per inattivita' ha gia' bruciato una coda di risultati.
+- **Il filo MCP del banco scrive lo stderr del server su file** (`banco/ddbb_memory.py`):
+  misurato, 2000 `put` producono 68 byte di stderr su due righe, quindi il tubo
+  da 64 KiB non si sarebbe riempito — la cura e' un'assicurazione, non la
+  riparazione di un blocco che e' successo.
