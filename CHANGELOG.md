@@ -22,7 +22,7 @@ volte su 31. Il rimedio non e' un prompt migliore: e' togliere il salto.
 ### Added
 
 - **Il censimento del nostro uso** in testa al `README.md`: 331 chiamate alla
-  memoria su 3306 chiamate di strumento in 18 giorni (10.0%), 30 voci vive
+  memoria su 3307 chiamate di strumento in 18 giorni (10.0%), 30 voci vive
   per 51.287 byte, e **una chiave riscritta 32 volte** — la nota di consegna
   `in-corso/prossima-sessione`. Il caso d'uso dominante del db non e' la
   base di conoscenza: e' la nota di passaggio, letta a ogni rientro e
