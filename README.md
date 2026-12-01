@@ -110,6 +110,25 @@ Asking `modo:"addestrata"` on a deterministic db is a **teaching error**, not a 
 
 Measured on this bench (`demo_mcp`, 2000 keys, three runs on one machine): `cerca` p50 **67-99 us** / p99 **104-145 us**, **394 bytes** per answer. Against `chiedi` (p50 10 us) the scan is the price of permissiveness — 7 to 10 times — and it stays three orders of magnitude under one LLM round.
 
+## Install: three ways, none of them magic
+
+```bash
+# 1. prebuilt binaries (no compiler): the release assets, verified by SHA256
+#    Windows x86_64 -> ddbb-0.1.0-windows-x86_64.zip
+#    Linux x86_64   -> ddbb-0.1.0-linux-x86_64.tar.gz
+# 2. from source (one binary, gcc and make)
+make mcp_server
+# 3. the Python client (no dependencies): finds, or downloads, the binary
+pip install ./python && python -m ddbb validate
+```
+
+`python -m ddbb scarica` fetches the right asset from the release and checks
+it against `SHA256SUMS-0.1.0.txt` — no wheel carries a binary blob, because a
+blob nobody recompiles is a blob that rots. macOS is **not** shipped: we have
+no Apple machine, and pretending would be a lie. Every archive in `dist/` is
+built by `make rilascio`, which verifies each binary on the real wire (a ping
+and a `tools/list`) before packing it.
+
 ## The product
 
 ```
@@ -123,6 +142,8 @@ prefetch_hook.c                  the pre_agent hook: reads the agent's reasoning
                                  predicts up to 4 keys, stages them with a TTL
 gateway.h / gateway.c            the blackboard: one custode [I11], N clients, [L1]..[L6]
 mcp_gateway.c                    shell-2: the TCP door on 127.0.0.1
+python/                          the Python client of the wire (no deps) + `prova_fumo.py`
+strumenti/                       compila-rilascio.sh: the release binaries, verified
 prove/                           the benches: a numbered gate per invariant, + MEASUREMENTs
 didattica/                       the educational path (closed) + the full story, in Italian
 ```

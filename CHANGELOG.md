@@ -1,0 +1,72 @@
+# Changelog
+
+La forma e' quella di [Keep a Changelog](https://keepachangelog.com/it/1.1.0/),
+le versioni sono [SemVer](https://semver.org/lang/it/). In inglese perche'
+lo legge chi arriva da fuori; il racconto lungo resta in italiano in
+`didattica/` e i bug nel registro `didattica/post-mortem.md`.
+
+Cosa questa 0.1 **non** promette, dichiarato in testa perche' e' la parte
+che conta: la ricerca e' per **forma**, non per significato (i sinonimi non
+si trovano, nessun addestramento li inventa); un refuso di UN carattere,
+non due; il motore tiene al massimo 65536 chiavi vive (una memoria di
+lavoro, non un magazzino); la latenza e' per singola chiamata sul motore,
+mai quella di un LLM.
+
+## [0.1.0] - 2026-12-02
+
+La prima versione, e il numero e' **0.1.0** perche' e' la verita': il
+contratto e' scritto e misurato, ma le parti piu' giovani (i tre modi del
+db e la ricerca addestrata) hanno poche settimane, e una 1.0 promette che
+l'API non si muove. Il numero grande si prende quando il contratto si
+congela, non quando fa bella figura.
+
+Il motore, il layer MCP, il prefetcher, il gateway e i loro banchi di
+prova con le soglie numerate; CI verde con `-Werror` e sei collaudi
+ASan+UBSan.
+
+### Added
+
+- **Il motore** (`motore.h`/`motore.c`): arena con indice ordinato,
+  tombstone, scadenze per tick del chiamante, un solo padrone per db
+  `[I11]`, API a handle opaco e contratto scritto in testa al file.
+- **Il write-ahead log** (`wal.h`/`wal.c`) e il `salva` atomico: ogni put
+  e' inchiostrata prima dell'ack, il replay e' esatto e la coda monca si
+  tronca dichiarandolo.
+- **Il layer MCP** (`mcp_server.c`, 15 verbi): `get`, `put`, `sbircia`,
+  `tutto_di`, `chiedi`, `intervallo`, `presente`, `del`, `avanza`, `audit`,
+  `salva`, `prefetch_stat`, `cerca`, `giudica`, `dimentica`; budget in byte
+  come argomento, errori che insegnano in italiano, silenzio invece di
+  invenzione.
+- **La ricerca permissiva `cerca`** `[M16]`: normalizzatore unico, scala di
+  specificita' per segmento, confidenza dichiarata (mai 1.0), refuso di un
+  carattere, classifica deterministica; il modo `addestrata` ripesa le
+  forme col lessico imparato dai giudizi, con indice versione in ogni
+  risposta.
+- **I tre modi del db** `[S7]`: `deterministico` (default: quattordici
+  verbi, non impara mai, un `_ricerca/log` inerte), `addestrata` (quindici
+  verbi, default di `cerca` addestrata), `small` (tre verbi: `cerca`,
+  `apri`, `ricorda`). Si scelgono con `MOTORE_MCP_MODO`, `initialize` li
+  dichiara, e il verbo escluso risponde un errore che insegna il gemello.
+- **Il prefetcher speculativo** (`prefetch.c`, `prefetch_hook.c`): la
+  predizione dalla traccia di ragionamento, parcheggio con TTL, iniezione
+  nel contesto, telemetria onesta (colpi liberi e indotti separati).
+- **Il gateway** (`gateway.c`, `mcp_gateway.c`): la lavagna a un solo
+  custode, N clienti sul filo TCP, un db un padrone.
+- **I banchi**: un gate numerato per ogni invariante, `EXIT != 0` quando un
+  contratto si rompe; sei collaudi sotto ASan+UBSan in CI.
+- **Il pacchetto Python** (`python/`): client del filo MCP senza
+  dipendenze, CLI `ddbb` (o `python -m ddbb`), binario precompilato cercato
+  in `DDBB_BIN`, nel `PATH` o scaricato dal rilascio con verifica SHA256.
+- **I binari precompilati** (`mcp_server`, `mcp_gateway`, `prefetch_hook`
+  per Windows x86_64 e Linux x86_64) allegati al rilascio, costruiti da
+  `strumenti/compila-rilascio.sh` a partire dal tag.
+
+### Notes
+
+- La misura: `cerca` p50 67-99 us / p99 104-145 us su 2000 chiavi, contro
+  `chiedi` a p50 ~10 us. Il costo della permissivita' e' dichiarato, e resta
+  tre ordini di grandezza sotto un giro di LLM.
+- La corsa di benchmark (gBench, tre modelli da 0.5B a 3B, in `README.md`)
+  dice che il collo di bottiglia dei piccoli e' la **permissivita'** e la
+  scelta del verbo, non la semantica: e' la ragione per cui `cerca` e il
+  modo `small` esistono.

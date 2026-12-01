@@ -1,0 +1,172 @@
+"""prova_fumo.py — la prova del pacchetto Python contro il server VERO.
+
+Non e' una demo: ogni riga e' un gate con la soglia scritta accanto, e se
+una salta il processo esce diverso da zero (la regola di casa: stampare
+non e' bloccare).
+
+    cd python && python prova_fumo.py
+
+Il binario si cerca come fa il pacchetto (DDBB_BIN, PATH, cache), con un
+fallback comodo per chi lavora nel repo: il `mcp_server` compilato un
+piano sopra. In deterministico si usano `put`/`get`/`sbircia`; in small
+`ricorda`/`apri`, che li' sono i nomi dei verbi (l'errore che insegna
+dice il gemello, e il gate [3] lo prova nelle due direzioni).
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+from pathlib import Path
+
+# il pacchetto accanto a questo file, senza installarlo
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from ddbb import Cliente, ErroreTool                    # noqa: E402
+from ddbb.binario import ErroreBinario, trova_binario    # noqa: E402
+
+errori = 0
+
+
+def gate(nome: str, condizione: bool, dettaglio: str = "") -> None:
+    global errori
+    if condizione:
+        print(f"  [ok] {nome}")
+    else:
+        print(f"  [ROTTO] {nome} {dettaglio}")
+        errori += 1
+
+
+def binario_di_casa() -> str:
+    """Nel repo il binario compilato sta un piano sopra, su Windows .exe."""
+    radice = Path(__file__).resolve().parent.parent
+    for nome in ("mcp_server.exe", "mcp_server"):
+        candidato = radice / nome
+        if candidato.is_file():
+            return str(candidato)
+    raise SystemExit("nessun binario: compila con `make mcp_server`, oppure "
+                     "metti DDBB_BIN")
+
+
+def main() -> int:
+    os.environ.setdefault("DDBB_BIN", binario_di_casa())
+    try:
+        print(f"binario: {trova_binario()}")
+    except ErroreBinario as e:
+        print(f"binario: {e}")
+        return 1
+
+    print("[1] il modo deterministico e' quello di casa")
+    with Cliente() as c:
+        gate("initialize dichiara 'deterministico'",
+             c.modo == "deterministico", f"(dice {c.modo})")
+        verbi = c.catalogo()
+        gate("tools/list elenca 14 verbi", len(verbi) == 14, f"({len(verbi)})")
+        gate("giudica non e' servito in deterministico",
+             "giudica" not in verbi)
+
+    print("[2] i verbi del profilo pieno: put, cerca, sbircia")
+    with Cliente() as c:
+        scritto = c.tool("put", chiave="nota/tastiera-meccanica",
+                         valore="60 euro")
+        gate("put scrive", scritto.get("scritto") in (True, None)
+             and "errore" not in scritto, str(scritto))
+        c.tool("put", chiave="nota/tastiera-memb", valore="25 euro")
+        trovate = c.tool("cerca", query="tastiera")
+        gate("in deterministico cerca torna una LISTA (forma di sempre)",
+             isinstance(trovate, list), str(type(trovate)))
+        gate("cerca trova 2 voci", len(trovate) == 2, f"({len(trovate)})")
+        gate("la piu' corta e' in testa (ordine di [M16])",
+             trovate and trovate[0]["chiave"] == "nota/tastiera-memb",
+             str(trovate[:1]))
+        gate("la confidenza e' dichiarata e minore di 1.0",
+             trovate and 0.0 < trovate[0]["confidenza"] < 1.0,
+             str(trovate[:1]))
+        anteprima = c.tool("sbircia", chiave="nota/tastiera-meccanica",
+                           byte_max=2)
+        gate("sbircia taglia e lo dichiara",
+             anteprima.get("troncato") is True and
+             anteprima.get("byte_totali") == 7, str(anteprima))
+        intero = c.tool("get", chiave="nota/tastiera-meccanica")
+        # il contratto di get e' {chiave, valore, confidenza}: il troncato
+        # e byte_totali sono di sbircia/tutto_di/apri, non di get. Il gate
+        # dice QUESTO, non quello che sarebbe comodo
+        gate("get torna il valore con la confidenza 1.0 e nessun troncato",
+             intero.get("valore") == "60 euro" and
+             intero.get("confidenza") == 1.0 and
+             "troncato" not in intero, str(intero))
+        mancante = c.tool("get", chiave="non/esiste")
+        gate("chiave assente -> null, non un errore", mancante is None,
+             str(mancante))
+
+    print("[3] gli errori del server sono spiegazioni, notificate in due "
+          "direzioni")
+    with Cliente() as c:
+        for verbo, gemello in (("ricorda", "put"), ("apri", "get")):
+            try:
+                c.tool(verbo, chiave="nota/x", valore="1")
+                gate(f"{verbo} escluso in deterministico", False,
+                     "(non ha rotto)")
+            except ErroreTool as e:
+                gate(f"in deterministico {verbo} rimanda a {gemello}",
+                     gemello in e.messaggio, e.messaggio)
+        try:
+            c.tool("cerca", query="tastiera", modo="addestrata")
+            gate("modo=addestrata su db deterministico insegna", False,
+                 "(non ha rotto)")
+        except ErroreTool as e:
+            gate("l'errore nomina il modo giusto",
+                 "deterministico" in e.messaggio and
+                 "addestrata" in e.messaggio, e.messaggio)
+
+    print("[4] il modo small: tre verbi, e i suoi nomi")
+    with Cliente(modo="small") as c:
+        verbi = c.catalogo()
+        gate("initialize dichiara 'small'", c.modo == "small", c.modo)
+        gate("tools/list elenca 3 verbi", len(verbi) == 3, f"({len(verbi)})")
+        gate("i tre sono cerca, apri, ricorda",
+             sorted(verbi) == ["apri", "cerca", "ricorda"], str(verbi))
+        c.tool("ricorda", chiave="nota/tastiera-meccanica", valore="60 euro")
+        anteprima = c.tool("apri", chiave="nota/tastiera-meccanica",
+                           byte_max=2)
+        gate("apri col budget taglia e lo dichiara",
+             anteprima.get("troncato") is True and
+             anteprima.get("byte_totali") == 7, str(anteprima))
+        intero = c.tool("apri", chiave="nota/tastiera-meccanica")
+        gate("apri senza budget (byte_max 0) torna tutto",
+             intero.get("troncato") is False and
+             intero.get("valore") == "60 euro", str(intero))
+
+    print("[5] il modo addestrata: la risposta dichiara il modo")
+    with Cliente(modo="addestrata") as c:
+        gate("initialize dichiara 'addestrata'", c.modo == "addestrata",
+             c.modo)
+        c.tool("put", chiave="nota/tastiera-meccanica", valore="60 euro")
+        c.tool("put", chiave="nota/tastiera-memb", valore="25 euro")
+        risposta = c.tool("cerca", query="tastiera")
+        gate("la risposta e' la forma a oggetto",
+             isinstance(risposta, dict) and "trovate" in risposta,
+             str(type(risposta)))
+        gate("dichiara modo e modo_db",
+             risposta.get("modo") == "addestrata" and
+             risposta.get("modo_db") == "addestrata", str(risposta.keys()))
+        gate("l'indice c'e' (determinismo per artefatto [S4])",
+             isinstance(risposta.get("indice"), str), str(risposta))
+        giudizio = c.tool("giudica", chiave="nota/tastiera-meccanica",
+                          utile=True, query="tastiera")
+        gate("giudica e' servito e ritorna l'indice",
+             isinstance(giudizio.get("indice"), str), str(giudizio))
+        dopo = c.tool("cerca", query="tastiera")
+        gate("dopo il giudizio l'indice e' cambiato",
+             dopo.get("indice") != risposta.get("indice"),
+             f"{risposta.get('indice')} -> {dopo.get('indice')}")
+
+    if errori:
+        print(f"\nFALLITO: {errori} gate rotti")
+        return 1
+    print("\nTUTTI I GATE VERDI: il pacchetto parla il filo come il banco.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

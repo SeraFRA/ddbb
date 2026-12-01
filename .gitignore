@@ -62,3 +62,7 @@ gbench-study/
 
 # binari ELF di prova (Linux/ASan): mai nel repo, e mai col nome del target
 mcp_server-linux-wsl
+
+# i binari precompilati dei rilasci: si ALLEGANO al rilascio, non si
+# committano (un sorgente che si ricompila vale piu' di un blob)
+dist/

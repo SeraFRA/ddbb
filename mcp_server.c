@@ -398,7 +398,7 @@
 #define SERVER_NOME     "motore-pdb"
 /* la versione del prodotto: la stessa di VERSION (una fonte sola per chi
  * guarda, e per il rilascio) */
-#define SERVER_VERSIONE "1.0.0"
+#define SERVER_VERSIONE "0.1.0"
 
 #define CHIEDI_K_MAX        8   /* il TOPLIM del motore: dichiarato   */
 #define INTERVALLO_K_MAX   64  /* il cap del batch: token, non RAM   */
