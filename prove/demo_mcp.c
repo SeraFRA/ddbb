@@ -2286,6 +2286,134 @@ int main(void)
         mcp_chiudi(m8);
     }
 
+    /* ---- [S9] due casi d'uso, due cataloghi */
+    printf("[S9] il profilo small non annuncia ne' accetta 'modo':\n"
+           "     il modo si sceglie all'avvio, non per chiamata...\n");
+    {
+        mcp_t *m9 = mcp_apri(NULL, 0, NULL);
+        if (!m9) {
+            fprintf(stderr, "memoria\n");
+            return 1;
+        }
+
+        /* 1. nel profilo small il catalogo mostra la faccia small: nessun
+         * 'modo' nello schema, nessuna parola 'addestrata' nella
+         * descrizione, e gli argomenti che quel profilo ha davvero */
+        mcp_modo_imposta(m9, MCP_MODO_SMALL);
+        jval_t *p9 = chiama(m9, "{\"jsonrpc\":\"2.0\",\"id\":7,"
+                               "\"method\":\"tools/list\"}");
+        const jval_t *tl9 = json_get(json_get(p9, "result"), "tools");
+        const jval_t *sc9 = NULL, *de9 = NULL;
+        for (size_t i = 0; tl9 && i < tl9->n; i++) {
+            const char *n9 = json_str(json_get(tl9->figli[i], "name"), NULL);
+            if (n9 && strcmp(n9, "cerca") == 0) {
+                sc9 = json_get(tl9->figli[i], "inputSchema");
+                de9 = json_get(tl9->figli[i], "description");
+            }
+        }
+        if (!sc9 || !de9) {
+            fprintf(stderr, "GATE [S9] ROTTO: senza cerca in tools/list\n");
+            return 1;
+        }
+        jbuf_t sch;
+        if (jbuf_init(&sch) != 0 || json_scrivi(&sch, sc9) != 0) {
+            fprintf(stderr, "GATE [S9] ROTTO: schema illeggibile\n");
+            return 1;
+        }
+        const char *st9 = sch.p ? sch.p : "";
+        int modo_nello_schema = strstr(st9, "\"modo\"") != NULL;
+        int valore_max = strstr(st9, "valore_max") != NULL;
+        size_t dl9 = 0;
+        const char *dt9 = json_str(de9, &dl9);
+        char desc[2048];
+        size_t dl = dl9 < sizeof desc - 1 ? dl9 : sizeof desc - 1;
+        memcpy(desc, dt9 ? dt9 : "", dl);
+        desc[dl] = '\0';
+        int addestrata_in_desc = strstr(desc, "addestrata") != NULL;
+        int profilo_small_in_desc = strstr(desc, "profilo small") != NULL;
+        jbuf_libera(&sch);
+        json_libera(p9);
+        if (modo_nello_schema || addestrata_in_desc || !valore_max ||
+                !profilo_small_in_desc) {
+            fprintf(stderr, "GATE [S9] ROTTO: la faccia small di cerca e' "
+                            "sbagliata (modo nello schema %d, addestrata "
+                            "nella descrizione %d, valore_max %d, 'profilo "
+                            "small' %d)\n", modo_nello_schema,
+                    addestrata_in_desc, valore_max, profilo_small_in_desc);
+            return 1;
+        }
+        printf("     small: schema senza 'modo', descrizione senza "
+               "'addestrata', con valore_max: la faccia giusta\n");
+
+        /* 2. chi lo manda lo stesso riceve l'errore che insegna DOVE si
+         * sceglie: non un silenzio che finge di aver imparato */
+        int ie9 = 0;
+        p9 = tool_e(m9, "cerca", "{\"query\":\"x\","
+                                 "\"modo\":\"addestrata\"}", &ie9);
+        size_t el9 = 0;
+        const char *e9 = p9 ? json_str(json_get(p9, "errore"), &el9) : NULL;
+        int dice_profilo = e9 && strstr(e9, "in questo profilo") != NULL;
+        int dice_avvio = e9 && strstr(e9, "MOTORE_MCP_MODO=addestrata") != NULL;
+        if (!ie9 || !dice_profilo || !dice_avvio) {
+            fprintf(stderr, "GATE [S9] ROTTO: 'modo' nel profilo small non "
+                            "ha ricevuto l'errore che insegna (%s)\n",
+                    e9 ? e9 : "(nessun errore)");
+            return 1;
+        }
+        printf("     small: modo=\"addestrata\" -> errore che nomina il "
+               "profilo e l'avvio del server\n");
+        json_libera(p9);
+
+        /* 3. la ricerca normale del profilo small continua a funzionare
+         * (il verbo non e' stato rotto dalla faccia nuova) */
+        p9 = tool_e(m9, "ricorda", "{\"chiave\":\"s9/nota\","
+                                   "\"valore\":\"trentaquattro\"}", &ie9);
+        json_libera(p9);
+        if (ie9) {
+            fprintf(stderr, "GATE [S9] ROTTO: la ricorda della scena\n");
+            return 1;
+        }
+        p9 = tool_e(m9, "cerca", "{\"query\":\"s9\"}", &ie9);
+        const jval_t *v9 = (p9 && p9->tipo == J_ARR && p9->n > 0)
+                         ? p9->figli[0] : NULL;
+        const char *val9 = v9 ? json_str(json_get(v9, "valore"), NULL) : NULL;
+        if (ie9 || !val9 || strcmp(val9, "trentaquattro") != 0) {
+            fprintf(stderr, "GATE [S9] ROTTO: la cerca del profilo small non "
+                            "trova piu' il valore\n");
+            return 1;
+        }
+        printf("     small: cerca senza 'modo' risponde col valore (%s)\n",
+               val9);
+        json_libera(p9);
+
+        /* 4. i modi PIENI non cambiano: li' 'modo' esiste, e resta la via
+         * di fuga. Due casi d'uso separati, non uno solo per tutti */
+        mcp_modo_imposta(m9, MCP_MODO_DETERMINISTICO);
+        p9 = chiama(m9, "{\"jsonrpc\":\"2.0\",\"id\":8,"
+                        "\"method\":\"tools/list\"}");
+        tl9 = json_get(json_get(p9, "result"), "tools");
+        sc9 = NULL;
+        for (size_t i = 0; tl9 && i < tl9->n; i++) {
+            const char *n9 = json_str(json_get(tl9->figli[i], "name"), NULL);
+            if (n9 && strcmp(n9, "cerca") == 0)
+                sc9 = json_get(tl9->figli[i], "inputSchema");
+        }
+        int modo_pieno = 0;
+        if (sc9 && jbuf_init(&sch) == 0 && json_scrivi(&sch, sc9) == 0) {
+            modo_pieno = sch.p && strstr(sch.p, "\"modo\"") != NULL;
+            jbuf_libera(&sch);
+        }
+        json_libera(p9);
+        if (!modo_pieno) {
+            fprintf(stderr, "GATE [S9] ROTTO: nei modi pieni 'modo' e' "
+                            "sparito dallo schema di cerca\n");
+            return 1;
+        }
+        printf("     deterministico: 'modo' resta nello schema (la via di "
+               "fuga non si tocca)\n");
+        mcp_chiudi(m9);
+    }
+
     /* ---- [S] la ricerca addestrata: il lessico che impara dai giudizi */
     /* [S7] il capitolo [S] parla DEL modo addestrata: qui il server di
      * scena cambia promessa, e la rimette a posto quando ha finito (i

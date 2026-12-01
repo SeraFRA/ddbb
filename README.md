@@ -130,6 +130,15 @@ answers an **error that teaches** its twin (`get` → `apri`, `chiedi` → `cerc
 `put` → `ricorda`). An environment variable, not a build flag: the mode belongs
 to the client.
 
+Two use cases, two catalogs (`[S9]`): the mode is chosen at **startup**, so a
+profile must not advertise what it does not have. In `small`, `cerca` shows a
+schema without the `modo` argument and a description that never mentions
+training; if a model sends `modo` anyway it gets an error naming where the
+choice happens (the server's startup). The measurement that forced this: in
+phase 4 the 3B asked for `modo:"addestrata"` **49 times out of 126 calls** while
+the schema advertised it — the teaching error saved the run, the wasted turns
+are still in the numbers.
+
 | mode | verbs | `cerca` default | learns |
 |---|---|---|---|
 | `deterministico` (default) | 14 | `esatta` | **never** — a stale lexicon stays inert |
