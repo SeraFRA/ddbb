@@ -184,22 +184,25 @@
  *       restano compilati e serviti solo in profilo pieno: get,
  *       tutto_di, chiedi, intervallo, presente, del, avanza, audit,
  *       salva, prefetch_stat (put e sbircia non si perdono: sono
- *       ricorda e apri). Il catalogo pieno resta a tredici.
- *       LA CONFIGURAZIONE E' UNA VARIABILE D'AMBIENTE
- *       (MOTORE_MCP_PROFILO=small), NON UN FLAG DI BUILD, e il
- *       perche' e' pratico: il profilo e' una proprieta' del CLIENTE
- *       (quale modello sta dall'altra parte della pipe), non del
- *       binario — con un flag servirebbero due eseguibili, due righe
- *       di CI e due configurazioni MCP per tenere la STESSA memoria,
- *       e il banco non potrebbe provare i due profili nello stesso
- *       giro (i gate di [M16]/[M17] vivono in una run sola).
+ *       ricorda e apri). Dal capitolo 18 il profilo small e' UNO DEI
+ *       TRE MODI del db [S7]: la variabile che lo sceglie e'
+ *       MOTORE_MCP_MODO=small, e MOTORE_MCP_PROFILO=small resta
+ *       l'alias di ieri.
+ *       LA CONFIGURAZIONE E' UNA VARIABILE D'AMBIENTE, NON UN FLAG DI
+ *       BUILD, e il perche' e' pratico: il modo e' una proprieta' del
+ *       CLIENTE (quale modello sta dall'altra parte della pipe), non
+ *       del binario — con un flag servirebbero due eseguibili, due
+ *       righe di CI e due configurazioni MCP per tenere la STESSA
+ *       memoria, e il banco non potrebbe provare i modi nello stesso
+ *       giro (i gate di [M16]/[M17]/[S7] vivono in una run sola).
  *       LIMITI DICHIARATI: la variabile si legge UNA volta, in
  *       mcp_apri (il catalogo non cambia sotto i piedi a una
- *       sessione viva); un valore che non e' "small" ne' "pieno" e'
- *       il profilo PIENO con una riga ad alta voce (fail-open:
- *       servire tutto non nasconde niente); il profilo non e'
- *       negoziabile per singola richiesta (un argomento che cambia
- *       il catalogo sarebbe un modello che ha gia' scelto male). E
+ *       sessione viva); un valore che non e' un modo e' il
+ *       DETERMINISTICO con una riga ad alta voce (fail-closed: nel
+ *       dubbio non si impara niente, che e' il default di casa); il
+ *       modo non e' negoziabile per singola richiesta (un argomento
+ *       che cambia il catalogo sarebbe un modello che ha gia' scelto
+ *       male). E
  *       il verbo escluso NON risponde "sconosciuto": risponde un
  *       ERRORE CHE INSEGNA, stile [M14] — nomina il verbo chiesto e
  *       il GEMELLO giusto nel profilo small (put->ricorda,
@@ -291,6 +294,56 @@
  *       click implicito e' un segnale DEBOLE (una chiave aperta non e'
  *       una chiave giusta) e puo' avvelenarsi; per questo il fattore e'
  *       agganciato, le voci sono per namespace, e il modo si sceglie.
+ *  [S7] IL MODO DEL DB E' UNO SOLO, E LO SCEGLIE L'UTENTE. Tre modi,
+ *       tre PROMESSE diverse sullo STESSO db:
+ *
+ *         deterministico  la promessa di sempre: stessa domanda, stessa
+ *                         risposta, per sempre. Quindici verbi, cerca in
+ *                         modo esatta, e il fattore imparato NON si
+ *                         applica MAI — nemmeno se il db porta dentro un
+ *                         `_ricerca/log` scritto da una vita in modo
+ *                         addestrata: il file resta, inerte, e si
+ *                         cancella con `dimentica` (che qui e' servito,
+ *                         perche' cancellare si puo' sempre). `giudica`
+ *                         e' escluso con l'errore che insegna, e il
+ *                         CLICK implicito e' spento: un db dichiarato
+ *                         deterministico che imparasse dai get sarebbe
+ *                         una bugia detta piano.
+ *         addestrata      la promessa opposta, dichiarata: la stessa
+ *                         domanda puo' rispondere meglio domani. Il
+ *                         default di `cerca` e' addestrata (il modo E'
+ *                         la promessa: chi lo sceglie non la ripete a
+ *                         ogni chiamata), `giudica` e `dimentica` sono
+ *                         serviti, e la forma a OGGETTO arriva sempre,
+ *                         perche' il modo c'e' sempre e va dichiarato.
+ *                         `modo:"esatta"` resta la via di fuga per
+ *                         confrontare, sullo stesso db, prima e dopo.
+ *         small           il profilo di [M17] (tre verbi: cerca, apri,
+ *                         ricorda) per un modello che non regge la
+ *                         superficie. Default esatta e NESSUN giudizio:
+ *                         un piccolo non giudica e non si avvelena il
+ *                         lessico da solo.
+ *
+ *       UNA SOLA VERITA': il modo e' un campo (`s->modo`) e una tabella
+ *       (chi e' servito in quale modo); `cerca`, `tools/list`, `giudica`
+ *       e il click leggono QUELLA, mai una copia. La scelta si fa con
+ *       MOTORE_MCP_MODO (deterministico | addestrata | small), letta UNA
+ *       volta in mcp_apri come [M17]: il catalogo non cambia sotto i
+ *       piedi a una sessione viva. MOTORE_MCP_PROFILO=small resta come
+ *       ALIAS deprecato (il banco e i client di ieri continuano a
+ *       funzionare); se ci sono tutte e due, vince MOTORE_MCP_MODO.
+ *       LIMITI DICHIARATI: il modo e' per PROCESSO, non per chiave e non
+ *       per chiamata (tranne il `modo` di cerca, che puo' solo
+ *       ADDOLCIRE la promessa addestrata verso esatta, mai il
+ *       contrario: chiedere addestrata a un db deterministico e' un
+ *       errore che insegna, non un silenzio); il modo non viaggia nel
+ *       file, quindi un db aperto in due modi diversi in due giorni non
+ *       se ne ricorda — e' un fatto voluto: il file non porta il
+ *       contesto, il cliente lo dichiara; un valore di MOTORE_MCP_MODO
+ *       che non conosciamo e' deterministico con una riga ad alta voce
+ *       (fail-closed: nel dubbio, non si impara niente); `initialize`
+ *       dichiara il modo in serverInfo, e ogni risposta di cerca in
+ *       forma a oggetto lo ripete in `modo_db`.
  *
  * =====================================================================
  * OBITUARIO: COSA NON E' UN TOOL, E PERCHE'
@@ -404,9 +457,9 @@ struct mcp {
 #else
     int       lucchetto;
 #endif
-    /* [M17] il profilo del catalogo: 0 = pieno (14), 1 = small (3).
-     * Si legge UNA volta, alla nascita, e non cambia piu' */
-    int       profilo_small;
+    /* [S7] il modo del db: MCP_MODO_*. Si legge UNA volta, alla nascita,
+     * e non cambia piu' (tranne che per la porta del banco) */
+    int       modo;
     /* [S] la memoria della ricerca: i contatori dei giudizi. Creata da
      * mcp_apri; NULL solo su memoria esaurita (e allora mcp_apri fallisce) */
     ricerca_t *ric;
@@ -616,6 +669,31 @@ static size_t        ricerca_serializza(const ricerca_t *r, char *out,
                                         size_t cap);
 static unsigned long ricerca_indice(const ricerca_t *r);
 
+/* [S7] il nome del modo, per il filo e per le righe ad alta voce */
+static const char *modo_nome(int modo)
+{
+    switch (modo) {
+    case MCP_MODO_ADDESTRATA: return "addestrata";
+    case MCP_MODO_SMALL:      return "small";
+    default:                  return "deterministico";
+    }
+}
+
+/* [S7] dal testo al modo: -1 = parola che non conosciamo (il chiamante
+ * decide: qui non si indovina mai per assonanza) */
+static int modo_da_testo(const char *t)
+{
+    if (!t)
+        return -1;
+    if (strcmp(t, "deterministico") == 0)
+        return MCP_MODO_DETERMINISTICO;
+    if (strcmp(t, "addestrata") == 0)
+        return MCP_MODO_ADDESTRATA;
+    if (strcmp(t, "small") == 0)
+        return MCP_MODO_SMALL;
+    return -1;
+}
+
 mcp_t *mcp_apri(const char *percorso_db, uint32_t adesso, size_t *scartate)
 {
     if (scartate)
@@ -633,20 +711,45 @@ mcp_t *mcp_apri(const char *percorso_db, uint32_t adesso, size_t *scartate)
 #ifndef _WIN32
     s->lucchetto = -1;    /* calloc porta 0: un fd valido no [I11] */
 #endif
-    /* [M17] il profilo si legge UNA volta, alla nascita: il catalogo
-     * non cambia sotto i piedi a una sessione viva. Un valore che non
-     * conosciamo e' il profilo PIENO con una riga ad alta voce:
-     * servire tutto non nasconde niente (fail-open dichiarato) */
+    /* [S7] il modo si legge UNA volta, alla nascita: il catalogo non
+     * cambia sotto i piedi a una sessione viva. La gerarchia e'
+     * dichiarata: MOTORE_MCP_MODO vince, MOTORE_MCP_PROFILO=small resta
+     * l'alias di ieri, e una parola che non conosciamo e'
+     * DETERMINISTICO con una riga ad alta voce — nel dubbio non si
+     * impara niente (fail-closed, il contrario di servire tutto) */
     {
-        const char *prof = getenv("MOTORE_MCP_PROFILO");
-        if (prof && prof[0]) {
-            if (strcmp(prof, "small") == 0)
-                s->profilo_small = 1;
-            else if (strcmp(prof, "pieno") != 0)
-                fprintf(stderr, "[M17] MOTORE_MCP_PROFILO=\"%s\" non e' un"
-                                " profilo: resto sul PIENO (servo tutti e"
-                                " %d verbi)\n", prof, 15);
+        const char *m = getenv("MOTORE_MCP_MODO");
+        const char *p = getenv("MOTORE_MCP_PROFILO");
+        int scelto = -1;
+        /* l'alias di ieri in tre casi: "small" e' un modo, "pieno" non
+         * vincola niente, il resto non e' un profilo */
+        int p_modo = !p || !p[0] ? -2
+                   : strcmp(p, "small") == 0 ? MCP_MODO_SMALL
+                   : strcmp(p, "pieno") == 0 ? -2
+                   : -1;
+        if (m && m[0]) {
+            scelto = modo_da_testo(m);
+            if (scelto < 0)
+                fprintf(stderr, "[S7] MOTORE_MCP_MODO=\"%s\" non e' un modo:"
+                                " resto sul DETERMINISTICO (stessa domanda,"
+                                " stessa risposta, nulla si impara)\n", m);
+            else if (p_modo >= 0 && p_modo != scelto)
+                fprintf(stderr, "[S7] MOTORE_MCP_PROFILO=\"%s\" e' l'alias"
+                                " vecchio: vince MOTORE_MCP_MODO=\"%s\"\n",
+                        p, m);
+        } else if (p_modo == MCP_MODO_SMALL) {
+            scelto = MCP_MODO_SMALL;
+        } else if (p_modo == -1) {
+            fprintf(stderr, "[S7] MOTORE_MCP_PROFILO=\"%s\" non e' un"
+                            " profilo: resto sul DETERMINISTICO (servo"
+                            " tutti e %d verbi)\n", p, 15);
         }
+        if (scelto >= 0)
+            s->modo = scelto;
+        /* il default tace, la scelta parla: chi ha chiesto un modo lo
+         * deve vedere scritto da qualche parte */
+        if (s->modo != MCP_MODO_DETERMINISTICO)
+            fprintf(stderr, "[S7] modo del db: %s\n", modo_nome(s->modo));
     }
     if (percorso_db) {
         /* il lucchetto viene PRIMA di toccare il file [I11]: e' la
@@ -737,17 +840,39 @@ void mcp_contatori(const mcp_t *s, uint64_t *richieste, uint64_t *byte_payload)
         *byte_payload = s ? s->byte_payload : 0;
 }
 
-/* [M17] il profilo: la porta del banco di prova e di chi incorpora il
- * nucleo senza ambiente. 1 = small, 0 = pieno */
+/* [S7] il modo: la porta del banco di prova e di chi incorpora il
+ * nucleo senza ambiente. Un numero che non e' un modo non si indovina:
+ * -1 e lo stato resta quello di prima (dichiarato in mcp_server.h) */
+int mcp_modo(const mcp_t *s)
+{
+    if (!s)
+        return MCP_MODO_DETERMINISTICO;
+    switch (s->modo) {
+    case MCP_MODO_ADDESTRATA: return MCP_MODO_ADDESTRATA;
+    case MCP_MODO_SMALL:      return MCP_MODO_SMALL;
+    default:                  return MCP_MODO_DETERMINISTICO;
+    }
+}
+
+int mcp_modo_imposta(mcp_t *s, int modo)
+{
+    if (!s || modo < MCP_MODO_DETERMINISTICO || modo > MCP_MODO_SMALL)
+        return -1;
+    s->modo = modo;
+    return mcp_modo(s);
+}
+
+/* [M17] il profilo: la VISTA small sul modo (1 = small, 0 = gli altri
+ * due), per il banco del capitolo 16 e per i client di ieri */
 int mcp_profilo(const mcp_t *s)
 {
-    return (s && s->profilo_small) ? 1 : 0;
+    return mcp_modo(s) == MCP_MODO_SMALL ? 1 : 0;
 }
 
 void mcp_profilo_imposta(mcp_t *s, int small)
 {
     if (s)
-        s->profilo_small = small ? 1 : 0;
+        s->modo = small ? MCP_MODO_SMALL : MCP_MODO_DETERMINISTICO;
 }
 
 /* ------------------------------------------------- i tool (il vocabolario) */
@@ -1964,6 +2089,11 @@ static void ricerca_parsa(ricerca_t *r, const char *buf, size_t len)
  * consuma, come la speculazione [P7]. */
 static void ricerca_click(mcp_t *s, const char *chiave, size_t kl)
 {
+    /* [S7] il click e' un giudizio travestito: dove l'apprendimento e'
+     * spento (deterministico, small) non si scrive UNA sola voce — un db
+     * che imparasse dai get sarebbe deterministico a parole */
+    if (mcp_modo(s) != MCP_MODO_ADDESTRATA)
+        return;
     if (!s->ric || s->ric->n_ultima == 0)
         return;
     for (size_t i = 0; i < s->ric->n_ultima; i++) {
@@ -2089,21 +2219,36 @@ static int tool_cerca(mcp_t *s, const jval_t *arg, jbuf_t *out)
         return 1;
     size_t k = (size_t)kd;
 
-    /* [S1] il modo: dichiarato per CHIAMATA, default ESATTA (il vecchio
-     * comportamento, forma compresa). Una parola sconosciuta non si
-     * indovina: l'errore dice le due che esistono [M14] */
-    int addestrata = 0;
-    int con_modo = 0;
+    /* [S7] il modo: il db ha il suo (s->modo), e la chiamata puo' solo
+     * ADDOLCIRE — chiedere addestrata dove l'apprendimento e' spento e'
+     * un errore che insegna, non un silenzio che finge obbedienza. Nel
+     * modo addestrata il modo c'e' sempre, quindi la risposta e' sempre
+     * la forma a OGGETTO: la promessa va dichiarata a ogni giro. */
+    int modo_db = mcp_modo(s);
+    int addestrata = (modo_db == MCP_MODO_ADDESTRATA);
+    int con_modo = addestrata;
     {
         const jval_t *jm = json_get(arg, "modo");
         if (jm) {
             const char *md = json_str(jm, NULL);
             if (md && strcmp(md, "addestrata") == 0) {
+                if (modo_db != MCP_MODO_ADDESTRATA) {
+                    char atteso[256];
+                    snprintf(atteso, sizeof atteso,
+                             "\"esatta\": questo db e' in modo %s e non"
+                             " impara (per il modo addestrata:"
+                             " MOTORE_MCP_MODO=addestrata)",
+                             modo_nome(modo_db));
+                    payload_errore_arg(out, "modo", atteso, jm);
+                    return 1;
+                }
                 addestrata = 1;
             } else if (!md || strcmp(md, "esatta") != 0) {
                 payload_errore_arg(out, "modo",
                                    "\"esatta\" o \"addestrata\"", jm);
                 return 1;
+            } else {
+                addestrata = 0;      /* la via di fuga: confrontare */
             }
             con_modo = 1;
         }
@@ -2226,6 +2371,8 @@ static int tool_cerca(mcp_t *s, const jval_t *arg, jbuf_t *out)
         const char *md = addestrata ? "addestrata" : "esatta";
         JBUF_LIT(out, ",\"modo\":\"");
         jbuf_add(out, md, strlen(md));
+        JBUF_LIT(out, "\",\"modo_db\":\"");
+        jbuf_add(out, modo_nome(modo_db), strlen(modo_nome(modo_db)));
         JBUF_LIT(out, "\",\"indice\":\"");
         jbuf_add(out, hex, strlen(hex));
         JBUF_LIT(out, "\"");
@@ -2234,23 +2381,30 @@ static int tool_cerca(mcp_t *s, const jval_t *arg, jbuf_t *out)
     return 0;
 }
 
-/* ------------------------------------------------- [M17] il profilo small */
+/* ------------------------------------- [M17][S7] i modi e il profilo small */
 
-#define PROFILO_PIENO 1u
-#define PROFILO_SMALL 2u
-
-/* [M17] chi e' servito in quale profilo: UNA tabella, la stessa che
+/* [M17][S7] chi e' servito in quale MODO: UNA tabella, la stessa che
  * consultano tools/list e tools/call (due porte, una verita'). Chi non
- * compare qui e' del profilo pieno — il default e' servire tutto. */
+ * compare qui e' dei due modi PIENI — il default e' servire tutto. */
 typedef struct {
     const char *nome;
-    unsigned    profili;
+    unsigned    modi;
 } profilo_voce_t;
 
+#define MODO_DET_BIT   1u
+#define MODO_ADD_BIT   2u
+#define MODO_SMALL_BIT 4u
+#define MODI_PIENI     (MODO_DET_BIT | MODO_ADD_BIT)
+
 static const profilo_voce_t PROFILI[] = {
-    { "cerca",   PROFILO_PIENO | PROFILO_SMALL },
-    { "apri",    PROFILO_SMALL },
-    { "ricorda", PROFILO_SMALL },
+    { "cerca",     MODO_DET_BIT | MODO_ADD_BIT | MODO_SMALL_BIT },
+    { "apri",      MODO_SMALL_BIT },
+    { "ricorda",   MODO_SMALL_BIT },
+    /* [S7] il giudizio vive SOLO nel modo addestrata: in deterministico
+     * sarebbe una promessa rotta, in small un veleno per il lessico */
+    { "giudica",   MODO_ADD_BIT },
+    /* cancellare si puo' sempre: la privacy non e' un modo */
+    { "dimentica", MODI_PIENI },
 };
 
 #define N_PROFILI (sizeof PROFILI / sizeof PROFILI[0])
@@ -2261,18 +2415,24 @@ static unsigned profili_di(const char *nome)
         return 0;
     for (size_t i = 0; i < N_PROFILI; i++)
         if (strcmp(PROFILI[i].nome, nome) == 0)
-            return PROFILI[i].profili;
-    return PROFILO_PIENO;
+            return PROFILI[i].modi;
+    return MODI_PIENI;
 }
 
-static unsigned profilo_di(const mcp_t *s)
+/* [S7] il bit del modo corrente: qui il campo diventa tabella, una
+ * volta sola, e tutti lo leggono da qui */
+static unsigned bit_del_modo(const mcp_t *s)
 {
-    return (s && s->profilo_small) ? PROFILO_SMALL : PROFILO_PIENO;
+    switch (mcp_modo(s)) {
+    case MCP_MODO_ADDESTRATA: return MODO_ADD_BIT;
+    case MCP_MODO_SMALL:      return MODO_SMALL_BIT;
+    default:                  return MODO_DET_BIT;
+    }
 }
 
 static int servito(const mcp_t *s, const char *nome)
 {
-    return (profili_di(nome) & profilo_di(s)) != 0;
+    return (profili_di(nome) & bit_del_modo(s)) != 0;
 }
 
 /* [M17] il gemello di un verbo escluso, nel profilo small, e il suo
@@ -2300,9 +2460,11 @@ static const gemello_t GEMELLI[] = {
     { "prefetch_stat", NULL,   NULL },
 };
 
-/* [M17] l'ERRORE CHE INSEGNA del profilo, stile [M14]: nomina il verbo
- * chiesto, il gemello giusto (o dice che serve il profilo pieno) */
-static void payload_errore_profilo(jbuf_t *out, const char *verbo)
+/* [M17][S7] l'ERRORE CHE INSEGNA del modo, stile [M14]: nomina il verbo
+ * chiesto, il gemello giusto (o dice che serve il profilo pieno, o che
+ * il giudizio e' un altro modo) */
+static void payload_errore_profilo(const mcp_t *s, jbuf_t *out,
+                                   const char *verbo)
 {
     const gemello_t *g = NULL;
     for (size_t i = 0; i < sizeof GEMELLI / sizeof GEMELLI[0]; i++)
@@ -2310,18 +2472,26 @@ static void payload_errore_profilo(jbuf_t *out, const char *verbo)
             g = &GEMELLI[i];
             break;
         }
+    (void)s;                        /* il testo vale in tutti e tre i modi */
     JBUF_LIT(out, "{\"errore\":\"il verbo '");
     jbuf_testo(out, verbo, strlen(verbo));
     if (g && g->gemello) {
-        JBUF_LIT(out, "' non e' servito nel profilo small: usa '");
+        JBUF_LIT(out, "' non e' servito in questo modo: usa '");
         jbuf_testo(out, g->gemello, strlen(g->gemello));
         JBUF_LIT(out, "' (");
         jbuf_testo(out, g->cosa, strlen(g->cosa));
-        JBUF_LIT(out, "). tools/list elenca i tre verbi del profilo");
+        JBUF_LIT(out, "). tools/list elenca i verbi del modo");
+    } else if (strcmp(verbo, "giudica") == 0) {
+        /* [S7] il giudizio non ha gemello: il rimedio e' un MODO, e la
+         * frase lo dice con la variabile in chiaro */
+        JBUF_LIT(out, "' non e' servito qui: l'apprendimento vive nel"
+                      " modo addestrata (MOTORE_MCP_MODO=addestrata). In"
+                      " modo deterministico questa memoria non impara, e"
+                      " nel profilo small non si giudica");
     } else {
-        JBUF_LIT(out, "' non e' servito nel profilo small e non ha"
+        JBUF_LIT(out, "' non e' servito in questo modo e non ha"
                       " gemello qui: serve il profilo pieno"
-                      " (MOTORE_MCP_PROFILO diverso da small)");
+                      " (modo deterministico o addestrata)");
     }
     JBUF_LIT(out, "\",\"codice\":");
     jbuf_num(out, (double)-32602);
@@ -2403,6 +2573,13 @@ typedef struct {
  * chiave: si impara dove si e' giudicato. */
 static int tool_giudica(mcp_t *s, const jval_t *arg, jbuf_t *out)
 {
+    /* [S7] la porta esplicita: il catalogo gia' la esclude fuori dal
+     * modo addestrata, e qui si ripete la regola nell'unico punto che
+     * scrive — due porte, una verita' (il costo e' un confronto) */
+    if (mcp_modo(s) != MCP_MODO_ADDESTRATA) {
+        payload_errore_profilo(s, out, "giudica");
+        return 1;
+    }
     size_t kl = 0;
     const char *chiave = arg_stringa(out, arg, "chiave", &kl);
     if (!chiave)
@@ -2632,9 +2809,11 @@ static const tool_t CATALOGO[] = {
   "\"byte_max\":{\"type\":\"integer\",\"description\":"
   "\"budget della risposta in byte (0..1048576; 0 = nessun limite)\"},"
   "\"modo\":{\"type\":\"string\",\"description\":"
-  "\"esatta (default) oppure addestrata: il secondo pesa i token "
-  "col lessico imparato dai giudizi, e dichiara la VERSIONE della "
-  "tabella (indice). Senza giudizi i due modi sono identici\"}"
+  "\"esatta oppure addestrata: il secondo pesa i token col lessico "
+  "imparato dai giudizi, e dichiara la VERSIONE della tabella (indice). "
+  "Senza giudizi i due modi sono identici. Il DEFAULT e' quello del db "
+  "(deterministico -> esatta, addestrata -> addestrata): chiedere "
+  "addestrata a un db deterministico e' un errore che insegna\"}"
   "},\"required\":[\"query\"]}",
   tool_cerca },
 { "giudica",
@@ -2645,7 +2824,9 @@ static const tool_t CATALOGO[] = {
   "impara dove si e' giudicato, e secrets/ non impara dai prodotti/. "
   "Il click implicito (apri dopo cerca) conta da solo. Torna giudicato, "
   "token (quanti token hanno imparato) e indice, la versione della "
-  "tabella: due run sullo stesso indice danno la stessa classifica.",
+  "tabella: due run sullo stesso indice danno la stessa classifica. "
+  "SERVITO SOLO NEL MODO ADDESTRATA: in modo deterministico la memoria "
+  "non impara e il verbo non compare in tools/list.",
   "{\"type\":\"object\",\"properties\":{"
   "\"chiave\":{\"type\":\"string\"},"
   "\"utile\":{\"type\":\"boolean\"},"
@@ -2805,14 +2986,17 @@ int mcp_gestisci(mcp_t *s, const char *richiesta, size_t len,
         } else if (!id) {
             /* notifica: accettata, nessuna risposta e' la risposta */
         } else if (strcmp(metodo, "initialize") == 0) {
-            const char *init =
-                ",\"result\":{\"protocolVersion\":\"" MCP_SPEC
-                "\",\"capabilities\":{\"tools\":{}},"
-                "\"serverInfo\":{\"name\":\"" SERVER_NOME
-                "\",\"version\":\"" SERVER_VERSIONE "\"}}}";
+            /* [S7] il modo viaggia nel saluto: chi si collega sa subito
+             * quale promessa sta comprando, senza una chiamata in piu' */
             JBUF_LIT(&b, "{\"jsonrpc\":\"2.0\",\"id\":");
             json_scrivi(&b, id);
-            jbuf_add(&b, init, strlen(init));
+            JBUF_LIT(&b, ",\"result\":{\"protocolVersion\":\"" MCP_SPEC
+                         "\",\"capabilities\":{\"tools\":{}},"
+                         "\"serverInfo\":{\"name\":\"" SERVER_NOME
+                         "\",\"version\":\"" SERVER_VERSIONE
+                         "\",\"modo\":\"");
+            jbuf_add(&b, modo_nome(s->modo), strlen(modo_nome(s->modo)));
+            JBUF_LIT(&b, "\"}}}");
         } else if (strcmp(metodo, "ping") == 0) {
             JBUF_LIT(&b, "{\"jsonrpc\":\"2.0\",\"id\":");
             json_scrivi(&b, id);
@@ -2837,7 +3021,7 @@ int mcp_gestisci(mcp_t *s, const char *richiesta, size_t len,
                                     "memoria: l'errore che insegna non"
                                     " ha potuto nemmeno scriversi");
                 } else {
-                    payload_errore_profilo(&payload, nome);
+                    payload_errore_profilo(s, &payload, nome);
                     scrivi_result_tool(&b, id, payload.p, payload.n, 1);
                     s->byte_payload += payload.n;
                     jbuf_libera(&payload);

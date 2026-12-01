@@ -37,12 +37,28 @@ int mcp_gestisci(mcp_t *s, const char *richiesta, size_t len,
 void mcp_contatori(const mcp_t *s, uint64_t *richieste,
                    uint64_t *byte_payload);
 
-/* [M17] IL PROFILO DEL CATALOGO. 0 = pieno (tredici verbi), 1 = small
- * (tre: cerca, apri, ricorda). La verita' e' la variabile d'ambiente
- * MOTORE_MCP_PROFILO letta da mcp_apri — il profilo e' una proprieta'
- * del CLIENTE, non del binario. Queste due porte esistono per il banco
- * di prova (provare ENTRAMBI i profili nella stessa run) e per chi
- * incorpora il nucleo senza ambiente. */
+/* [S7] IL MODO DEL DB: la scelta dell'utente, una sola per processo.
+ *   DETERMINISTICO  quindici verbi, cerca esatta, NULLA si impara mai
+ *                   (un _ricerca/log dentro il db resta inerte);
+ *   ADDESTRATA      quindici verbi, cerca addestrata di default, giudica
+ *                   e dimentica serviti;
+ *   SMALL           tre verbi (cerca, apri, ricorda), nessun giudizio.
+ * La verita' e' la variabile d'ambiente MOTORE_MCP_MODO letta da
+ * mcp_apri — il modo e' una proprieta' del CLIENTE (quale modello sta
+ * dall'altra parte della pipe), non del binario. Queste due porte
+ * esistono per il banco di prova (provare i tre modi nella stessa run)
+ * e per chi incorpora il nucleo senza ambiente. Un numero che non e' un
+ * modo non si indovina: mcp_modo_imposta ritorna -1 e non tocca niente. */
+#define MCP_MODO_DETERMINISTICO 0
+#define MCP_MODO_ADDESTRATA     1
+#define MCP_MODO_SMALL          2
+
+int  mcp_modo(const mcp_t *s);
+int  mcp_modo_imposta(mcp_t *s, int modo);
+
+/* [M17] la VISTA del profilo small sul modo: 1 = small, 0 = gli altri
+ * due. Restano perche' il banco del capitolo 16 le usa, e perche' il
+ * profilo small e' un sottoinsieme del modo, non un modo a parte. */
 int  mcp_profilo(const mcp_t *s);
 void mcp_profilo_imposta(mcp_t *s, int small);
 

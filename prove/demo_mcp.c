@@ -22,7 +22,10 @@
  *   GATE [M7]  audit: vive == contatore indipendente del banco,
  *              coerente == true
  *   GATE [M8]  le description dichiarano i limiti (SINTATTICA,
- *              "certamente", il forse del bloom)
+ *              "certamente", il forse del bloom); il catalogo del
+ *              modo di casa (deterministico) e' di QUATTORDICI verbi,
+ *              e l'assenza di giudica e' un'affermazione come la
+ *              presenza [S7]
  *   GATE [M9]  la put che il motore rifiuta non risorge: la
  *              compensazione WAL non risponde per lui, la viva
  *              resta viva
@@ -64,7 +67,22 @@
  *              INSEGNA e nomina il gemello giusto (get -> apri,
  *              chiedi -> cerca, put -> ricorda, salva -> profilo
  *              pieno); ricorda/apri/cerca funzionano davvero nel
- *              profilo, e il catalogo pieno resta a 13
+ *              profilo
+ *   GATE [S7]  il MODO del db (capitolo 18), tre promesse su un
+ *              interruttore solo: alla nascita deterministico
+ *              (quattordici verbi, initialize lo dichiara); in
+ *              deterministico la cerca torna l'array di sempre,
+ *              giudica e modo=addestrata sono due ERRORI CHE
+ *              INSEGNANO il modo giusto; passando ad addestrata (a
+ *              db vivo) la risposta e' sempre l'oggetto con modo_db,
+ *              cinque giudizi portano la chiave giudicata in testa
+ *              con confidenza 0.950 contro 0.930 esatta, e
+ *              modo=esatta resta la via di fuga (ordine freddo);
+ *              tornando al deterministico il fattore e' INERTE
+ *              (classifica fredda per uguaglianza) mentre dimentica
+ *              resta servito; in small tre verbi e il giudizio manda
+ *              al modo addestrata; mcp_modo_imposta(7) -> -1 e lo
+ *              stato non si muove
  *   GATE [I11] il secondo opener dello stesso db cade ad alta voce;
  *              la sua caduta non acceca il primo; chiuso il primo,
  *              il secondo ci riesce (il caso due-processi lo prova
@@ -279,6 +297,41 @@ static int s6_posizione(mcp_t *s, const char *query, const char *bersaglio)
     return pos;
 }
 
+/* [S7] il primo nome di una risposta di cerca, nelle DUE forme: l'array
+ * di sempre [M16] e l'oggetto (col modo [S1] o col budget [M13]) */
+static const char *s7_primo(const jval_t *p)
+{
+    if (!p)
+        return NULL;
+    if (p->tipo == J_ARR)
+        return p->n > 0 ? json_str(json_get(p->figli[0], "chiave"), NULL)
+                        : NULL;
+    const jval_t *tr = json_get(p, "trovate");
+    return (tr && tr->tipo == J_ARR && tr->n > 0)
+         ? json_str(json_get(tr->figli[0], "chiave"), NULL) : NULL;
+}
+
+/* [S7] la confidenza di UNA chiave nella risposta di cerca, o -1: il
+ * metro con cui si misura se il fattore ha mosso il punteggio o solo
+ * l'ordine */
+static double s7_conf(const jval_t *p, const char *chiave)
+{
+    if (!p || !chiave)
+        return -1.0;
+    const jval_t *tr = (p->tipo == J_ARR) ? p : json_get(p, "trovate");
+    if (!tr || tr->tipo != J_ARR)
+        return -1.0;
+    for (size_t i = 0; i < tr->n; i++) {
+        const char *k = json_str(json_get(tr->figli[i], "chiave"), NULL);
+        if (k && strcmp(k, chiave) == 0) {
+            int ok = 0;
+            double c = json_num(json_get(tr->figli[i], "confidenza"), &ok);
+            return ok ? c : -1.0;
+        }
+    }
+    return -1.0;
+}
+
 /* [S2] due liste di risultati sono UGUALI quando ogni voce ha la stessa
  * chiave e la stessa confidenza, nello stesso ordine: il confronto che
  * rende "addestrata == esatta a freddo" un fatto e non un'impressione */
@@ -382,13 +435,14 @@ int main(void)
     printf("[M8] tools/list: i limiti dichiarati nella description...\n");
     r = chiama(s, "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}");
     const jval_t *tools = json_get(json_get(r, "result"), "tools");
-    /* il numero CABLATO e' il contratto: QUINDICI verbi nel profilo
-     * pieno — i dodici del capitolo 11-15, cerca [M16], giudica e
-     * dimentica [S2][S5] (i tre verbi dell'apprendimento, che nel
-     * profilo small non entrano: un modello piccolo non giudica) */
-    if (!tools || tools->tipo != J_ARR || tools->n != 15) {
-        fprintf(stderr, "GATE ROTTO: attesi 15 tool, trovati %zu\n",
-                tools ? tools->n : (size_t)0);
+    /* il numero CABLATO e' il contratto: QUATTORDICI verbi nel modo
+     * DETERMINISTICO — i dodici del capitolo 11-15, cerca [M16] e
+     * dimentica [S2][S5]. `giudica` NON c'e' [S7]: dove l'apprendimento
+     * e' spento il verbo che insegna non si serve (nel modo addestrata
+     * sono quindici, e lo pretende il gate [S7]) */
+    if (!tools || tools->tipo != J_ARR || tools->n != 14) {
+        fprintf(stderr, "GATE ROTTO: attesi 14 tool in modo deterministico,"
+                        " trovati %zu\n", tools ? tools->n : (size_t)0);
         return 1;
     }
     int chiedi_visto = 0, presente_visto = 0, sbircia_visto = 0;
@@ -420,8 +474,16 @@ int main(void)
         if (strcmp(nome, "dimentica") == 0 && strstr(desc, "AZZERA"))
             dimentica_visto = 1;
     }
+    /* [S7] l'assenza e' un'affermazione come la presenza: in modo
+     * deterministico `giudica` non si serve, nemmeno con la description
+     * giusta */
+    if (giudica_visto) {
+        fprintf(stderr, "GATE [M8][S7] ROTTO: giudica e' servito in modo"
+                        " deterministico\n");
+        return 1;
+    }
     if (!chiedi_visto || !presente_visto || !sbircia_visto || !cerca_visto ||
-            !giudica_visto || !dimentica_visto) {
+            !dimentica_visto) {
         fprintf(stderr, "GATE [M8] ROTTO: i limiti non sono nella"
                         " description\n");
         return 1;
@@ -1772,7 +1834,274 @@ int main(void)
         mcp_chiudi(sm);
     }
 
+    /* ---- [S7] il modo del db: tre promesse, un interruttore */
+    printf("[S7] il modo del db: deterministico | addestrata | small —"
+           " tre promesse sullo STESSO db...\n");
+    {
+        mcp_t *mo = mcp_apri(NULL, 0, NULL);   /* in RAM: nessun padrone
+                                                * da contendere [I11] */
+        if (!mo) {
+            fprintf(stderr, "memoria\n");
+            return 1;
+        }
+        int ie = 0;
+
+        /* 1. alla nascita il modo e' DETERMINISTICO, e i verbi serviti
+         * sono quattordici: giudica non c'e' (l'ha gia' preteso [M8]) */
+        if (mcp_modo(mo) != MCP_MODO_DETERMINISTICO) {
+            fprintf(stderr, "GATE [S7] ROTTO: alla nascita il modo non e'"
+                            " deterministico\n");
+            return 1;
+        }
+        jval_t *pi = chiama(mo, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":"
+                                "\"initialize\"}");
+        const char *modo_init = json_str(
+            json_get(json_get(json_get(pi, "result"), "serverInfo"), "modo"),
+            NULL);
+        if (!modo_init || strcmp(modo_init, "deterministico") != 0) {
+            fprintf(stderr, "GATE [S7] ROTTO: initialize non dichiara il"
+                            " modo (\"%s\")\n",
+                    modo_init ? modo_init : "(niente)");
+            return 1;
+        }
+        json_libera(pi);
+        printf("     initialize dichiara il modo: \"deterministico\"\n");
+
+        /* 2. la scena: due chiavi che si contendono il token \"tastiera\"
+         * e la piu' CORTA vince col lessico di [M16] (17 caratteri
+         * contro 21): l'ordine a freddo e' un fatto, non un'impressione */
+        static const char *const scena7[][2] = {
+            { "s7/tastiera-meccanica", "60 euro" },   /* 21 caratteri */
+            { "s7/tastiera-memb",      "25 euro" },   /* 17 caratteri */
+            { "s7/mouse-ottico",       "18 euro" },
+        };
+        for (size_t i = 0; i < sizeof scena7 / sizeof scena7[0]; i++) {
+            char args[192];
+            snprintf(args, sizeof args,
+                     "{\"chiave\":\"%s\",\"valore\":\"%s\"}",
+                     scena7[i][0], scena7[i][1]);
+            jval_t *p = tool_e(mo, "put", args, &ie);
+            json_libera(p);
+            if (ie) {
+                fprintf(stderr, "GATE [S7] ROTTO: la put di %s\n",
+                        scena7[i][0]);
+                return 1;
+            }
+        }
+
+        /* 3. DETERMINISTICO: la risposta e' l'array di sempre [M16] (il
+         * modo non si paga in token quando e' quello di casa) e la
+         * classifica e' quella fredda */
+        jval_t *pfreddo = tool_e(mo, "cerca", "{\"query\":\"tastiera\"}",
+                                 &ie);
+        if (ie || pfreddo->tipo != J_ARR) {
+            fprintf(stderr, "GATE [S7] ROTTO: in modo deterministico la"
+                            " cerca non torna l'array di sempre\n");
+            return 1;
+        }
+        const char *primo_freddo = s7_primo(pfreddo);
+        if (!primo_freddo || strcmp(primo_freddo, "s7/tastiera-memb") != 0) {
+            fprintf(stderr, "GATE [S7] ROTTO: la testa a freddo e' %s, non"
+                            " la chiave piu' corta\n",
+                    primo_freddo ? primo_freddo : "(niente)");
+            return 1;
+        }
+        printf("     a freddo la testa e' la piu' corta: %s\n", primo_freddo);
+        json_libera(pfreddo);
+
+        /* 4. il giudizio e' SPENTO, e lo dice: la frase nomina il modo
+         * che lo accende (un errore che insegna, non un silenzio) */
+        jval_t *pg = tool_e(mo, "giudica",
+                            "{\"chiave\":\"s7/tastiera-meccanica\","
+                            "\"utile\":true,\"query\":\"tastiera\"}", &ie);
+        size_t el = 0;
+        const char *err = json_str(json_get(pg, "errore"), &el);
+        if (!ie || !err || !strstr(err, "addestrata")) {
+            fprintf(stderr, "GATE [S7] ROTTO: giudica in modo deterministico"
+                            " non insegna il modo giusto\n");
+            return 1;
+        }
+        json_libera(pg);
+        /* e nemmeno una CHIAMATA puo' accendere l'apprendimento da sola */
+        pg = tool_e(mo, "cerca",
+                    "{\"query\":\"tastiera\",\"modo\":\"addestrata\"}", &ie);
+        err = json_str(json_get(pg, "errore"), &el);
+        if (!ie || !err || !strstr(err, "deterministico")) {
+            fprintf(stderr, "GATE [S7] ROTTO: cerca modo=addestrata su un db"
+                            " deterministico non insegna\n");
+            return 1;
+        }
+        json_libera(pg);
+        printf("     giudica e modo=addestrata spenti: due errori che"
+               " nominano il modo\n");
+
+        /* 5. ADDESTRATA: il modo si cambia a db vivo, senza perdere il
+         * contenuto, e la risposta e' SEMPRE la forma a oggetto perche'
+         * il modo c'e' sempre */
+        if (mcp_modo_imposta(mo, MCP_MODO_ADDESTRATA) !=
+                MCP_MODO_ADDESTRATA) {
+            fprintf(stderr, "GATE [S7] ROTTO: il modo addestrata non si"
+                            " imposta\n");
+            return 1;
+        }
+        jval_t *pa = tool_e(mo, "cerca", "{\"query\":\"tastiera\"}", &ie);
+        size_t ml = 0;
+        const char *md = json_str(json_get(pa, "modo"), &ml);
+        const char *mdb = json_str(json_get(pa, "modo_db"), &ml);
+        if (ie || pa->tipo != J_OBJ || !md || strcmp(md, "addestrata") != 0 ||
+                !mdb || strcmp(mdb, "addestrata") != 0) {
+            fprintf(stderr, "GATE [S7] ROTTO: nel modo addestrata la cerca"
+                            " non dichiara (modo \"%s\", modo_db \"%s\")\n",
+                    md ? md : "(niente)", mdb ? mdb : "(niente)");
+            return 1;
+        }
+        if (strcmp(s7_primo(pa), "s7/tastiera-memb") != 0) {
+            fprintf(stderr, "GATE [S7] ROTTO: senza giudizi l'ordine"
+                            " addestrato non e' quello freddo\n");
+            return 1;
+        }
+        json_libera(pa);
+        printf("     modo addestrata: la cerca dichiara modo_db, e senza"
+               " giudizi l'ordine non si muove\n");
+
+        /* 6. cinque giudizi: il fattore si accende, e senza ripetere il
+         * modo a ogni chiamata (la promessa e' del db, non del cliente) */
+        for (int i = 0; i < 5; i++) {
+            jval_t *p = tool_e(mo, "giudica",
+                               "{\"chiave\":\"s7/tastiera-meccanica\","
+                               "\"utile\":true,\"query\":\"tastiera\"}", &ie);
+            json_libera(p);
+            if (ie) {
+                fprintf(stderr, "GATE [S7] ROTTO: il giudizio %d nel modo"
+                                " addestrata\n", i);
+                return 1;
+            }
+        }
+        pa = tool_e(mo, "cerca", "{\"query\":\"tastiera\"}", &ie);
+        jval_t *pe = tool_e(mo, "cerca",
+                            "{\"query\":\"tastiera\",\"modo\":\"esatta\"}",
+                            &ie);
+        const char *primo_add = s7_primo(pa);
+        double c_add = s7_conf(pa, "s7/tastiera-meccanica");
+        double c_esa = s7_conf(pe, "s7/tastiera-meccanica");
+        if (ie || !primo_add || strcmp(primo_add, "s7/tastiera-meccanica")
+                != 0) {
+            fprintf(stderr, "GATE [S7] ROTTO: dopo 5 giudizi la testa e' %s,"
+                            " non la chiave giudicata\n",
+                    primo_add ? primo_add : "(niente)");
+            return 1;
+        }
+        if (c_add < 0 || c_esa < 0 || !(c_add > c_esa)) {
+            fprintf(stderr, "GATE [S7] ROTTO: la confidenza non sale per"
+                            " default (%.3f addestrata vs %.3f esatta)\n",
+                    c_add, c_esa);
+            return 1;
+        }
+        /* la via di fuga: sullo STESSO db, la stessa domanda in esatta */
+        if (!s7_primo(pe) || strcmp(s7_primo(pe), "s7/tastiera-memb") != 0) {
+            fprintf(stderr, "GATE [S7] ROTTO: modo=esatta non riporta"
+                            " l'ordine freddo\n");
+            return 1;
+        }
+        printf("     col default del modo: meccanica in testa, confidenza"
+               " %.3f (esatta %.3f); modo=esatta resta la via di fuga\n",
+               c_add, c_esa);
+        json_libera(pa);
+        json_libera(pe);
+
+        /* 7. TORNARE al deterministico SPEGNE il fattore: il log resta
+         * nel db, ma e' INERTE — e la classifica torna quella fredda per
+         * uguaglianza, non a occhio */
+        if (mcp_modo_imposta(mo, MCP_MODO_DETERMINISTICO) !=
+                MCP_MODO_DETERMINISTICO) {
+            fprintf(stderr, "GATE [S7] ROTTO: il ritorno al"
+                            " deterministico\n");
+            return 1;
+        }
+        jval_t *pdop = tool_e(mo, "cerca", "{\"query\":\"tastiera\"}", &ie);
+        if (ie || pdop->tipo != J_ARR) {
+            fprintf(stderr, "GATE [S7] ROTTO: tornati al deterministico la"
+                            " cerca non torna l'array di sempre\n");
+            return 1;
+        }
+        if (!s7_primo(pdop) ||
+                strcmp(s7_primo(pdop), "s7/tastiera-memb") != 0) {
+            fprintf(stderr, "GATE [S7] ROTTO: il fattore imparato non e'"
+                            " inerte (testa %s)\n",
+                    s7_primo(pdop) ? s7_primo(pdop) : "(niente)");
+            return 1;
+        }
+        json_libera(pdop);
+        printf("     tornati al deterministico: la classifica e' quella"
+               " fredda, il log imparato resta INERTE\n");
+
+        /* 8. cancellare si puo' sempre: dimentica non e' un modo */
+        jval_t *pdim = tool_e(mo, "dimentica", "{}", &ie);
+        int okd = 0;
+        double voci = json_num(json_get(pdim, "voci_dimenticate"), &okd);
+        if (ie || !okd || voci < 1) {
+            fprintf(stderr, "GATE [S7] ROTTO: dimentica non e' servito in"
+                            " modo deterministico (%.0f voci)\n", voci);
+            return 1;
+        }
+        json_libera(pdim);
+        printf("     dimentica e' servito anche qui: %.0f voci cancellate\n",
+               voci);
+
+        /* 9. SMALL: tre verbi, e il giudizio non c'e' */
+        if (mcp_modo_imposta(mo, MCP_MODO_SMALL) != MCP_MODO_SMALL ||
+                mcp_profilo(mo) != 1) {
+            fprintf(stderr, "GATE [S7] ROTTO: il modo small e la vista del"
+                            " profilo non coincidono\n");
+            return 1;
+        }
+        jval_t *p = chiama(mo, "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":"
+                               "\"tools/list\"}");
+        const jval_t *tl = json_get(json_get(p, "result"), "tools");
+        if (!tl || tl->tipo != J_ARR || tl->n != 3) {
+            fprintf(stderr, "GATE [S7] ROTTO: tools/list in modo small"
+                            " elenca %zu verbi, non 3\n",
+                    tl && tl->tipo == J_ARR ? tl->n : (size_t)0);
+            return 1;
+        }
+        json_libera(p);
+        pg = tool_e(mo, "giudica",
+                    "{\"chiave\":\"s7/tastiera-mecca\",\"utile\":true}",
+                    &ie);
+        err = json_str(json_get(pg, "errore"), &el);
+        if (!ie || !err || !strstr(err, "addestrata")) {
+            fprintf(stderr, "GATE [S7] ROTTO: giudica in modo small non"
+                            " manda al modo addestrata\n");
+            return 1;
+        }
+        json_libera(pg);
+        printf("     modo small: tre verbi, e il giudizio manda al modo"
+               " addestrata\n");
+
+        /* 10. un numero che non e' un modo non si indovina: -1, e lo
+         * stato resta quello di prima (niente default silenziosi) */
+        if (mcp_modo_imposta(mo, 7) != -1 ||
+                mcp_modo(mo) != MCP_MODO_SMALL) {
+            fprintf(stderr, "GATE [S7] ROTTO: un modo inventato e' stato"
+                            " accettato\n");
+            return 1;
+        }
+        printf("     modo 7: rifiutato (-1), lo stato resta small\n");
+
+        mcp_chiudi(mo);
+    }
+
     /* ---- [S] la ricerca addestrata: il lessico che impara dai giudizi */
+    /* [S7] il capitolo [S] parla DEL modo addestrata: qui il server di
+     * scena cambia promessa, e la rimette a posto quando ha finito (i
+     * gate che seguono — [I10], [W1], [M9], [I11] — tornano al
+     * deterministico di casa). Nota che il cambio e' anche la prova che
+     * il modo si cambia a db vivo senza perdere il contenuto. */
+    if (mcp_modo_imposta(s, MCP_MODO_ADDESTRATA) != MCP_MODO_ADDESTRATA) {
+        fprintf(stderr, "GATE [S7] ROTTO: il modo addestrata non si"
+                        " imposta\n");
+        return 1;
+    }
     printf("[S] la ricerca addestrata: due modi, un giudizio, una versione...\n");
     {
         /* l'arena di scena: due prodotti che si contendono un token e un
@@ -1906,10 +2235,15 @@ int main(void)
                                   * che questo gate ha preso al primo run */
             snprintf(indice_dopo, sizeof indice_dopo, "%s", idp);
         json_libera(pd);
-        if (!idp || strcmp(idp, indice_freddo) != 0) {
+        /* il confronto si fa sulla COPIA: `idp` puntava DENTRO `pd`, e
+         * dopo il libera e' memoria restituita (l'ha preso ASan, non
+         * l'occhio: il commento qui sopra diceva la cosa giusta e il
+         * codice faceva quella sbagliata — post mortem nel registro) */
+        if (indice_dopo[0] == '\0' ||
+                strcmp(indice_dopo, indice_freddo) != 0) {
             fprintf(stderr, "GATE [S5] ROTTO: dopo dimentica l'indice e' %s,"
                             " non %s (il db senza giudizi)\n",
-                    idp ? idp : "?", indice_freddo);
+                    indice_dopo[0] ? indice_dopo : "?", indice_freddo);
             return 1;
         }
         pe = tool(s, "cerca", "{\"query\":\"tastiera\",\"modo\":\"esatta\"}");
@@ -2039,6 +2373,13 @@ int main(void)
         }
         pd = tool(s, "dimentica", "{}");
         json_libera(pd);
+    }
+    /* [S7] fine del capitolo [S]: il server di scena torna alla promessa
+     * di casa, e la tabella e' vuota — nessun giudizio resta in giro */
+    if (mcp_modo_imposta(s, MCP_MODO_DETERMINISTICO) !=
+            MCP_MODO_DETERMINISTICO) {
+        fprintf(stderr, "GATE [S7] ROTTO: il ritorno al deterministico\n");
+        return 1;
     }
 
     /* ---- LA MISURA: il capitolo vive anche qui */

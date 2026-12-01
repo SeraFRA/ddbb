@@ -15,7 +15,7 @@ Zero dependencies: C11 and the standard library, one binary. Every claim in this
 ```bash
 make motore_demo && ./motore_demo   # engine + bench: EXIT!=0 if a contract breaks
 make mcp_server                    # the MCP server over stdio: ./mcp_server [file.db [tick]]
-make demo_mcp                      # the MCP layer bench: gates [M1]..[M17] + [S1]..[S5] + MEASUREMENT
+make demo_mcp                      # the MCP layer bench: gates [M1]..[M17] + [S1]..[S7] + MEASUREMENT
 ```
 
 You need `gcc` and `make` (on Windows: MinGW + `mingw32-make`). Any chapter also builds alone: `make database_quotient`.
@@ -96,7 +96,17 @@ gBench phase 2 (48 tasks x 2 arms, Qwen2.5 0.5B/1.5B/3B on GPU) split the proble
 Two answers, each with its own gate (contract [M16]..[M17]):
 
 - **`cerca` — permissive search.** A few tokens, and it finds the keys that contain them even when the namespace is omitted, mangled or absent: one normalizer (casefold, `-` `_` `/` `.` `:` and spaces collapse into one separator), a segment-level specificity ladder (identical segment **1.00** if it is the key's *name*, 0.93 elsewhere; prefix 0.88/0.82; substring 0.78/0.72; one-character typo 0.70/0.62), deterministic ranking (confidence, then the shorter key, then bytes) and a **declared confidence capped at 0.95** — 1.0 stays the signature of an exact key. Below the 0.35 threshold nothing enters: an empty array is the honest silence. Zero ML, zero new dependencies, the on-disk format untouched: it is a scan with a scoring function.
-- **The small profile.** `MOTORE_MCP_PROFILO=small` serves exactly **three** verbs — `cerca`, `apri` (exact value with a byte budget; `get` and `sbircia` fused into one) and `ricorda` (the put). The other ten stay compiled and served only in the full profile, `tools/list` lists three and never lies, and an excluded verb answers an **error that teaches**: it names its twin (`get` -> `apri`, `chiedi` -> `cerca`, `put` -> `ricorda`) or says that the full profile is needed. An environment variable, not a build flag: the profile belongs to the *client* (which model sits on the other side of the pipe), not to the binary — one binary, one CI job, both profiles provable in the same run.
+- **The small profile.** `MOTORE_MCP_MODO=small` serves exactly **three** verbs — `cerca`, `apri` (exact value with a byte budget; `get` and `sbircia` fused into one) and `ricorda` (the put). The other twelve stay compiled and served only in the full modes, `tools/list` lists three and never lies, and an excluded verb answers an **error that teaches**: it names its twin (`get` -> `apri`, `chiedi` -> `cerca`, `put` -> `ricorda`) or says that the full profile is needed. An environment variable, not a build flag: the mode belongs to the *client* (which model sits on the other side of the pipe), not to the binary — one binary, one CI job, every mode provable in the same run.
+
+**Three modes, three promises on the same db** (contract `[S7]`, gate `[S7]`): `MOTORE_MCP_MODO=deterministico|addestrata|small`, read once in `mcp_apri`, declared in `initialize` (`serverInfo.modo`) and repeated in every `cerca` object answer (`modo_db`).
+
+| mode | verbs | `cerca` default | learns |
+|---|---|---|---|
+| `deterministico` (default) | 14 | `esatta` | **never**: a `_ricerca/log` left in the db by an earlier run stays inert, `giudica` and the implicit click are off, `dimentica` stays (erasing is always allowed) |
+| `addestrata` | 15 | `addestrata` | from `giudica` and clicks; the answer is always the object form, because the mode is always declared |
+| `small` | 3 | `esatta` | no: a small model does not judge, and does not poison its own lexicon |
+
+Asking `modo:"addestrata"` on a deterministic db is a **teaching error**, not a silence; `modo:"esatta"` on an addestrata db is the escape hatch to compare before and after on the same keys. An unknown `MOTORE_MCP_MODO` falls back to `deterministico` aloud — fail-closed, in doubt nothing is learned. `MOTORE_MCP_PROFILO=small` remains as yesterday's alias.
 
 Measured on this bench (`demo_mcp`, 2000 keys, three runs on one machine): `cerca` p50 **67-99 us** / p99 **104-145 us**, **394 bytes** per answer. Against `chiedi` (p50 10 us) the scan is the price of permissiveness — 7 to 10 times — and it stays three orders of magnitude under one LLM round.
 
@@ -106,7 +116,7 @@ Measured on this bench (`demo_mcp`, 2000 keys, three runs on one machine): `cerc
 motore.h / motore.c              the engine: public API, opaque handle, written contract
 wal.h / wal.c                    the write-ahead log: [W1]..[W6], exact replay
 json.h / json.c                  the minimal JSON parser: one source of truth for the wire
-mcp_server.h / mcp_server.c      the MCP core: 15 tools (3 in the small profile), [M1]..[M17] + [S1]..[S5]
+mcp_server.h / mcp_server.c      the MCP core: 15 tools (14 deterministic, 3 small), [M1]..[M17] + [S1]..[S7]
 mcp_stdio.c                      shell-1: stdin/stdout, one JSON object per line
 prefetch.h / prefetch.c          the speculative prefetcher: [P1]..[P11]
 prefetch_hook.c                  the pre_agent hook: reads the agent's reasoning trace,
