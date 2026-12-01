@@ -70,6 +70,17 @@ misura_fsync: prove/misura_fsync.c
 %: didattica/%.c
 	$(CC) $(CFLAGS) -o $@ $< $(LDLIBS)
 
+# il rilascio (capitolo 18): i binari precompilati per Windows e Linux,
+# con la verifica sul filo e gli SHA256. NON pubblica niente: tag e
+# release restano gesti dell'umano
+rilascio:
+	bash strumenti/compila-rilascio.sh
+
+# la prova del pacchetto Python contro il server vero (EXIT != 0 se un
+# gate salta: il pacchetto e' codice del prodotto, non un extra)
+prova-python: mcp_server
+	cd python && python prova_fumo.py
+
 clean:
 	rm -f *.exe *.db *.wal *.lock *.db.tmp *.prefetch motore_demo mcp_server demo_mcp \
 	      demo_prefetch demo_wal misura_fsync prefetch_hook \
@@ -79,4 +90,4 @@ clean:
 	      database_semantic database_ring database_quotient \
 	      database_persist_semantic
 
-.PHONY: clean
+.PHONY: clean rilascio prova-python

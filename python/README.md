@@ -1,0 +1,52 @@
+# ddbb per Python
+
+Il ponte verso il server MCP del motore. Zero dipendenze: solo la
+standard library, perche' l'unica cosa che questo pacchetto sa fare e'
+parlare il filo (JSON-RPC 2.0, un oggetto per riga) e non reimplementare
+niente.
+
+```bash
+pip install ./python            # oppure: pipx install ./python
+python -m ddbb dove             # quale binario usero'
+python -m ddbb scarica          # l'allegato del rilascio, con SHA256
+python -m ddbb validate         # ping + verbi elencati
+python -m ddbb --modo small tools
+python -m ddbb --db memoria.db call cerca query=aws k=3
+```
+
+In Python:
+
+```python
+from ddbb import Cliente
+
+with Cliente(db="memoria.db", modo="small") as c:
+    print(c.modo)                       # il modo dichiarato nel saluto
+    print(c.catalogo())                 # ['cerca', 'apri', 'ricorda']
+    c.tool("ricorda", chiave="nota/prova", valore="ciao")
+    print(c.tool("cerca", query="prova"))
+```
+
+## Il binario: tre porte e nessun segreto
+
+1. `DDBB_BIN=/percorso/mcp_server` — chi la mette sa quel che fa;
+2. `mcp_server` nel `PATH`;
+3. la cache del pacchetto, dove `python -m ddbb scarica` mette l'allegato
+   del rilascio **verificandone l'impronta** contro `SHA256SUMS-<versione>`.
+
+Nessun binario viaggia dentro la ruota: un blob dentro un `.whl` e' un
+blob che nessuno ricompila. Senza rete e senza `DDBB_BIN` la funzione
+fallisce e lo dice, con la via d'uscita (`make mcp_server`, una riga di
+gcc).
+
+I rilasci coprono **windows-x86_64** e **linux-x86_64**. macOS non c'e':
+non abbiamo la macchina, e fingerne uno sarebbe una bugia.
+
+## I limiti, dichiarati qui come nel resto del progetto
+
+- la ricerca e' per **forma**, non per significato: i sinonimi non si
+  trovano, e nessun addestramento li inventa;
+- il motore tiene fino a 65536 chiavi vive: e' una memoria di lavoro, non
+  un magazzino;
+- il modo del db (`deterministico`, `addestrata`, `small`) si sceglie per
+  **processo**, non per chiave;
+- un refuso di un carattere, non due.
