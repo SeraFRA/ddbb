@@ -189,5 +189,39 @@ calcolo.
 
 ---
 
-*Fine del registro fino al 23-11-2026. Le voci nuove entrano in italiano
+**La diagnosi comoda: `t_eval` morto per "pacchetti mancanti"** — `6ecb46d`,
+coi log della corsa del 30-11. Tre corse su tre hanno chiuso `t_eval` con
+`accuracy withheld: no scored reply ... harness errors`. L'AI (io) ha letto
+quel messaggio e ha concluso "mancano le dipendenze, `sentence-transformers`
+e `networkx`" — perché nel venv locale erano servite. Era un sospetto
+travestito da diagnosi: il log del server diceva un'altra cosa.
+
+- `logs/server_Qwen2.5-0.5B-Instruct_hf.log:5690`:
+  `torch.OutOfMemoryError: CUDA out of memory ... 194.81 MiB is free`, alle
+  `21:40:53`, **cinque minuti dopo** l'avvio del server; subito dopo
+  `EngineDeadError`, l'API risponde `500` e smette di ascoltare.
+- Il colpevole è l'embedder dei giudici (`all-mpnet-base-v2`,
+  `device: cuda`, ~440 MB) che finisce sulla **stessa** GPU del server, il
+  quale aveva prenotato il 90% di 14,56 GiB: restano ~1,4 GiB, e il primo
+  `empty_strided_cuda` da 304 MiB non passa.
+- Prova che i pacchetti non c'entravano, doppia: se fossero mancati, `t_eval`
+  si sarebbe fermato **prima** con `infra_required` (controllo esplicito a
+  inizio corsa, `gbench/third_party/eval_suites/t_eval.py:128-131`), e nei
+  log non c'è **nessuna** occorrenza di `INFRA REQUIRED`; e la cella 1 del
+  notebook li installava già.
+- Il conto dell'errore non è retorico: `failed_requests 7057/8716`, e
+  **1666 risposte erano già state generate e scorate** prima che il server
+  morisse. La corsa aveva dati, e li ha persi per 1,4 GiB di VRAM.
+
+Cura: `--gpu-memory-utilization 0.80` (da 0.90) più
+`PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`. Il device dell'embedder
+**non** si forza a CPU: un pareggio di BERTScore vale 0.4444 su GPU e 0.6667
+su CPU, e spostarlo toglierebbe la confrontabilità con la leaderboard — il
+ripiego lo dichiara gbench, se serve. Lezione: una diagnosi che spiega il
+sintomo senza leggere il log è un sospetto, e qui è costata una corsa da
+rifare; il prezzo si legge in `failed_requests`, non in una frase.
+
+---
+
+*Fine del registro fino al 1-12-2026. Le voci nuove entrano in italiano
 qua; il commit che ripara il bug lo dichiara in inglese in una riga.*
