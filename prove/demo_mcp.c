@@ -1932,8 +1932,28 @@ int main(void)
             return 1;
         }
         json_libera(pg);
-        printf("     giudica e modo=addestrata spenti: due errori che"
-               " nominano il modo\n");
+        /* e l'insegnamento vale nelle DUE direzioni: i verbi che esistono
+         * solo nel modo small, chiesti a un db deterministico, rimandano
+         * al gemello del profilo pieno (il pacchetto Python l'ha chiesto
+         * e si e' sentito "serve il profilo pieno" mentre c'era) */
+        const struct { const char *verbo; const char *gemello; } rovescio[] = {
+            { "ricorda", "put" },
+            { "apri",    "get" },
+        };
+        for (size_t i = 0; i < sizeof rovescio / sizeof rovescio[0]; i++) {
+            pg = tool_e(mo, rovescio[i].verbo,
+                        "{\"chiave\":\"s7/x\",\"valore\":\"1\"}", &ie);
+            err = json_str(json_get(pg, "errore"), &el);
+            const char *sug = json_str(json_get(pg, "suggerito"), &el);
+            if (!ie || !err || !sug || strcmp(sug, rovescio[i].gemello) != 0) {
+                fprintf(stderr, "GATE [S7] ROTTO: \"%s\" in modo"
+                                " deterministico non rimanda a \"%s\"\n",
+                        rovescio[i].verbo, rovescio[i].gemello);
+                return 1;
+            }
+            json_libera(pg);
+        }
+        printf("     e al rovescio: ricorda -> put, apri -> get\n");
 
         /* 5. ADDESTRATA: il modo si cambia a db vivo, senza perdere il
          * contenuto, e la risposta e' SEMPRE la forma a oggetto perche'
