@@ -19,6 +19,22 @@ Un modello piccolo non apre la chiave che ha appena trovato — la 1.5B ha
 fatto 57 ricerche e zero aperture, la 0.5B ha aperto il nome sbagliato 31
 volte su 31. Il rimedio non e' un prompt migliore: e' togliere il salto.
 
+### Notes
+
+- **La fase 4 ha spostato i numeri, e li sposta la diagnosi.** Stessa griglia
+  della fase 3 (48 task x 2 bracci, Qwen2.5 0.5B/1.5B/3B su T4), una manopola
+  sola: il codice del server col contratto `[S8]`. Prima: **0.0 / 0.0 / 50.0%**
+  contro il contesto pieno a **72.9 / 64.6 / 66.7%**. Dopo: **35.4 / 64.6 /
+  85.4%**. Test del segno sulle 48 coppie (accoppiamento verificato: 48/48
+  gold uguali): 1.5B **pareggio** (31/48 contro 31/48, p=0.64), 3B **vittoria**
+  (41/48 contro 32/48, p=0.006), 0.5B ancora sconfitta (17/48 contro 35/48,
+  p=0.0007). Il valore arriva nella prima voce di `cerca` in 30/48, 45/48,
+  48/48 dei campioni. Cio' che `[S8]` non ha curato: il 3B passa ancora un
+  argomento che il profilo small non accetta (`modo:"addestrata"`), 49 volte su
+  126 chiamate — l'errore che insegna lo salva, ma il costo e' nei numeri.
+  Kernel `francescoseragni/ddbb-fase4`, pin `b024c67`, preflight a cinque
+  anelli passata sul log.
+
 ### Added
 
 - **Il censimento del nostro uso** in testa al `README.md`: 331 chiamate alla

@@ -16,10 +16,12 @@ Two claims, both falsifiable:
   what enters the prompt is a bounded preview with its exact size and a
   declared truncation. A 3.5 KB value never lands in a 4 KB window by
   accident.
-- **Our own benchmarks say the external memory loses to a full context on
-  small models: 0% vs 72.9% (0.5B), 0% vs 64.6% (1.5B).** We published that
-  number, dug into the 48 transcripts to find out why, and changed the design
-  because of it — the fix is in this README with the same font as the wins.
+- **Our own benchmark first said the external memory loses: 0% against a full
+  context's 72.9% and 64.6%.** We published that, read the 48 transcripts to
+  find the reason (the models never made the second hop), and changed the
+  contract. Same grid, one knob later: **35.4% / 64.6% / 85.4%** against
+  **72.9% / 64.6% / 66.7%** — a tie at 1.5B, and at 3B the memory **beats**
+  stuffing the notes into the prompt (41/48 vs 32/48, paired, p = 0.006).
 
 ```bash
 make motore_demo && ./motore_demo   # engine + bench: EXIT != 0 if a contract breaks
@@ -78,23 +80,34 @@ possible: one call returns key *and* value *and* confidence.
 
 ## The uncomfortable result, and what it changed
 
-gBench, 48 tasks per arm, three Qwen2.5 models on a T4. Full context against
-the external-memory arm:
+gBench, 48 tasks per arm, three Qwen2.5 models on a T4, both arms on the same
+tasks (48/48 pairs verified by gold answer). The first run hurt:
 
-| | 0.5B | 1.5B | 3B |
+| accuracy | 0.5B | 1.5B | 3B |
 |---|---|---|---|
-| full context | 72.9% | 64.6% | 66.7% |
-| ddbb, three verbs, permissive search | 0.0% | 0.0% | 50.0% |
+| full context (the notes in the prompt) | 72.9% | 64.6% | 66.7% |
+| ddbb, before the fix | 0.0% | 0.0% | 50.0% |
+| **ddbb, after the fix** | **35.4%** | **64.6%** | **85.4%** |
 
-The transcripts say why, and it is not "semantics": the models never made the
-**second hop**. The 1.5B searched 57 times and opened the found key **zero**
-times (it answered from the key name); the 0.5B opened a namespace-less key 31
-times and got 31 `null`s. So the search now carries the value of its first
-hits, and opening resolves the forgotten namespace by itself, declaring it
-(`risolto_da`, `confidenza`) and staying `null` below threshold — silence
-rather than invention. Contract `[S8]`. The counterfactual is measured too: the
-right answer was already in the **first** search hit in 13/48 runs (0.5B),
-38/48 (1.5B), 47/48 (3B).
+Sign test on the pairs, after the fix: 1.5B is a **tie** (31/48 both, p = 0.64),
+3B is a **win** (41/48 vs 32/48, p = 0.006), 0.5B still loses (17/48 vs 35/48,
+p = 0.0007). Three verbs, no notes in the prompt, no fine-tuning.
+
+The transcripts named the cause, and it was not "semantics": the models never
+made the **second hop**. The 1.5B searched 57 times and opened the found key
+**zero** times (it answered from the key name); the 0.5B opened a
+namespace-less key 31 times and got 31 `null`s. So the search now carries the
+value of its first hits, and opening resolves the forgotten namespace by
+itself, declaring it (`risolto_da`, `confidenza`) and staying `null` below
+threshold — silence rather than invention. Contract `[S8]`. The counterfactual
+was measured before the fix and called it: the right answer already sat in the
+**first** search hit in 13/48 runs (0.5B), 38/48 (1.5B), 47/48 (3B) — and after
+the fix the value arrived in 30/48, 45/48, 48/48 of the samples.
+
+One thing the fix did not cure: the 3B still passes an argument the small
+profile does not accept (`modo: "addestrata"`), 49 times out of 126 calls. The
+teaching error names the reason and it retried — it scores 85.4% while doing
+it. A model fighting the catalog is a real cost, and it is in the numbers.
 
 The skill ladder says the same from another angle — 20 tasks per rung, real MCP
 server on the wire, temperature 0:
