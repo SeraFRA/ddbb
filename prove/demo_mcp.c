@@ -2111,6 +2111,181 @@ int main(void)
         mcp_chiudi(mo);
     }
 
+    /* ---- [S8] la ricerca che risponde, l'apertura che risolve */
+    printf("[S8] cerca che risponde e apri che risolve: il secondo salto"
+           " non si chiede a un piccolo...\n");
+    {
+        mcp_t *m8 = mcp_apri(NULL, 0, NULL);
+        if (!m8) {
+            fprintf(stderr, "memoria\n");
+            return 1;
+        }
+        mcp_modo_imposta(m8, MCP_MODO_SMALL);
+        int ie8 = 0;
+        static const char *const scena8[] = {
+            "{\"chiave\":\"secrets/password-aws\","
+            "\"valore\":\"kadogalo\"}",
+            "{\"chiave\":\"subscriptions/aws-renewal\","
+            "\"valore\":\"2027-03-14\"}",
+        };
+        for (size_t i = 0; i < sizeof scena8 / sizeof scena8[0]; i++) {
+            jval_t *p8 = tool_e(m8, "ricorda", scena8[i], &ie8);
+            json_libera(p8);
+            if (ie8) {
+                fprintf(stderr, "GATE [S8] ROTTO: la ricorda della scena\n");
+                return 1;
+            }
+        }
+
+        /* 1. nel modo small la ricerca RISPONDE: il valore c'e', col
+         * patto [M12] scritto accanto (byte_totali + troncato) */
+        jval_t *p8 = tool_e(m8, "cerca", "{\"query\":\"aws\"}", &ie8);
+        const jval_t *prima = (p8 && p8->tipo == J_ARR && p8->n > 0)
+                            ? p8->figli[0] : NULL;
+        size_t vl8 = 0;
+        const char *v8 = prima ? json_str(json_get(prima, "valore"), &vl8)
+                               : NULL;
+        int ok8 = 0;
+        double bt8 = prima ? json_num(json_get(prima, "byte_totali"), &ok8)
+                           : 0.0;
+        if (ie8 || !v8 || strcmp(v8, "kadogalo") != 0 ||
+                !ok8 || bt8 != 8.0 || e_vero(prima, "troncato")) {
+            fprintf(stderr, "GATE [S8] ROTTO: in small la cerca non porta"
+                            " il valore della prima voce (%s)\n",
+                    v8 ? v8 : "(niente)");
+            return 1;
+        }
+        printf("     small: la prima voce porta il valore (\"%s\", %ld byte,"
+               " troncato false)\n", v8, (long)bt8);
+        json_libera(p8);
+
+        /* 2. il budget per voce TAGLIA e lo dichiara */
+        p8 = tool_e(m8, "cerca",
+                    "{\"query\":\"aws\",\"valore_max\":4}", &ie8);
+        prima = (p8 && p8->tipo == J_ARR && p8->n > 0) ? p8->figli[0] : NULL;
+        v8 = prima ? json_str(json_get(prima, "valore"), &vl8) : NULL;
+        if (ie8 || !v8 || vl8 != 4 || !e_vero(prima, "troncato") ||
+                !prima || json_num(json_get(prima, "byte_totali"), &ok8)
+                          != 8.0) {
+            fprintf(stderr, "GATE [S8] ROTTO: valore_max non taglia o non"
+                            " dichiara (vlen %zu)\n", vl8);
+            return 1;
+        }
+        printf("     valore_max 4: %zu byte mostrati su 8, troncato vero\n",
+               vl8);
+        json_libera(p8);
+
+        /* 3. con_valori:false torna la forma di sempre (nessun valore) */
+        p8 = tool_e(m8, "cerca",
+                    "{\"query\":\"aws\",\"con_valori\":false}", &ie8);
+        prima = (p8 && p8->tipo == J_ARR && p8->n > 0) ? p8->figli[0] : NULL;
+        if (ie8 || !prima || json_get(prima, "valore") != NULL) {
+            fprintf(stderr, "GATE [S8] ROTTO: con_valori:false non toglie"
+                            " il valore\n");
+            return 1;
+        }
+        printf("     con_valori:false: la voce torna quella di ieri\n");
+        json_libera(p8);
+
+        /* 4. apri RISOLVE la chiave col namespace omesso, e lo dichiara */
+        p8 = tool_e(m8, "apri", "{\"chiave\":\"aws-renewal\"}", &ie8);
+        const char *k8 = p8 ? json_str(json_get(p8, "chiave"), NULL) : NULL;
+        const char *r8 = p8 ? json_str(json_get(p8, "risolto_da"), NULL)
+                            : NULL;
+        const char *vv8 = p8 ? json_str(json_get(p8, "valore"), NULL) : NULL;
+        double c8 = p8 ? json_num(json_get(p8, "confidenza"), &ok8) : 0.0;
+        if (ie8 || !k8 || strcmp(k8, "subscriptions/aws-renewal") != 0 ||
+                !r8 || strcmp(r8, "aws-renewal") != 0 ||
+                !vv8 || strcmp(vv8, "2027-03-14") != 0 ||
+                !ok8 || !(c8 > 0.0 && c8 <= 1.0)) {
+            fprintf(stderr, "GATE [S8] ROTTO: apri non risolve la chiave"
+                            " senza namespace (%s)\n", k8 ? k8 : "(niente)");
+            return 1;
+        }
+        printf("     apri(\"aws-renewal\") -> %s, risolto_da \"%s\","
+               " confidenza %.3f, valore \"%s\"\n", k8, r8, c8, vv8);
+        json_libera(p8);
+
+        /* 5. risolvi:false torna l'apertura esatta (null), e una chiave
+         * che non esiste davvero resta null: non si inventa niente */
+        p8 = tool_e(m8, "apri",
+                    "{\"chiave\":\"aws-renewal\",\"risolvi\":false}",
+                    &ie8);
+        int nullo = (p8 && p8->tipo == J_NULL) ||
+                    (p8 && p8->tipo == J_STR &&
+                     strcmp(json_str(p8, NULL), "null") == 0);
+        if (ie8 || !nullo) {
+            fprintf(stderr, "GATE [S8] ROTTO: risolvi:false non torna"
+                            " l'apertura esatta\n");
+            return 1;
+        }
+        json_libera(p8);
+        p8 = tool_e(m8, "apri", "{\"chiave\":\"zzz-nulla\"}", &ie8);
+        nullo = (p8 && p8->tipo == J_NULL) ||
+                (p8 && p8->tipo == J_STR &&
+                 strcmp(json_str(p8, NULL), "null") == 0);
+        if (ie8 || !nullo) {
+            fprintf(stderr, "GATE [S8] ROTTO: una chiave che non c'e' e'"
+                            " stata inventata\n");
+            return 1;
+        }
+        printf("     risolvi:false -> null; chiave inesistente -> null"
+               " (l'invenzione non e' un servizio)\n");
+        json_libera(p8);
+
+        /* 6. nel modo DETERMINISTICO la risposta resta identica a prima:
+         * nessun valore, a meno che non lo si chieda */
+        mcp_modo_imposta(m8, MCP_MODO_DETERMINISTICO);
+        p8 = tool_e(m8, "cerca", "{\"query\":\"aws\"}", &ie8);
+        prima = (p8 && p8->tipo == J_ARR && p8->n > 0) ? p8->figli[0] : NULL;
+        if (ie8 || !prima || json_get(prima, "valore") != NULL) {
+            fprintf(stderr, "GATE [S8] ROTTO: in deterministico la cerca"
+                            " e' cambiata sotto i piedi\n");
+            return 1;
+        }
+        json_libera(p8);
+        p8 = tool_e(m8, "cerca",
+                    "{\"query\":\"aws\",\"con_valori\":true}", &ie8);
+        prima = (p8 && p8->tipo == J_ARR && p8->n > 0) ? p8->figli[0] : NULL;
+        if (ie8 || !prima || json_get(prima, "valore") == NULL) {
+            fprintf(stderr, "GATE [S8] ROTTO: con_valori:true non porta il"
+                            " valore nei modi pieni\n");
+            return 1;
+        }
+        printf("     deterministico: forma di sempre, e con_valori:true"
+               " accende i valori\n");
+        json_libera(p8);
+
+        /* 7. le description dichiarano le promesse nuove [M8] — e si
+         * leggono nel profilo dove i due verbi esistono: in small */
+        mcp_modo_imposta(m8, MCP_MODO_SMALL);
+        p8 = chiama(m8, "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":"
+                        "\"tools/list\"}");
+        const jval_t *tl8 = json_get(json_get(p8, "result"), "tools");
+        int cerca_dice = 0, apri_dice = 0;
+        for (size_t i = 0; tl8 && i < tl8->n; i++) {
+            const char *nome8 = json_str(json_get(tl8->figli[i], "name"),
+                                         NULL);
+            const char *desc8 = json_str(json_get(tl8->figli[i],
+                                                  "description"), NULL);
+            if (!nome8 || !desc8)
+                continue;
+            if (strcmp(nome8, "cerca") == 0 && strstr(desc8, "IL VALORE"))
+                cerca_dice = 1;
+            if (strcmp(nome8, "apri") == 0 && strstr(desc8, "RISOLVE"))
+                apri_dice = 1;
+        }
+        json_libera(p8);
+        if (!cerca_dice || !apri_dice) {
+            fprintf(stderr, "GATE [S8] ROTTO: le description non dichiarano"
+                            " le promesse (cerca %d, apri %d)\n",
+                    cerca_dice, apri_dice);
+            return 1;
+        }
+        printf("     le description dichiarano le due promesse [M8]\n");
+        mcp_chiudi(m8);
+    }
+
     /* ---- [S] la ricerca addestrata: il lessico che impara dai giudizi */
     /* [S7] il capitolo [S] parla DEL modo addestrata: qui il server di
      * scena cambia promessa, e la rimette a posto quando ha finito (i

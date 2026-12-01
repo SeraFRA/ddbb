@@ -292,7 +292,11 @@ def run_ddbb_memory(model_name: str, base_url: str, concurrency: int,
                   "memory search matches on form, not on meaning: the "
                   "namespace is optional, case and '-', '_', '/' are ignored, "
                   "and one typo is tolerated — but a synonym will not be "
-                  "found. If a query returns nothing, try another spelling. "
+                  "found. A search already comes back with the value of its "
+                  "first hits (with the total size and a truncation flag), "
+                  "and opening a key whose namespace you forgot resolves it "
+                  "by itself. If a query returns nothing, try another "
+                  "spelling. "
                   + _domanda(t["q"])}],
                 t["gold"], {"category": "ddbb", "tools": tools}))
     finally:
