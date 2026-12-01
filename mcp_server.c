@@ -242,6 +242,56 @@
  *       dal registro: l'ha catturata solo il banco della CI con due
  *       processi VERI (il /proc/locks senza il nostro lock).
  *
+ *  [S1] DUE MODI, UN LESSICO CHE PESA. La ricerca ha un modo DICHIARATO
+ *       per chiamata: `esatta` (il contratto [M16], nessuno stato che
+ *       si muove) e `addestrata` (lo STESSO punteggio [M16] moltiplicato
+ *       per un FATTORE imparato). Il modo addestrata non aggiunge
+ *       semantica: cambia il peso delle FORME. Nessun vettore, nessun
+ *       embedding, nessuna dipendenza nuova; il limite di [M16] resta:
+ *       i sinonimi non si trovano, e nessun addestramento li inventa.
+ *       Il DEFAULT e' `esatta`: il vecchio comportamento, cosi' nessun
+ *       cliente cambia sotto i piedi. LIMITE DICHIARATO: la scelta per
+ *       NAMESPACE (secrets/ esatta, prodotti/ addestrata) e' la fetta
+ *       dopo — non simulata da un default nascosto.
+ *  [S2] IL SEGNALE E' UN GIUDIZIO, E HA DUE PORTE. (a) ESPLICITA:
+ *       giudica(query?, chiave, utile) — l'umano o l'agente dice;
+ *       (b) IMPLICITA, il click: apri/get su una chiave che era nella
+ *       risposta dell'ULTIMA cerca, attribuito alla query di quella
+ *       cerca. Il click conta UNA volta per generazione (la stessa
+ *       frontiera di [P7]) e vive in RAM. SENZA NESSUN GIUDIZIO IL
+ *       FATTORE VALE ESATTAMENTE 1.0: il modo addestrata e' bit per bit
+ *       il modo esatta, e il gate [S2] lo pretende per uguaglianza.
+ *  [S3] CIO' CHE SI IMPARA E' UN CONTATORE, NON UN MODELLO. Lo stato e'
+ *       una tabella (namespace, token della query, token del NOME della
+ *       chiave) -> (utili, inutili). La terza colonna e' il cuore: senza
+ *       di lei il fattore sarebbe identico per tutte le chiavi dello
+ *       stesso namespace e non RIORDINEREBBE niente (difetto visto al
+ *       primo disegno, corretto prima del banco: la lezione di casa).
+ *       Con lei si impara l'associazione "chi cerca 'tastiera' vuole
+ *       'meccanica'". Tetto
+ *       di voci e un PRIOR: peso = 1 + 0.5*(u-i)/(u+i+PRIOR), agganciato
+ *       a [PESO_MIN..PESO_MAX]. Piu' dati, non piu' magia: la tabella si
+ *       stampa, si confronta, si azzera. Persistenza: viaggia come chiave
+ *       RISERVATA `_ricerca/log` (testo, una voce per riga) scritta dal
+ *       `salva` PRIMA dello snapshot, cosi' eredita il WAL [W1] e il
+ *       formato del db non cambia di un byte. I namespace con '_' in
+ *       testa sono del layer, non dell'utente: dichiarato.
+ *  [S4] LA VERSIONE VIAGGIA NELLA RISPOSTA, E FISSA IL DETERMINISMO. Ogni
+ *       risposta di cerca porta `indice` = FNV-1a dei contatori (8 cifre
+ *       esadecimali). Due run sullo stesso `indice` danno la stessa
+ *       classifica, byte per byte: il determinismo non e' piu' per
+ *       PROCESSO, e' per ARTEFATTO — chi vuole riprodurre una risposta
+ *       ricarica quel log. Nessun orologio da muro, mai [I8]: il peso e'
+ *       funzione pura dei contatori.
+ *  [S5] DIMENTICARE E' UN VERBO, E SI PROVA. dimentica azzera la tabella
+ *       e cancella la chiave riservata: dopo, `indice` torna quello del
+ *       db senza giudizi e la classifica torna IDENTICA a prima di
+ *       imparare. Il gate lo verifica per uguaglianza di hash, non a
+ *       parole: la privacy e' un test, non una promessa. LIMITI: il
+ *       click implicito e' un segnale DEBOLE (una chiave aperta non e'
+ *       una chiave giusta) e puo' avvelenarsi; per questo il fattore e'
+ *       agganciato, le voci sono per namespace, e il modo si sceglie.
+ *
  * =====================================================================
  * OBITUARIO: COSA NON E' UN TOOL, E PERCHE'
  * =====================================================================
@@ -300,6 +350,40 @@
 #define PRESENTE_BATCH_MAX  256
 #define TTL_FINESTRA       4096 /* N_TICK del motore: oltre, rifiuto */
 
+/* ------------------------------------- [S] la ricerca addestrata */
+
+/* i numeri del contratto [S], in un posto solo */
+#define RICERCA_LOG_MAX        512  /* voci (namespace, token) nel log   */
+#define RICERCA_TOKEN_MAX       48
+#define RICERCA_NS_MAX          64
+#define RICERCA_KEY_MAX        256  /* chiave copiata per il click [S2]  */
+#define RICERCA_ULTIMA_MAX       8  /* chiavi dell'ultima cerca          */
+#define RICERCA_QUERY_MAX      256
+#define RICERCA_PRIOR          3.0  /* senza dati il peso e' 1.0 esatto   */
+#define RICERCA_PESO_MIN      0.50
+#define RICERCA_PESO_MAX      1.50
+#define RICERCA_FATTORE_MIN   0.60  /* il fattore totale, agganciato     */
+#define RICERCA_FATTORE_MAX   1.40
+#define RICERCA_LOG_CHIAVE "_ricerca/log"
+#define RICERCA_LOG_CHIAVE_LEN 12
+
+typedef struct {
+    char     ns[RICERCA_NS_MAX];
+    char     token[RICERCA_TOKEN_MAX];   /* il token della QUERY          */
+    char     nome[RICERCA_TOKEN_MAX];    /* il NOME della chiave [S3]     */
+    uint32_t utili;
+    uint32_t inutili;
+} ricerca_voce_t;
+
+typedef struct {
+    ricerca_voce_t voce[RICERCA_LOG_MAX];
+    size_t   n;
+    /* [S2] la generazione del click: le chiavi dell'ULTIMA cerca */
+    char     ultima[RICERCA_ULTIMA_MAX][RICERCA_KEY_MAX];
+    size_t   n_ultima;
+    char     ultima_query[RICERCA_QUERY_MAX];
+} ricerca_t;
+
 struct mcp {
     motore_t *mo;
     uint64_t  richieste;
@@ -320,9 +404,12 @@ struct mcp {
 #else
     int       lucchetto;
 #endif
-    /* [M17] il profilo del catalogo: 0 = pieno (13), 1 = small (3).
+    /* [M17] il profilo del catalogo: 0 = pieno (14), 1 = small (3).
      * Si legge UNA volta, alla nascita, e non cambia piu' */
     int       profilo_small;
+    /* [S] la memoria della ricerca: i contatori dei giudizi. Creata da
+     * mcp_apri; NULL solo su memoria esaurita (e allora mcp_apri fallisce) */
+    ricerca_t *ric;
 };
 
 /* ----------------------------------------------- il padrone del db [I11] */
@@ -520,6 +607,15 @@ static void custode_lascia(mcp_t *s)
 
 /* ------------------------------------------------------------- utilita' */
 
+/* [S] le funzioni della ricerca addestrata: definite piu' sotto, nella
+ * sezione [M16], dove vive normalizza (una normalizzazione sola per
+ * query e chiavi). Qui solo le porte che mcp_apri e i verbi usano. */
+static void          ricerca_parsa(ricerca_t *r, const char *buf, size_t len);
+static void          ricerca_click(mcp_t *s, const char *chiave, size_t kl);
+static size_t        ricerca_serializza(const ricerca_t *r, char *out,
+                                        size_t cap);
+static unsigned long ricerca_indice(const ricerca_t *r);
+
 mcp_t *mcp_apri(const char *percorso_db, uint32_t adesso, size_t *scartate)
 {
     if (scartate)
@@ -527,6 +623,13 @@ mcp_t *mcp_apri(const char *percorso_db, uint32_t adesso, size_t *scartate)
     mcp_t *s = calloc(1, sizeof *s);
     if (!s)
         return NULL;
+    /* [S3] la memoria della ricerca nasce vuota col server: senza di lei
+     * il server non serve, e si fallisce qui ad alta voce */
+    s->ric = calloc(1, sizeof *s->ric);
+    if (!s->ric) {
+        free(s);
+        return NULL;
+    }
 #ifndef _WIN32
     s->lucchetto = -1;    /* calloc porta 0: un fd valido no [I11] */
 #endif
@@ -542,7 +645,7 @@ mcp_t *mcp_apri(const char *percorso_db, uint32_t adesso, size_t *scartate)
             else if (strcmp(prof, "pieno") != 0)
                 fprintf(stderr, "[M17] MOTORE_MCP_PROFILO=\"%s\" non e' un"
                                 " profilo: resto sul PIENO (servo tutti e"
-                                " %d verbi)\n", prof, 13);
+                                " %d verbi)\n", prof, 15);
         }
     }
     if (percorso_db) {
@@ -554,6 +657,14 @@ mcp_t *mcp_apri(const char *percorso_db, uint32_t adesso, size_t *scartate)
         }
         snprintf(s->percorso_db, sizeof s->percorso_db, "%s", percorso_db);
         s->mo = motore_apri_da(percorso_db, adesso, scartate);
+        if (s->mo) {
+            /* [S3] la tabella dei giudizi viaggia come chiave riservata */
+            uint32_t vl = 0;
+            const uint8_t *v = motore_get(s->mo, RICERCA_LOG_CHIAVE,
+                                          RICERCA_LOG_CHIAVE_LEN, &vl);
+            if (v && vl > 0)
+                ricerca_parsa(s->ric, (const char *)v, (size_t)vl);
+        }
         if (!s->mo) {
             custode_lascia(s);
             free(s);
@@ -940,6 +1051,9 @@ static int tool_get(mcp_t *s, const jval_t *arg, jbuf_t *out)
         JBUF_LIT(out, "null");        /* il silenzio e' onesto [M4] */
         return 0;
     }
+    /* [S2] il click implicito: la chiave aperta era fra i risultati
+     * dell'ultima cerca? Allora quella query ha portato a un colpo */
+    ricerca_click(s, chiave, kl);
     /* il colpo del prefetcher [P7]: get con valore di una chiave
      * parcheggiata e viva. Contato una volta sola, qui. */
     if (s->pf)
@@ -976,6 +1090,9 @@ static int tool_sbircia(mcp_t *s, const jval_t *arg, jbuf_t *out)
         JBUF_LIT(out, "null");        /* il silenzio e' onesto [M4] */
         return 0;
     }
+    /* [S2] il click implicito: la chiave aperta era fra i risultati
+     * dell'ultima cerca? Allora quella query ha portato a un colpo */
+    ricerca_click(s, chiave, kl);
     /* leggere e' leggere, anche in anticipo: il colpo del prefetcher
      * [P7] lo conta anche l'anteprima */
     if (s->pf)
@@ -1022,6 +1139,9 @@ static int tool_tutto_di(mcp_t *s, const jval_t *arg, jbuf_t *out)
         JBUF_LIT(out, "null");        /* il silenzio e' onesto [M4] */
         return 0;
     }
+    /* [S2] il click implicito: la chiave aperta era fra i risultati
+     * dell'ultima cerca? Allora quella query ha portato a un colpo */
+    ricerca_click(s, chiave, kl);
     /* leggere e' leggere, anche in un colpo solo: il colpo del
      * prefetcher [P7] si conta anche qui */
     if (s->pf)
@@ -1312,6 +1432,20 @@ static int tool_salva(mcp_t *s, const jval_t *arg, jbuf_t *out)
         return 1;
     }
     const char *nome = jv->str;
+    /* [S3] la tabella della ricerca viaggia nel db PRIMA dello snapshot:
+     * eredita il WAL [W1] e il formato del file non cambia di un byte.
+     * Zero voci = la chiave riservata si cancella: un db senza giudizi
+     * non porta con se' un log vuoto */
+    if (s->ric) {
+        static char logbuf[64 * 1024];
+        size_t bl = ricerca_serializza(s->ric, logbuf, sizeof logbuf);
+        if (bl > 0)
+            (void)motore_put(s->mo, RICERCA_LOG_CHIAVE,
+                             RICERCA_LOG_CHIAVE_LEN, logbuf, bl, 0);
+        else
+            (void)motore_del(s->mo, RICERCA_LOG_CHIAVE,
+                             RICERCA_LOG_CHIAVE_LEN);
+    }
     int r = motore_salva(s->mo, nome);
     if (r != MOTORE_OK) {
         payload_errore(out, r, msg_motore(r));
@@ -1567,6 +1701,287 @@ static double confidenza_cerca(const char *norm, size_t nl,
     return conf;
 }
 
+/* [S2] il namespace di una chiave: il PRIMO segmento normalizzato */
+static void ricerca_ns_di(const char *norm, size_t nl, char *out, size_t cap)
+{
+    size_t n = 0;
+    while (n < nl && norm[n] != ' ' && n + 1 < cap) {
+        out[n] = norm[n];
+        n++;
+    }
+    out[n] = '\0';
+}
+
+/* [S3] il NOME di una chiave: l'ULTIMO segmento normalizzato. E' la
+ * colonna che rende il fattore capace di RIORDINARE (senza, ogni chiave
+ * dello stesso namespace prenderebbe lo stesso fattore) */
+static void ricerca_nome_di(const char *norm, size_t nl, char *out, size_t cap)
+{
+    size_t inizio = 0;
+    for (size_t i = 0; i < nl; i++)
+        if (norm[i] == ' ')
+            inizio = i + 1;
+    size_t n = 0;
+    while (inizio + n < nl && n + 1 < cap) {
+        out[n] = norm[inizio + n];
+        n++;
+    }
+    out[n] = '\0';
+}
+
+/* [S2] la query in token: la STESSA normalizzazione delle chiavi */
+static size_t ricerca_tokenizza(const char *q, size_t ql,
+                                char tok[][RICERCA_TOKEN_MAX],
+                                size_t tl[], size_t max)
+{
+    char norm[RICERCA_QUERY_MAX];
+    size_t n = normalizza(q, ql, norm, sizeof norm);
+    size_t nt = 0, i = 0;
+    while (i < n && nt < max) {
+        while (i < n && norm[i] == ' ')
+            i++;
+        size_t a = i;
+        while (i < n && norm[i] != ' ')
+            i++;
+        size_t l = i - a;
+        if (l < CERCA_TOKEN_MIN_LEN || l >= RICERCA_TOKEN_MAX)
+            continue;
+        memcpy(tok[nt], norm + a, l);
+        tok[nt][l] = '\0';
+        tl[nt] = l;
+        nt++;
+    }
+    return nt;
+}
+
+/* [S3] la voce del log: se manca e crea, entra; col tetto pieno esce la
+ * voce con MENO giudizi (a parita' la prima: deterministico) */
+static ricerca_voce_t *ricerca_voce(ricerca_t *r, const char *ns,
+                                    const char *tok, const char *nome,
+                                    int crea)
+{
+    for (size_t i = 0; i < r->n; i++)
+        if (strcmp(r->voce[i].ns, ns) == 0 &&
+            strcmp(r->voce[i].token, tok) == 0 &&
+            strcmp(r->voce[i].nome, nome) == 0)
+            return &r->voce[i];
+    if (!crea)
+        return NULL;
+    size_t posto = r->n;
+    if (posto >= RICERCA_LOG_MAX) {
+        posto = 0;
+        for (size_t i = 1; i < r->n; i++) {
+            uint32_t a = r->voce[i].utili + r->voce[i].inutili;
+            uint32_t b = r->voce[posto].utili + r->voce[posto].inutili;
+            if (a < b)
+                posto = i;
+        }
+    }
+    ricerca_voce_t *v = &r->voce[posto];
+    memset(v, 0, sizeof *v);
+    snprintf(v->ns, RICERCA_NS_MAX, "%.*s", RICERCA_NS_MAX - 1, ns);
+    snprintf(v->token, RICERCA_TOKEN_MAX, "%.*s", RICERCA_TOKEN_MAX - 1, tok);
+    snprintf(v->nome, RICERCA_TOKEN_MAX, "%.*s", RICERCA_TOKEN_MAX - 1, nome);
+    if (posto == r->n)
+        r->n++;
+    return v;
+}
+
+/* [S2] l'unica porta che scrive nel log: i token della query attribuiti
+ * al namespace della CHIAVE. Il namespace e' la difesa contro
+ * l'avvelenamento incrociato: si impara dove si e' giudicato */
+static void ricerca_conta(ricerca_t *r, const char *chiave, size_t kl,
+                          char tok[][RICERCA_TOKEN_MAX],
+                          const size_t tl[], size_t nt, int utile)
+{
+    (void)tl;
+    if (!r || nt == 0)
+        return;
+    char knorm[CERCA_CHIAVE_MAX];
+    size_t nl = normalizza(chiave, kl, knorm, sizeof knorm);
+    char ns[RICERCA_NS_MAX];
+    ricerca_ns_di(knorm, nl, ns, sizeof ns);
+    char nome[RICERCA_TOKEN_MAX];
+    ricerca_nome_di(knorm, nl, nome, sizeof nome);
+    if (!ns[0] || !nome[0])
+        return;
+    for (size_t i = 0; i < nt; i++) {
+        ricerca_voce_t *v = ricerca_voce(r, ns, tok[i], nome, 1);
+        if (!v)
+            return;
+        if (utile) {
+            if (v->utili < 0xFFFFFFFFu)
+                v->utili++;
+        } else if (v->inutili < 0xFFFFFFFFu) {
+            v->inutili++;
+        }
+    }
+}
+
+/* [S3] il peso di un token nel namespace: 1.0 ESATTO senza dati, ed e'
+ * questa esattezza che rende addestrata == esatta a freddo [S2] */
+static double ricerca_peso(const ricerca_t *r, const char *ns,
+                           const char *tok, const char *nome)
+{
+    for (size_t i = 0; i < r->n; i++) {
+        if (strcmp(r->voce[i].ns, ns) != 0 ||
+            strcmp(r->voce[i].token, tok) != 0 ||
+            strcmp(r->voce[i].nome, nome) != 0)
+            continue;
+        double u = (double)r->voce[i].utili;
+        double n = (double)r->voce[i].inutili;
+        if (u + n <= 0.0)
+            return 1.0;
+        double p = 1.0 + 0.5 * (u - n) / (u + n + RICERCA_PRIOR);
+        if (p < RICERCA_PESO_MIN)
+            p = RICERCA_PESO_MIN;
+        if (p > RICERCA_PESO_MAX)
+            p = RICERCA_PESO_MAX;
+        return p;
+    }
+    return 1.0;
+}
+
+/* [S3] il fattore della chiave: la MEDIA dei pesi dei token della query,
+ * agganciata. Senza voci nel log torna 1.0 esatto. */
+static double ricerca_fattore(const ricerca_t *r, const char *knorm,
+                              size_t nl, const char *const tok[],
+                              size_t nt)
+{
+    if (!r || r->n == 0 || nt == 0)
+        return 1.0;
+    char ns[RICERCA_NS_MAX];
+    ricerca_ns_di(knorm, nl, ns, sizeof ns);
+    char nome[RICERCA_TOKEN_MAX];
+    ricerca_nome_di(knorm, nl, nome, sizeof nome);
+    if (!nome[0])
+        return 1.0;
+    double somma = 0.0;
+    for (size_t i = 0; i < nt; i++)
+        somma += ricerca_peso(r, ns, tok[i], nome);
+    double f = somma / (double)nt;
+    if (f < RICERCA_FATTORE_MIN)
+        f = RICERCA_FATTORE_MIN;
+    if (f > RICERCA_FATTORE_MAX)
+        f = RICERCA_FATTORE_MAX;
+    return f;
+}
+
+/* [S4] l'indice: FNV-1a dei contatori, otto cifre esadecimali */
+static unsigned long ricerca_indice(const ricerca_t *r)
+{
+    uint64_t h = 1469598103934665603ull;
+    if (!r)
+        return 0;
+    for (size_t i = 0; i < r->n; i++) {
+        const unsigned char *p = (const unsigned char *)r->voce[i].ns;
+        while (*p)
+            h = (h ^ (unsigned char)*p++) * 1099511628211ull;
+        p = (const unsigned char *)r->voce[i].token;
+        while (*p)
+            h = (h ^ (unsigned char)*p++) * 1099511628211ull;
+        p = (const unsigned char *)r->voce[i].nome;
+        while (*p)
+            h = (h ^ (unsigned char)*p++) * 1099511628211ull;
+        uint32_t u = r->voce[i].utili, n = r->voce[i].inutili;
+        for (int k = 0; k < 4; k++) {
+            h = (h ^ ((u >> (8 * k)) & 0xFFu)) * 1099511628211ull;
+            h = (h ^ ((n >> (8 * k)) & 0xFFu)) * 1099511628211ull;
+        }
+    }
+    return (unsigned long)(h & 0xFFFFFFFFull);
+}
+
+/* [S3] la tabella su testo: una voce per riga, campi separati da TAB */
+static size_t ricerca_serializza(const ricerca_t *r, char *out, size_t cap)
+{
+    size_t n = 0;
+    if (!r || cap == 0)
+        return 0;
+    for (size_t i = 0; i < r->n && n + 1 < cap; i++) {
+        int k = snprintf(out + n, cap - n, "%s\t%s\t%s\t%u\t%u\n",
+                         r->voce[i].ns, r->voce[i].token,
+                         r->voce[i].nome,
+                         (unsigned)r->voce[i].utili,
+                         (unsigned)r->voce[i].inutili);
+        if (k <= 0)
+            break;
+        n += (size_t)k;
+    }
+    if (n >= cap)
+        n = cap - 1;
+    out[n] = '\0';
+    return n;
+}
+
+/* [S3] il ritorno dal disco: parse severo per riga, la riga storta si
+ * scarta (fail-open: un log rotto non ferma il server) */
+static void ricerca_parsa(ricerca_t *r, const char *buf, size_t len)
+{
+    size_t i = 0;
+    while (i < len && r->n < RICERCA_LOG_MAX) {
+        size_t a = i;
+        while (i < len && buf[i] != '\n')
+            i++;
+        size_t riga = i - a;
+        if (i < len)
+            i++;
+        char tmp[RICERCA_NS_MAX + RICERCA_TOKEN_MAX + 48];
+        if (riga == 0 || riga >= sizeof tmp)
+            continue;
+        memcpy(tmp, buf + a, riga);
+        tmp[riga] = '\0';
+        char *p1 = strchr(tmp, '\t');
+        char *p2 = p1 ? strchr(p1 + 1, '\t') : NULL;
+        char *p3 = p2 ? strchr(p2 + 1, '\t') : NULL;
+        char *p4 = p3 ? strchr(p3 + 1, '\t') : NULL;
+        if (!p1 || !p2 || !p3 || !p4)
+            continue;
+        unsigned u = 0, n = 0;
+        if (sscanf(p3 + 1, "%u", &u) != 1 || sscanf(p4 + 1, "%u", &n) != 1)
+            continue;
+        *p1 = '\0';
+        *p2 = '\0';
+        *p3 = '\0';
+        if (!tmp[0] || !p1[1] || !p2[1])
+            continue;
+        ricerca_voce_t *v = &r->voce[r->n];
+        memset(v, 0, sizeof *v);
+        snprintf(v->ns, RICERCA_NS_MAX, "%.*s", RICERCA_NS_MAX - 1, tmp);
+        snprintf(v->token, RICERCA_TOKEN_MAX, "%.*s",
+                 RICERCA_TOKEN_MAX - 1, p1 + 1);
+        snprintf(v->nome, RICERCA_TOKEN_MAX, "%.*s",
+                 RICERCA_TOKEN_MAX - 1, p2 + 1);
+        v->utili = u;
+        v->inutili = n;
+        r->n++;
+    }
+}
+
+/* [S2] il click implicito: la chiave aperta era nella generazione
+ * corrente (le chiavi dell'ULTIMA cerca)? Allora la query di quella
+ * cerca ha portato a un colpo, e conta UNA volta: la generazione si
+ * consuma, come la speculazione [P7]. */
+static void ricerca_click(mcp_t *s, const char *chiave, size_t kl)
+{
+    if (!s->ric || s->ric->n_ultima == 0)
+        return;
+    for (size_t i = 0; i < s->ric->n_ultima; i++) {
+        if (strlen(s->ric->ultima[i]) != kl ||
+            memcmp(s->ric->ultima[i], chiave, kl) != 0)
+            continue;
+        char tok[CERCA_TOKENS_MAX][RICERCA_TOKEN_MAX];
+        size_t tl[CERCA_TOKENS_MAX];
+        size_t nt = ricerca_tokenizza(s->ric->ultima_query,
+                                      strlen(s->ric->ultima_query),
+                                      tok, tl, CERCA_TOKENS_MAX);
+        if (nt)
+            ricerca_conta(s->ric, chiave, kl, tok, tl, nt, 1);
+        s->ric->n_ultima = 0;       /* una generazione, un click */
+        return;
+    }
+}
+
 /* una voce della classifica: la chiave COPIATA per offset (puntatore
  * all'arena, viva finche' vive la chiamata) e il suo punteggio */
 typedef struct {
@@ -1674,6 +2089,25 @@ static int tool_cerca(mcp_t *s, const jval_t *arg, jbuf_t *out)
         return 1;
     size_t k = (size_t)kd;
 
+    /* [S1] il modo: dichiarato per CHIAMATA, default ESATTA (il vecchio
+     * comportamento, forma compresa). Una parola sconosciuta non si
+     * indovina: l'errore dice le due che esistono [M14] */
+    int addestrata = 0;
+    int con_modo = 0;
+    {
+        const jval_t *jm = json_get(arg, "modo");
+        if (jm) {
+            const char *md = json_str(jm, NULL);
+            if (md && strcmp(md, "addestrata") == 0) {
+                addestrata = 1;
+            } else if (!md || strcmp(md, "esatta") != 0) {
+                payload_errore_arg(out, "modo",
+                                   "\"esatta\" o \"addestrata\"", jm);
+                return 1;
+            }
+            con_modo = 1;
+        }
+    }
     /* la query si normalizza e si spezza con la STESSA funzione delle
      * chiavi: due normalizzazioni diverse sarebbero due bug */
     char qnorm[CERCA_QUERY_MAX];
@@ -1724,6 +2158,10 @@ static int tool_cerca(mcp_t *s, const jval_t *arg, jbuf_t *out)
             if (nl == 0)
                 continue;            /* chiave di soli separatori: muta */
             double c = confidenza_cerca(knorm, nl, tok, tl, nt);
+            if (addestrata)          /* [S3] il fattore del lessico */
+                c *= ricerca_fattore(s->ric, knorm, nl, tok, nt);
+            if (c > CERCA_CONF_MAX)
+                c = CERCA_CONF_MAX;  /* 1.0 resta dell'esatto [M16] */
             if (c < CERCA_SOGLIA)
                 continue;            /* sotto soglia: non e' un "forse" */
             cerca_voce_t nuova;
@@ -1738,8 +2176,26 @@ static int tool_cerca(mcp_t *s, const jval_t *arg, jbuf_t *out)
                                         vivi, la copia era la lista */
     }
 
-    if (bd == 0) {
-        /* nessun budget: l'array, e il vuoto e' il silenzio [M4] */
+    /* [S2] la generazione del click: le chiavi di QUESTA cerca e la
+     * query che le ha prodotte. Una generazione si consuma al primo
+     * click, come la speculazione [P7] */
+    if (s->ric) {
+        s->ric->n_ultima = 0;
+        for (size_t i = 0; i < nv && i < RICERCA_ULTIMA_MAX; i++) {
+            size_t l = voci[i].chiave_len;
+            if (l >= RICERCA_KEY_MAX)
+                l = RICERCA_KEY_MAX - 1;
+            memcpy(s->ric->ultima[i], voci[i].chiave, l);
+            s->ric->ultima[i][l] = '\0';
+            s->ric->n_ultima = i + 1;
+        }
+        snprintf(s->ric->ultima_query, sizeof s->ric->ultima_query,
+                 "%s", qnorm);
+    }
+
+    if (bd == 0 && !con_modo) {
+        /* nessun budget e nessun modo: l'array di sempre [M16], e il
+         * vuoto e' il silenzio [M4] */
         JBUF_LIT(out, "[");
         for (size_t i = 0; i < nv; i++) {
             if (i)
@@ -1749,12 +2205,31 @@ static int tool_cerca(mcp_t *s, const jval_t *arg, jbuf_t *out)
         JBUF_LIT(out, "]");
         return 0;
     }
-    /* col budget la forma dichiara le omesse: l'array taceva [M13] */
+    /* la forma a OGGETTO: col budget dichiara le omesse [M13], col modo
+     * dichiara il modo e la VERSIONE dell'indice [S4] */
     JBUF_LIT(out, "{\"trovate\":[");
     size_t omessi = 0;
-    scrivi_lista_cerca_budget(out, voci, nv, (size_t)bd, &omessi);
+    if (bd == 0) {
+        for (size_t i = 0; i < nv; i++) {
+            if (i)
+                JBUF_LIT(out, ",");
+            scrivi_voce_cerca(out, &voci[i]);
+        }
+    } else {
+        scrivi_lista_cerca_budget(out, voci, nv, (size_t)bd, &omessi);
+    }
     JBUF_LIT(out, "],\"omessi\":");
     jbuf_num(out, (double)omessi);
+    if (con_modo) {
+        char hex[16];
+        snprintf(hex, sizeof hex, "%08lx", ricerca_indice(s->ric));
+        const char *md = addestrata ? "addestrata" : "esatta";
+        JBUF_LIT(out, ",\"modo\":\"");
+        jbuf_add(out, md, strlen(md));
+        JBUF_LIT(out, "\",\"indice\":\"");
+        jbuf_add(out, hex, strlen(hex));
+        JBUF_LIT(out, "\"");
+    }
     JBUF_LIT(out, "}");
     return 0;
 }
@@ -1879,6 +2354,9 @@ static int tool_apri(mcp_t *s, const jval_t *arg, jbuf_t *out)
         JBUF_LIT(out, "null");        /* il silenzio e' onesto [M4] */
         return 0;
     }
+    /* [S2] il click implicito: la chiave aperta era fra i risultati
+     * dell'ultima cerca? Allora quella query ha portato a un colpo */
+    ricerca_click(s, chiave, kl);
     /* leggere e' leggere: il colpo del prefetcher [P7] si conta qui */
     if (s->pf)
         prefetch_tocca(s->pf, chiave, kl, s->richieste);
@@ -1917,6 +2395,68 @@ typedef struct {
     const char *schema;
     tool_fn     gira;
 } tool_t;
+
+/* [S2] giudica: la porta ESPLICITA del segnale. La chiave e' required,
+ * utile e' required (true/false), la query e' opzionale: senza query il
+ * giudizio si attribuisce ai segmenti della CHIAVE, che e' un segnale
+ * piu' debole e la description lo dice. Il namespace e' quello della
+ * chiave: si impara dove si e' giudicato. */
+static int tool_giudica(mcp_t *s, const jval_t *arg, jbuf_t *out)
+{
+    size_t kl = 0;
+    const char *chiave = arg_stringa(out, arg, "chiave", &kl);
+    if (!chiave)
+        return 1;
+    const jval_t *ju = json_get(arg, "utile");
+    if (!ju || ju->tipo != J_BOOL) {
+        payload_errore_arg(out, "utile", "true o false", ju);
+        return 1;
+    }
+    const jval_t *jq = json_get(arg, "query");
+    char tok[CERCA_TOKENS_MAX][RICERCA_TOKEN_MAX];
+    size_t tl[CERCA_TOKENS_MAX];
+    size_t nt;
+    if (jq) {
+        const char *q = json_str(jq, NULL);
+        if (!q) {
+            payload_errore_arg(out, "query", "una stringa", jq);
+            return 1;
+        }
+        nt = ricerca_tokenizza(q, strlen(q), tok, tl, CERCA_TOKENS_MAX);
+    } else {
+        nt = ricerca_tokenizza(chiave, kl, tok, tl, CERCA_TOKENS_MAX);
+    }
+    ricerca_conta(s->ric, chiave, kl, tok, tl, nt, ju->booleano);
+    char hex[16];
+    snprintf(hex, sizeof hex, "%08lx", ricerca_indice(s->ric));
+    JBUF_LIT(out, "{\"giudicato\":true,\"token\":");
+    jbuf_num(out, (double)nt);
+    JBUF_LIT(out, ",\"indice\":\"");
+    jbuf_testo(out, hex, strlen(hex));
+    JBUF_LIT(out, "\"}");
+    return 0;
+}
+
+/* [S5] dimentica: la tabella si azzera e la chiave riservata si cancella.
+ * Dopo, l'indice torna quello del db senza giudizi, e la classifica torna
+ * identica a prima di imparare: il gate lo verifica per UGUAGLIANZA di
+ * hash, non a parole — la privacy e' un test, non una promessa. */
+static int tool_dimentica(mcp_t *s, const jval_t *arg, jbuf_t *out)
+{
+    (void)arg;                        /* non prende ordini: dimentica tutto */
+    size_t prima = s->ric ? s->ric->n : 0;
+    if (s->ric)
+        memset(s->ric, 0, sizeof *s->ric);
+    (void)motore_del(s->mo, RICERCA_LOG_CHIAVE, RICERCA_LOG_CHIAVE_LEN);
+    char hex[16];
+    snprintf(hex, sizeof hex, "%08lx", ricerca_indice(s->ric));
+    JBUF_LIT(out, "{\"voci_dimenticate\":");
+    jbuf_num(out, (double)prima);
+    JBUF_LIT(out, ",\"indice\":\"");
+    jbuf_testo(out, hex, strlen(hex));
+    JBUF_LIT(out, "\"}");
+    return 0;
+}
 
 static const tool_t CATALOGO[] = {
 { "put",
@@ -2090,9 +2630,35 @@ static const tool_t CATALOGO[] = {
   "\"k\":{\"type\":\"integer\",\"description\":"
   "\"max nomi (1..32; default 5)\"},"
   "\"byte_max\":{\"type\":\"integer\",\"description\":"
-  "\"budget della risposta in byte (0..1048576; 0 = nessun limite)\"}"
+  "\"budget della risposta in byte (0..1048576; 0 = nessun limite)\"},"
+  "\"modo\":{\"type\":\"string\",\"description\":"
+  "\"esatta (default) oppure addestrata: il secondo pesa i token "
+  "col lessico imparato dai giudizi, e dichiara la VERSIONE della "
+  "tabella (indice). Senza giudizi i due modi sono identici\"}"
   "},\"required\":[\"query\"]}",
   tool_cerca },
+{ "giudica",
+  "Il giudizio che INSEGNA alla ricerca: dice se una chiave era utile per "
+  "una query. chiave (required) e utile (required, true/false); query "
+  "opzionale — senza, il giudizio va ai segmenti della chiave, che e' un "
+  "segnale piu' debole. Il segnale resta nel NAMESPACE della chiave: si "
+  "impara dove si e' giudicato, e secrets/ non impara dai prodotti/. "
+  "Il click implicito (apri dopo cerca) conta da solo. Torna giudicato, "
+  "token (quanti token hanno imparato) e indice, la versione della "
+  "tabella: due run sullo stesso indice danno la stessa classifica.",
+  "{\"type\":\"object\",\"properties\":{"
+  "\"chiave\":{\"type\":\"string\"},"
+  "\"utile\":{\"type\":\"boolean\"},"
+  "\"query\":{\"type\":\"string\"}},"
+  "\"required\":[\"chiave\",\"utile\"]}",
+  tool_giudica },
+{ "dimentica",
+  "AZZERA cio' che la ricerca ha imparato, e cancella la copia su disco: "
+  "dopo, l'indice torna quello del db senza giudizi e la classifica torna "
+  "identica a prima di imparare. E' il verbo della privacy: il log dei "
+  "giudizi e' sensibile quanto le chiavi, e si cancella in un gesto solo.",
+  "{\"type\":\"object\",\"properties\":{}}",
+  tool_dimentica },
 
 /* [M17] i due verbi che esistono SOLO nel profilo small: il banco
  * prova entrambi i profili, e tools/list non mente mai su cosa serve */

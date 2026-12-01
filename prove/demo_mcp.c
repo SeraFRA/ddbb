@@ -258,6 +258,25 @@ static jval_t *tool(mcp_t *s, const char *nome, const char *args)
     return p;
 }
 
+/* [S2] due liste di risultati sono UGUALI quando ogni voce ha la stessa
+ * chiave e la stessa confidenza, nello stesso ordine: il confronto che
+ * rende "addestrata == esatta a freddo" un fatto e non un'impressione */
+static int stesse_voci(const jval_t *a, const jval_t *b)
+{
+    if (!a || !b || a->tipo != J_ARR || b->tipo != J_ARR || a->n != b->n)
+        return 0;
+    for (size_t i = 0; i < a->n; i++) {
+        const char *ka = json_str(json_get(a->figli[i], "chiave"), NULL);
+        const char *kb = json_str(json_get(b->figli[i], "chiave"), NULL);
+        int oka = 0, okb = 0;
+        double ca = json_num(json_get(a->figli[i], "confidenza"), &oka);
+        double cb = json_num(json_get(b->figli[i], "confidenza"), &okb);
+        if (!ka || !kb || strcmp(ka, kb) != 0 || !oka || !okb || ca != cb)
+            return 0;
+    }
+    return 1;
+}
+
 /* il payload di un tool CON LA SUA MISURA: la lunghezza del testo
  * dentro il content. E' il metro del capitolo 15 — i byte che salgono
  * nella finestra del modello sono la risorsa cara [M12][M13] */
@@ -342,17 +361,17 @@ int main(void)
     printf("[M8] tools/list: i limiti dichiarati nella description...\n");
     r = chiama(s, "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}");
     const jval_t *tools = json_get(json_get(r, "result"), "tools");
-    /* il numero CABLATO e' il contratto: tredici verbi nel profilo
-     * pieno — i dodici del capitolo 11-15 PIU' cerca, il verbo della
-     * ricerca permissiva [M16] (aggiunto al catalogo pieno, dove
-     * convive con chiedi) */
-    if (!tools || tools->tipo != J_ARR || tools->n != 13) {
-        fprintf(stderr, "GATE ROTTO: attesi 13 tool, trovati %zu\n",
+    /* il numero CABLATO e' il contratto: QUINDICI verbi nel profilo
+     * pieno — i dodici del capitolo 11-15, cerca [M16], giudica e
+     * dimentica [S2][S5] (i tre verbi dell'apprendimento, che nel
+     * profilo small non entrano: un modello piccolo non giudica) */
+    if (!tools || tools->tipo != J_ARR || tools->n != 15) {
+        fprintf(stderr, "GATE ROTTO: attesi 15 tool, trovati %zu\n",
                 tools ? tools->n : (size_t)0);
         return 1;
     }
     int chiedi_visto = 0, presente_visto = 0, sbircia_visto = 0;
-    int cerca_visto = 0;
+    int cerca_visto = 0, giudica_visto = 0, dimentica_visto = 0;
     for (size_t i = 0; i < tools->n; i++) {
         const jval_t *t = tools->figli[i];
         const char *nome = json_str(json_get(t, "name"), NULL);
@@ -373,8 +392,15 @@ int main(void)
         if (strcmp(nome, "sbircia") == 0 &&
                 strstr(desc, "ANTEPRIMA, NON TUTTO"))
             sbircia_visto = 1;
+        /* [S2][S5]: il limite dei due verbi dell'apprendimento sta nella
+         * description, dove l'LLM la legge davvero */
+        if (strcmp(nome, "giudica") == 0 && strstr(desc, "INSEGNA"))
+            giudica_visto = 1;
+        if (strcmp(nome, "dimentica") == 0 && strstr(desc, "AZZERA"))
+            dimentica_visto = 1;
     }
-    if (!chiedi_visto || !presente_visto || !sbircia_visto || !cerca_visto) {
+    if (!chiedi_visto || !presente_visto || !sbircia_visto || !cerca_visto ||
+            !giudica_visto || !dimentica_visto) {
         fprintf(stderr, "GATE [M8] ROTTO: i limiti non sono nella"
                         " description\n");
         return 1;
@@ -1723,6 +1749,173 @@ int main(void)
         json_libera(p);
 
         mcp_chiudi(sm);
+    }
+
+    /* ---- [S] la ricerca addestrata: il lessico che impara dai giudizi */
+    printf("[S] la ricerca addestrata: due modi, un giudizio, una versione...\n");
+    {
+        /* l'arena di scena: due prodotti che si contendono un token e un
+         * terzo che non c'entra (il distrattore vero) */
+        static const char *const scena[][2] = {
+            { "prodotti/tastiera-meccanica", "60 euro" },
+            { "prodotti/tastiera-membrana",  "25 euro" },
+            { "prodotti/mouse-ottico",       "18 euro" },
+        };
+        for (size_t i = 0; i < sizeof scena / sizeof scena[0]; i++) {
+            char args[256];
+            snprintf(args, sizeof args,
+                     "{\"chiave\":\"%s\",\"valore\":\"%s\"}",
+                     scena[i][0], scena[i][1]);
+            int ie = 0;
+            jval_t *p = tool_e(s, "put", args, &ie);
+            json_libera(p);
+            if (ie) {
+                fprintf(stderr, "GATE [S] ROTTO: la put di %s\n", scena[i][0]);
+                return 1;
+            }
+        }
+
+        char indice_freddo[16] = "";
+        /* [S2] a freddo i due modi sono IDENTICI: senza giudizi il fattore
+         * vale 1.0, e non "circa 1.0" */
+        jval_t *pe = tool(s, "cerca",
+                          "{\"query\":\"tastiera\",\"modo\":\"esatta\"}");
+        jval_t *pa = tool(s, "cerca",
+                          "{\"query\":\"tastiera\",\"modo\":\"addestrata\"}");
+        const jval_t *te = json_get(pe, "trovate");
+        const jval_t *ta = json_get(pa, "trovate");
+        if (!stesse_voci(te, ta) || !te || te->n == 0) {
+            fprintf(stderr, "GATE [S2] ROTTO: a freddo addestrata != esatta\n");
+            return 1;
+        }
+        const char *ie1 = json_str(json_get(pe, "indice"), NULL);
+        const char *ia1 = json_str(json_get(pa, "indice"), NULL);
+        if (ia1)                 /* COPIA: il JSON muore al libera, e un
+                                  * puntatore che gli sopravvive e' il bug
+                                  * che questo gate ha preso al primo run */
+            snprintf(indice_freddo, sizeof indice_freddo, "%s", ia1);
+        if (!ie1 || !ia1 || strcmp(ie1, ia1) != 0) {
+            fprintf(stderr, "GATE [S2] ROTTO: l'indice non e' lo stesso"
+                            " dei due modi (%s vs %s)\n",
+                    ie1 ? ie1 : "?", ia1 ? ia1 : "?");
+            return 1;
+        }
+        printf("     a freddo: addestrata == esatta, indice %s\n", ia1);
+        json_libera(pe);
+        json_libera(pa);
+
+        /* [S3] il giudizio RIORDINA: cinque colpi su "tastiera" ->
+         * "meccanica", e meccanica sale sopra membrana che parte pari */
+        for (int i = 0; i < 5; i++) {
+            jval_t *p = tool(s, "giudica",
+                             "{\"query\":\"tastiera\",\"utile\":true,"
+                             "\"chiave\":\"prodotti/tastiera-meccanica\"}");
+            json_libera(p);
+        }
+        pe = tool(s, "cerca", "{\"query\":\"tastiera\",\"modo\":\"esatta\"}");
+        pa = tool(s, "cerca", "{\"query\":\"tastiera\",\"modo\":\"addestrata\"}");
+        te = json_get(pe, "trovate");
+        ta = json_get(pa, "trovate");
+        const char *primo = (ta && ta->n > 0)
+                          ? json_str(json_get(ta->figli[0], "chiave"), NULL)
+                          : NULL;
+        int ok1 = 0, ok2 = 0;
+        double c_add = (ta && ta->n > 0)
+                     ? json_num(json_get(ta->figli[0], "confidenza"), &ok1)
+                     : 0.0;
+        double c_esa = (ta && ta->n > 0) ? 0.0 : 0.0;
+        for (size_t i = 0; te && i < te->n; i++)
+            if (primo && strcmp(json_str(json_get(te->figli[i], "chiave"),
+                                         NULL), primo) == 0)
+                c_esa = json_num(json_get(te->figli[i], "confidenza"), &ok2);
+        if (!primo || strcmp(primo, "prodotti/tastiera-meccanica") != 0) {
+            fprintf(stderr, "GATE [S3] ROTTO: dopo i giudizi il primo e' %s,"
+                            " non prodotti/tastiera-meccanica\n",
+                    primo ? primo : "(niente)");
+            return 1;
+        }
+        if (!ok1 || !ok2 || !(c_add > c_esa)) {
+            fprintf(stderr, "GATE [S3] ROTTO: la confidenza non sale"
+                            " (%.3f addestrata vs %.3f esatta)\n", c_add, c_esa);
+            return 1;
+        }
+        const char *ia3 = json_str(json_get(pa, "indice"), NULL);
+        printf("     dopo 5 giudizi: \"tastiera\" -> meccanica in testa,"
+               " confidenza %.3f (era %.3f), indice %s\n",
+               c_add, c_esa, ia3 ? ia3 : "?");
+        json_libera(pe);
+        json_libera(pa);
+
+        /* [S4] il click implicito: cerca, poi apri, e il colpo insegna
+         * senza che nessuno giudichi a parole */
+        jval_t *pc = tool(s, "cerca", "{\"query\":\"mouse\"}");
+        const char *idc = json_str(json_get(pc, "indice"), NULL);
+        (void)idc;
+        json_libera(pc);
+        jval_t *pg = tool(s, "get", "{\"chiave\":\"prodotti/mouse-ottico\"}");
+        json_libera(pg);
+        jval_t *pc2 = tool(s, "cerca",
+                           "{\"query\":\"mouse\",\"modo\":\"addestrata\"}");
+        jval_t *pc3 = tool(s, "cerca",
+                           "{\"query\":\"mouse\",\"modo\":\"esatta\"}");
+        int oka = 0, okb = 0;
+        const jval_t *t2 = json_get(pc2, "trovate");
+        const jval_t *t3 = json_get(pc3, "trovate");
+        double ca = (t2 && t2->n > 0)
+                  ? json_num(json_get(t2->figli[0], "confidenza"), &oka) : 0.0;
+        double cb = (t3 && t3->n > 0)
+                  ? json_num(json_get(t3->figli[0], "confidenza"), &okb) : 0.0;
+        if (!oka || !okb || !(ca > cb)) {
+            fprintf(stderr, "GATE [S4] ROTTO: il click non ha insegnato"
+                            " (%.3f addestrata vs %.3f esatta)\n", ca, cb);
+            return 1;
+        }
+        printf("     click implicito (get dopo cerca): confidenza %.3f"
+               " (era %.3f)\n", ca, cb);
+        json_libera(pc2);
+        json_libera(pc3);
+
+        /* [S5] dimenticare e' un verbo e si prova: indice e classifica
+         * tornano quelli di PRIMA di imparare, per uguaglianza */
+        jval_t *pd = tool(s, "dimentica", "{}");
+        const char *idp = json_str(json_get(pd, "indice"), NULL);
+        char indice_dopo[16] = "";
+        if (idp)                 /* copia PRIMA del libera: un puntatore
+                                  * che sopravvive al json_libera e' il bug
+                                  * che questo gate ha preso al primo run */
+            snprintf(indice_dopo, sizeof indice_dopo, "%s", idp);
+        json_libera(pd);
+        if (!idp || strcmp(idp, indice_freddo) != 0) {
+            fprintf(stderr, "GATE [S5] ROTTO: dopo dimentica l'indice e' %s,"
+                            " non %s (il db senza giudizi)\n",
+                    idp ? idp : "?", indice_freddo);
+            return 1;
+        }
+        pe = tool(s, "cerca", "{\"query\":\"tastiera\",\"modo\":\"esatta\"}");
+        pa = tool(s, "cerca", "{\"query\":\"tastiera\",\"modo\":\"addestrata\"}");
+        if (!stesse_voci(json_get(pe, "trovate"), json_get(pa, "trovate"))) {
+            fprintf(stderr, "GATE [S5] ROTTO: dopo dimentica i due modi"
+                            " non tornano uguali\n");
+            return 1;
+        }
+        printf("     dimentica: indice %s (quello di prima), classifica"
+               " identica: la privacy e' un test\n", indice_dopo);
+        json_libera(pe);
+        json_libera(pa);
+
+        /* pulizia: la scena non resta nell'arena */
+        for (size_t i = 0; i < sizeof scena / sizeof scena[0]; i++) {
+            char args[256];
+            int ie = 0;
+            snprintf(args, sizeof args, "{\"chiave\":\"%s\"}", scena[i][0]);
+            jval_t *p = tool_e(s, "del", args, &ie);
+            json_libera(p);
+            if (ie) {
+                fprintf(stderr, "GATE [S] ROTTO: la pulizia di %s\n",
+                        scena[i][0]);
+                return 1;
+            }
+        }
     }
 
     /* ---- LA MISURA: il capitolo vive anche qui */
