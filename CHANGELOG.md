@@ -35,6 +35,16 @@ volte su 31. Il rimedio non e' un prompt migliore: e' togliere il salto.
   Kernel `francescoseragni/ddbb-fase4`, pin `b024c67`, preflight a cinque
   anelli passata sul log.
 
+### Changed
+
+- **Due casi d'uso, due cataloghi** `[S9]`: il profilo `small` non annuncia
+  piu' l'argomento `modo` su `cerca` (schema senza `modo`, descrizione senza
+  la parola "addestrata", tabella `FACCIA_SMALL[]`), e se `modo` arriva lo
+  stesso la risposta e' l'errore che insegna DOVE si sceglie: all'avvio.
+  Motivo misurato nella fase 4: con lo schema che lo pubblicava, il 3B ha
+  chiesto `modo:"addestrata"` 49 volte su 126 chiamate. Nei modi pieni nulla
+  cambia: li' `modo` esiste ed e' la via di fuga. Gate `[S9]`.
+
 ### Added
 
 - **Il censimento del nostro uso** in testa al `README.md`: 331 chiamate alla

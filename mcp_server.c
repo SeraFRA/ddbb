@@ -387,6 +387,30 @@
  *       ricerca e' per forma, non per significato: nessuna delle due
  *       riparazioni trova un sinonimo.
  *
+ *  [S9] DUE CASI D'USO, DUE CATALOGHI. Il modo del db si sceglie
+ *       ALL'AVVIO (`MOTORE_MCP_MODO`), non per chiamata; quindi un
+ *       profilo non deve ANNUNCIARE cio' che non ha. Il profilo small
+ *       non ha un lessico e non impara: pubblicare `modo` nello schema di
+ *       `cerca` e' un invito a chiederlo — misurato nella fase 4
+ *       (`francescoseragni/ddbb-fase4`): il 3B ha chiesto
+ *       `modo:"addestrata"` 49 volte su 126 chiamate, e ogni giro si
+ *       paga. Quindi:
+ *       (1) nel profilo small `tools/list` serve la FACCIA SMALL di
+ *           `cerca` (tabella `FACCIA_SMALL[]`): nessun `modo` nello
+ *           schema, nessuna parola "addestrata" nella descrizione, e gli
+ *           argomenti che quel profilo ha davvero. Chi non compare nella
+ *           tabella ha una faccia sola;
+ *       (2) se `modo` arriva LO STESSO, la risposta e' l'errore che
+ *           INSEGNA dove si sceglie (l'avvio del server), non un silenzio
+ *           che finge di aver imparato;
+ *       (3) nei modi PIENI nulla cambia: li' `modo` esiste, ed e' la via
+ *           di fuga per confrontare `esatta` e `addestrata` sullo stesso
+ *           db. Due casi d'uso separati, non uno solo per tutti.
+ *       LIMITI: la faccia e' una tabella a mano — un verbo nuovo che
+ *       cambia argomenti nel profilo small va aggiunto li', e il gate
+ *       [S9] lo inchioda per uguaglianza (schema senza `modo`, con
+ *       `valore_max`, descrizione senza "addestrata").
+ *
  * =====================================================================
  * OBITUARIO: COSA NON E' UN TOOL, E PERCHE'
  * =====================================================================
@@ -2403,6 +2427,22 @@ static int tool_cerca(mcp_t *s, const jval_t *arg, jbuf_t *out)
     int con_modo = addestrata;
     {
         const jval_t *jm = json_get(arg, "modo");
+        /* [S9] il profilo small non ha il modo: e' una scelta d'AVVIO, non
+         * un argomento per chiamata. Chi lo manda lo stesso riceve
+         * l'errore che insegna dove si sceglie, non un silenzio che
+         * finge di aver imparato. */
+        if (jm && modo_db == MCP_MODO_SMALL) {
+            payload_errore_arg(out, "modo",
+                               "assente in questo profilo: il modo small non "
+                               "ha un lessico e non impara, quindi non c'e' "
+                               "niente da scegliere (per il modo addestrata "
+                               "si avvia il server con "
+                               "MOTORE_MCP_MODO=addestrata; gli argomenti di "
+                               "questa ricerca sono query, k, byte_max, "
+                               "con_valori, valore_max)",
+                               jm);
+            return 1;
+        }
         if (jm) {
             const char *md = json_str(jm, NULL);
             if (md && strcmp(md, "addestrata") == 0) {
@@ -3080,6 +3120,68 @@ static const tool_t CATALOGO[] = {
   tool_ricorda },
 };
 
+/* [S9] LA FACCIA DEL PROFILO SMALL: due casi d'uso, due cataloghi.
+ *
+ * Il modo del db si sceglie all'AVVIO (MOTORE_MCP_MODO), non per chiamata.
+ * Il profilo small non ha un lessico e non impara: annunciargli un argomento
+ * `modo` significa farglielo chiedere, e un modello piccolo paga ogni turno.
+ * Misurato nella fase 4 (`francescoseragni/ddbb-fase4`): con lo schema che
+ * pubblicava `modo`, il 3B ha chiesto `modo:"addestrata"` 49 volte su 126
+ * chiamate; l'errore che insegna lo salvava, ma il costo era reale.
+ *
+ * Qui c'e' solo cio' che CAMBIA nel profilo small: chi non compare ha una
+ * faccia sola. Regola: se un argomento non esiste in questo profilo, non si
+ * annuncia; se arriva lo stesso, l'errore dice dove si sceglie (l'avvio). */
+typedef struct {
+    const char *nome;
+    const char *descrizione;
+    const char *schema;
+} faccia_t;
+
+static const faccia_t FACCIA_SMALL[] = {
+{ "cerca",
+  "La ricerca PERMISSIVA del profilo small: dati pochi token trova le "
+  "chiavi che li contengono ANCHE quando il namespace e' omesso, "
+  "storpiato o assente (un refuso di un carattere passa). Torna fino a "
+  "k voci (intero 1..32, default 5) e OGNUNA PORTA IL VALORE: valore, "
+  "byte_totali (la dimensione vera) e troncato vero/falso, col budget "
+  "per voce in valore_max (0..4096, default 128 byte). Qui il secondo "
+  "salto non serve: la prima risposta basta. Ogni voce dichiara la "
+  "confidenza 0..1 (mai 1.0: quello e' della chiave esatta). Nessun "
+  "risultato = array vuoto (silenzio onesto). byte_max (intero "
+  "0..1048576, 0 = nessun limite) e' il budget della risposta: le voci "
+  "che non ci stanno si OMETTONO e si contano (omessi). LIMITI: cerca "
+  "per FORMA, non per significato: i sinonimi restano fuori. Gli "
+  "argomenti sono query, k, byte_max, con_valori, valore_max: questo "
+  "profilo non pesa i token con un lessico imparato, e non ha nessun "
+  "argomento per chiederlo.",
+  "{\"type\":\"object\",\"properties\":{"
+  "\"query\":{\"type\":\"string\"},"
+  "\"k\":{\"type\":\"integer\",\"description\":"
+  "\"max nomi (1..32; default 5)\"},"
+  "\"byte_max\":{\"type\":\"integer\",\"description\":"
+  "\"budget della risposta in byte (0..1048576; 0 = nessun limite)\"},"
+  "\"con_valori\":{\"type\":\"boolean\",\"description\":"
+  "\"porta il valore delle voci (default: true in questo profilo)\"},"
+  "\"valore_max\":{\"type\":\"integer\",\"description\":"
+  "\"budget in byte del valore di ogni voce (0..4096; default 128; "
+  "0 = nessun valore)\"}"
+  "},\"required\":[\"query\"]}" },
+};
+
+#define N_FACCE_SMALL (sizeof FACCIA_SMALL / sizeof FACCIA_SMALL[0])
+
+/* la faccia del verbo in questo profilo, o NULL se ne ha una sola */
+static const faccia_t *faccia_small(const char *nome)
+{
+    if (!nome)
+        return NULL;
+    for (size_t i = 0; i < N_FACCE_SMALL; i++)
+        if (strcmp(FACCIA_SMALL[i].nome, nome) == 0)
+            return &FACCIA_SMALL[i];
+    return NULL;
+}
+
 #define N_TOOL (sizeof CATALOGO / sizeof CATALOGO[0])
 
 static const tool_t *trova_tool(const mcp_t *s, const char *nome)
@@ -3128,13 +3230,24 @@ static void scrivi_tools_list(const mcp_t *s, jbuf_t *b)
                                         tools/list non mente mai */
         if (scritti++)
             JBUF_LIT(b, ",");
+        /* [S9] la faccia del profilo: in small un verbo mostra solo gli
+         * argomenti che quel profilo ha davvero ([M17]: tools/list non
+         * mente mai su cosa serve). */
+        const char *descrizione = CATALOGO[i].descrizione;
+        const char *schema = CATALOGO[i].schema;
+        if (mcp_modo(s) == MCP_MODO_SMALL) {
+            const faccia_t *f = faccia_small(CATALOGO[i].nome);
+            if (f) {
+                descrizione = f->descrizione;
+                schema = f->schema;
+            }
+        }
         JBUF_LIT(b, "{\"name\":\"");
         jbuf_add(b, CATALOGO[i].nome, strlen(CATALOGO[i].nome));
         JBUF_LIT(b, "\",\"description\":\"");
-        jbuf_testo(b, CATALOGO[i].descrizione,
-                   strlen(CATALOGO[i].descrizione));
+        jbuf_testo(b, descrizione, strlen(descrizione));
         JBUF_LIT(b, "\",\"inputSchema\":");
-        jbuf_add(b, CATALOGO[i].schema, strlen(CATALOGO[i].schema));
+        jbuf_add(b, schema, strlen(schema));
         JBUF_LIT(b, "}");
     }
     JBUF_LIT(b, "]}");
