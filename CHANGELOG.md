@@ -21,6 +21,18 @@ volte su 31. Il rimedio non e' un prompt migliore: e' togliere il salto.
 
 ### Added
 
+- **Il censimento del nostro uso** in testa al `README.md`: 331 chiamate alla
+  memoria su 3306 chiamate di strumento in 18 giorni (10.0%), 30 voci vive
+  per 51.287 byte, e **una chiave riscritta 32 volte** — la nota di consegna
+  `in-corso/prossima-sessione`. Il caso d'uso dominante del db non e' la
+  base di conoscenza: e' la nota di passaggio, letta a ogni rientro e
+  uccisa quando entra nel repo (20 delle 50 chiavi scritte). Numeri dal
+  giornale della sessione del client e da `audit`/`prefetch_stat`, con
+  dichiarato cio' che NON misurano: nessun braccio di controllo, quindi
+  nessuna promessa di velocita'.
+- **Il banco esterno nel repo** (`strumenti/bench/`): i copioni delle fasi
+  1-4, il costruttore dei kernel Kaggle e la nota d'ambiente, che prima
+  vivevano solo in un clone gitignored su una macchina sola.
 - **`cerca` che risponde** `[S8]`: nel modo `small` la risposta porta il
   **valore** delle prime voci, col patto di `[M12]` scritto accanto
   (`byte_totali` esatto, `troncato` vero/falso), `valore_max` 0..4096

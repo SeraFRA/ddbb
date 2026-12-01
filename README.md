@@ -111,6 +111,45 @@ Asking `modo:"addestrata"` on a deterministic db is a **teaching error**, not a 
 
 Measured on this bench (`demo_mcp`, 2000 keys, three runs on one machine): `cerca` p50 **67-99 us** / p99 **104-145 us**, **394 bytes** per answer. Against `chiedi` (p50 10 us) the scan is the price of permissiveness — 7 to 10 times — and it stays three orders of magnitude under one LLM round.
 
+## How we use it ourselves (a census, not a testimonial)
+
+This repository was built in one continuous session of a coding agent whose
+working memory is ddbb: 18 days of wall clock, 193 human turns, 1,363
+assistant messages, 3,306 tool calls. The numbers below come from that
+client's session journal and from the engine's own `audit` / `prefetch_stat`,
+and they answer a question no benchmark asks: **what do you actually use this
+thing for?**
+
+| what we measured | the number |
+|---|---|
+| tool calls in the thread | 3,306, of which **331 are memory calls (10.0%)** |
+| the verbs actually used | `put` 115, `salva` 83, `get` 74, `del` 21, `chiedi` 13, `intervallo` 12, `prefetch_stat` 8, `audit` 3, `avanza` 1, `presente` 1 |
+| what the whiteboard held at the end | **30 live entries, 51,287 bytes** (`in-corso/` 20 entries / 39,421 B, `nota/` 10 / 11,866 B); median entry 1,759 B, largest 3,038 B |
+| the same db, two sources agreeing | the call log counts 50 distinct keys written, 20 deleted, 30 alive; `audit` on the engine reports 30 alive, 30 declared, coherent |
+| the most frequent use, by a wide margin | **one key rewritten 32 times**: `in-corso/prossima-sessione`, the "where I left off" note, 1,177 bytes |
+| durability between snapshots | the WAL held 10 records / 13,354 bytes for 5 keys between two `salva` |
+| the prefetcher, on the live server | 9 notes parked, **1 hit** (induced), hit-rate 0.111 against a 0.12 threshold, 835 bytes of handles spent, 1,962 saved, balance **+1,127 bytes** |
+| carrying the thread across context resets | 7 continue-pointer records reference this session; at the first turn after a compaction the summary pointed at five keys, they were read back with five `get`, three were deleted on the spot (their content had landed in the repo), one was rewritten, one stayed |
+
+What that says, in one line: the dominant use case of ddbb is **the handover
+note** — a short entry kept current across turns and read at every re-entry,
+not a knowledge base. The rest is a small pile of findings that are read once
+and then **killed explicitly** when they enter the repo: 20 of the 50 keys
+written over 18 days died that way. That is why the contract insists on `del`
+as part of the design and why the note is short enough to be read in one hop.
+
+What it is **not**: a productivity measurement. There is no control arm here —
+we did not build the same project twice, once without the memory — so nothing
+above is evidence that the memory made the work faster. Two things are true
+and measurable, though: the note that rebuilt the state after a context reset
+is **1,177 bytes**, while the conversation it summarises is 473,859 characters (the
+session's own context accounting) — and the note outlives the session, which
+the conversation and its compaction summary do not. Carrying the whole
+51 KB whiteboard in every prompt instead would be ~9.9 MB over 193 turns; we
+do not claim that as a saving, because no sane agent would do it. The design
+claim is narrower: the state that a long task needs is small, and it should be
+fetched in one hop, only when a turn needs it.
+
 ## Install: three ways, none of them magic
 
 ```bash
