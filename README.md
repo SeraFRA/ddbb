@@ -24,12 +24,23 @@ Two claims, both falsifiable:
   stuffing the notes into the prompt (41/48 vs 32/48, paired, p = 0.006).
 
 ```bash
-make motore_demo && ./motore_demo   # engine + bench: EXIT != 0 if a contract breaks
+# the Python client has no dependencies: it finds the binary, or downloads it
+pip install ./python
+python -m ddbb validate                 # the binary answers: ping + verb list
+python -m ddbb --modo small tools       # what a small model actually sees: 3 verbs
+python -m ddbb --db memoria.db call apri chiave=nota/prova byte_max=128
+```
+
+Prefer C? Same thing, one binary, no dependencies:
+
+```bash
 make mcp_server && ./mcp_server     # the MCP server on stdio, one JSON object per line
+make motore_demo && ./motore_demo   # engine + bench: EXIT != 0 if a contract breaks
 make demo_mcp && ./demo_mcp         # the layer bench: every gate, every measurement
 ```
 
-`gcc` and `make` (Windows: MinGW + `mingw32-make`). Every claim below is a gate
+The C path needs `gcc` and `make` (Windows: MinGW + `mingw32-make`); the
+Python one needs a `python` and nothing else. Every claim below is a gate
 running in CI at every push, with `-Werror` and ASan+UBSan: a broken contract
 turns the badge red. The story behind it — fourteen chapters, metaphors turned
 into mechanics, every post mortem — is in Italian in
@@ -172,13 +183,13 @@ nothing here proves the memory made the work faster.
 ## Install
 
 ```bash
-# 1. prebuilt binaries (no compiler), verified by SHA256 in the release assets
+# 1. the Python client (no dependencies): it finds, or downloads, the binary
+pip install ./python && python -m ddbb validate
+# 2. prebuilt binaries (no compiler), verified by SHA256 in the release assets
 #    Windows x86_64 -> ddbb-0.1.0-windows-x86_64.zip
 #    Linux x86_64   -> ddbb-0.1.0-linux-x86_64.tar.gz
-# 2. from source: one binary, gcc and make
+# 3. from source: one binary, gcc and make
 make mcp_server
-# 3. the Python client (no dependencies): finds, or downloads, the binary
-pip install ./python && python -m ddbb validate
 ```
 
 `python -m ddbb scarica` fetches the right asset and checks it against
