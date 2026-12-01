@@ -35,6 +35,11 @@ jobs:
           ./demo_mcp
           ./demo_prefetch
 
+      - name: il Python che spediamo non ha nomi indefiniti (pyflakes)
+        run: |
+          python -m pip install --quiet pyflakes
+          python -m pyflakes banco/*.py strumenti/*.py strumenti/bench/*.py
+
       - name: collaudo del motore (ASan + UBSan + iniezione del guasto)
         run: |
           gcc -Wall -Wextra -Wpedantic -std=c11 -D_POSIX_C_SOURCE=199309L -O1 -g \

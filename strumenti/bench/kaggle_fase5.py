@@ -343,8 +343,8 @@ def preflight(binario, plugin, modo, verbi_attesi, verbi_lettura):
             raise SystemExit(f"PREFLIGHT FALLITO: `get` e' stato servito (o "
                              f"rifiutato senza insegnare il gemello): il modo "
                              f"non e' small. Risposta: {testo[:300]}")
-        print(f"    i tre verbi rispondono; `get` rifiutato col gemello "
-              f"`apri` (modo vero, non filtro)", flush=True)
+        print("    i tre verbi rispondono; `get` rifiutato col gemello "
+              "`apri` (modo vero, non filtro)", flush=True)
 
         # 5. [S8]: la ricerca RISPONDE e l'apertura RISOLVE - l'anello che
         # distingue questa fase dalla 3. Si legge il JSON, non una sottostringa:
@@ -608,8 +608,11 @@ def _conto_tool(percorso_json):
 def _conto_s8(percorso_json):
     """I due contatori che decidono se [S8] ha fatto il suo mestiere, dal
     transcript: in quanti campioni una risposta di `cerca` PORTava il valore,
-    e quante `apri` sono state RISOLTE (risolto_da) invece che nulle. Se il
-    valore e' arrivato e l'accuracy non si muove, la causa non e' il salto."""
+    e quante `apri` sono state RISOLTE (risolto_da). Il verbo si legge dalla
+    chiamata accoppiata alla risposta, non dal contenuto: `apri` porta anche
+    lui valore e byte_totali, e contarli come `cerca` gonfierebbe il numero
+    (successo in fase 5: 45 "cerca con valore" su un modello che ha chiamato
+    solo `apri`)."""
     with open(percorso_json, encoding="utf-8") as f:
         dato = json.load(f)
     campioni = [t for t in (dato.get("sample_traces") or [])
@@ -617,14 +620,19 @@ def _conto_s8(percorso_json):
     cerca_con_valore, apri_risolte = 0, 0
     for t in campioni:
         transcript = t.get("tool_loop_transcript") or []
-        nella_cerca = False
+        nomi, risposte = [], []
         for giro in transcript:
-            if giro.get("role") != "tool":
-                continue
-            testo = "" if giro.get("content") is None else str(giro.get("content"))
-            if '"risolto_da"' in testo:
+            if giro.get("role") == "assistant":
+                for c in (giro.get("tool_calls") or []):
+                    nomi.append((c.get("function") or {}).get("name"))
+            elif giro.get("role") == "tool":
+                risposte.append("" if giro.get("content") is None
+                                else str(giro.get("content")))
+        nella_cerca = False
+        for nome, testo in zip(nomi, risposte):
+            if nome == "apri" and '"risolto_da"' in testo:
                 apri_risolte += 1
-            if '"valore"' in testo and '"byte_totali"' in testo:
+            if nome == "cerca" and '"valore"' in testo                     and '"byte_totali"' in testo:
                 nella_cerca = True
         if nella_cerca:
             cerca_con_valore += 1
@@ -727,11 +735,6 @@ def riepilogo():
                       f"{attesa['chiamate'][0]}..{attesa['chiamate'][1]}, "
                       f"ddbb -> {attesa['acc_ddbb'][0]}.."
                       f"{attesa['acc_ddbb'][1]}%")
-        tetto = TETTO.get(nome)
-        if tetto and campioni:
-            print(f"  tetto misurato a tavolino (risposta gia' nella prima voce "
-                  f"di cerca): {tetto[0]}/{tetto[1]} = "
-                  f"{100.0*tetto[0]/tetto[1]:.0f}%")
 
     print("\n" + "=" * 72)
     print("I NUMERI CHE DECIDONO (fase 5 contro fase 4)")

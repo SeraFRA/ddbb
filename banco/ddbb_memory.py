@@ -30,7 +30,6 @@ braccio futuro dichiarato), 100 fatti generati a seme fisso: riproducibili.
 import json
 import os
 import random
-import re
 import subprocess
 import tempfile
 import threading
