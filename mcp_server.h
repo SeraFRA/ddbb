@@ -37,4 +37,13 @@ int mcp_gestisci(mcp_t *s, const char *richiesta, size_t len,
 void mcp_contatori(const mcp_t *s, uint64_t *richieste,
                    uint64_t *byte_payload);
 
+/* [M17] IL PROFILO DEL CATALOGO. 0 = pieno (tredici verbi), 1 = small
+ * (tre: cerca, apri, ricorda). La verita' e' la variabile d'ambiente
+ * MOTORE_MCP_PROFILO letta da mcp_apri — il profilo e' una proprieta'
+ * del CLIENTE, non del binario. Queste due porte esistono per il banco
+ * di prova (provare ENTRAMBI i profili nella stessa run) e per chi
+ * incorpora il nucleo senza ambiente. */
+int  mcp_profilo(const mcp_t *s);
+void mcp_profilo_imposta(mcp_t *s, int small);
+
 #endif /* MCP_SERVER_H */
