@@ -396,7 +396,9 @@
 
 #define MCP_SPEC        "2025-06-18"
 #define SERVER_NOME     "motore-pdb"
-#define SERVER_VERSIONE "1.0"
+/* la versione del prodotto: la stessa di VERSION (una fonte sola per chi
+ * guarda, e per il rilascio) */
+#define SERVER_VERSIONE "1.0.0"
 
 #define CHIEDI_K_MAX        8   /* il TOPLIM del motore: dichiarato   */
 #define INTERVALLO_K_MAX   64  /* il cap del batch: token, non RAM   */
@@ -2458,6 +2460,7 @@ typedef struct {
 } gemello_t;
 
 static const gemello_t GEMELLI[] = {
+    /* dai verbi del profilo pieno al gemello del modo small... */
     { "put",        "ricorda", "scrive chiave, valore e ttl" },
     { "get",        "apri",    "il valore esatto; byte_max 0 = tutto" },
     { "sbircia",    "apri",    "il valore bounded: byte_max e' il budget" },
@@ -2467,6 +2470,12 @@ static const gemello_t GEMELLI[] = {
     { "intervallo", "cerca",   "l'intervallo ordinato no: qui cerca le"
                                " parole" },
     { "presente",   "cerca",   "cerca trova la chiave per nome" },
+    /* ...e indietro: il banco del pacchetto Python ha chiesto `ricorda` a
+     * un db deterministico e si e' sentito dire "serve il profilo pieno"
+     * MENTRE c'era — l'insegnamento valeva in una direzione sola. I due
+     * verbi che esistono solo nel modo small hanno qui il loro gemello */
+    { "ricorda",    "put",     "scrive chiave, valore e ttl" },
+    { "apri",       "get",     "il valore esatto (sbircia per l'anteprima)" },
     { "del",        NULL,      NULL },
     { "avanza",     NULL,      NULL },
     { "audit",      NULL,      NULL },
