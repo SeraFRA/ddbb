@@ -111,6 +111,9 @@ if command -v mingw32-make >/dev/null 2>&1; then
     ( cd "$W" && python -m zipfile -c \
         "$DIST/ddbb-${VERSIONE}-windows-x86_64.zip" ./* )
     echo "   archivio: dist/ddbb-${VERSIONE}-windows-x86_64.zip"
+    # i binari SCIOLTI restano anche in dist/: il pacchetto Python scarica
+    # un eseguibile, non un archivio, e vuole la sua impronta in SHA256SUMS
+    cp "$W"/*.exe "$DIST/"
 else
     echo "   SALTATO: mingw32-make non c'e' (dichiarato, non nascosto)"
 fi
@@ -135,6 +138,7 @@ if command -v wsl >/dev/null 2>&1; then
         cp "$RADICE/LICENSE" "$RADICE/CHANGELOG.md" "$L/"
         ( cd "$L" && tar czf "$DIST/ddbb-${VERSIONE}-linux-x86_64.tar.gz" ./* )
         echo "   archivio: dist/ddbb-${VERSIONE}-linux-x86_64.tar.gz"
+        cp "$L"/*-linux-x86_64 "$DIST/"
     else
         echo "   ROTTO: la compilazione Linux non e' passata"; exit 1
     fi
@@ -147,7 +151,12 @@ echo "   SALTATO: nessuna macchina Apple qui — chi la ha compila dai sorgenti"
 
 # ------------------------------------------------------------ le impronte
 verbo "SHA256"
-( cd "$DIST" && sha256sum ddbb-"${VERSIONE}"-* > "SHA256SUMS-${VERSIONE}.txt" \
+# le impronte coprono TUTTO cio' che si scarica: i due archivi e i sei
+# eseguibili sciolti (il pacchetto Python prende questi ultimi, col nome
+# che si aspetta). Toglierli e' il modo in cui la prima release e' nata
+# rotta: SHA256SUMS elencava solo gli archivi e `ddbb scarica` si fermava
+( cd "$DIST" && sha256sum ddbb-"${VERSIONE}"-* mcp_*-"${VERSIONE}"-* \
+    prefetch_hook-"${VERSIONE}"-* > "SHA256SUMS-${VERSIONE}.txt" \
     && cat "SHA256SUMS-${VERSIONE}.txt" )
 
 printf '\nrilascio %s pronto in dist/ — NON pubblicato: tag e release restano gesti dell'"'"'umano\n' "$VERSIONE"
