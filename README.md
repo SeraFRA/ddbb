@@ -15,7 +15,7 @@ Zero dependencies: C11 and the standard library, one binary. Every claim in this
 ```bash
 make motore_demo && ./motore_demo   # engine + bench: EXIT!=0 if a contract breaks
 make mcp_server                    # the MCP server over stdio: ./mcp_server [file.db [tick]]
-make demo_mcp                      # the MCP layer bench: gates [M1]..[M11] + MEASUREMENT
+make demo_mcp                      # the MCP layer bench: gates [M1]..[M17] + MEASUREMENT
 ```
 
 You need `gcc` and `make` (on Windows: MinGW + `mingw32-make`). Any chapter also builds alone: `make database_quotient`.
@@ -89,13 +89,24 @@ What the ladder measures, in four lines:
 
 The totals (42, 26, 48) are **not monotone in size**: memory skills *shift*, they do not *scale* — which is the case for a memory layer at every size. Limits, declared: n=20 per rung, one prompt style, Q4 GGUF on CPU; the bf16 GPU replication of the same ladder is the next rung.
 
+## Two catalogs: the permissive search, and the profile for small models
+
+gBench phase 2 (48 tasks x 2 arms, Qwen2.5 0.5B/1.5B/3B on GPU) split the problem in two: full context scores **39.6% / 91.7% / 95.8%**, the external-memory arm **0% / 0% / 52.1%** — and the 48 traces say why. The bottleneck is **permissiveness, not semantics**: the key already contained the word being searched. The 0.5B called 48/48 times, but 30 were `sbircia(chiave="aws", byte_max=1)` while the key was `secrets/password-aws`; the 1.5B stayed silent 28/48; the 3B asked `chiedi` for `aws-contraseno`.
+
+Two answers, each with its own gate (contract [M16]..[M17]):
+
+- **`cerca` — permissive search.** A few tokens, and it finds the keys that contain them even when the namespace is omitted, mangled or absent: one normalizer (casefold, `-` `_` `/` `.` `:` and spaces collapse into one separator), a segment-level specificity ladder (identical segment **1.00** if it is the key's *name*, 0.93 elsewhere; prefix 0.88/0.82; substring 0.78/0.72; one-character typo 0.70/0.62), deterministic ranking (confidence, then the shorter key, then bytes) and a **declared confidence capped at 0.95** — 1.0 stays the signature of an exact key. Below the 0.35 threshold nothing enters: an empty array is the honest silence. Zero ML, zero new dependencies, the on-disk format untouched: it is a scan with a scoring function.
+- **The small profile.** `MOTORE_MCP_PROFILO=small` serves exactly **three** verbs — `cerca`, `apri` (exact value with a byte budget; `get` and `sbircia` fused into one) and `ricorda` (the put). The other ten stay compiled and served only in the full profile, `tools/list` lists three and never lies, and an excluded verb answers an **error that teaches**: it names its twin (`get` -> `apri`, `chiedi` -> `cerca`, `put` -> `ricorda`) or says that the full profile is needed. An environment variable, not a build flag: the profile belongs to the *client* (which model sits on the other side of the pipe), not to the binary — one binary, one CI job, both profiles provable in the same run.
+
+Measured on this bench (`demo_mcp`, 2000 keys, three runs on one machine): `cerca` p50 **67-99 us** / p99 **104-145 us**, **394 bytes** per answer. Against `chiedi` (p50 10 us) the scan is the price of permissiveness — 7 to 10 times — and it stays three orders of magnitude under one LLM round.
+
 ## The product
 
 ```
 motore.h / motore.c              the engine: public API, opaque handle, written contract
 wal.h / wal.c                    the write-ahead log: [W1]..[W6], exact replay
 json.h / json.c                  the minimal JSON parser: one source of truth for the wire
-mcp_server.h / mcp_server.c      the MCP core: 12 tools, contract [M1]..[M15]
+mcp_server.h / mcp_server.c      the MCP core: 13 tools (3 in the small profile), [M1]..[M17]
 mcp_stdio.c                      shell-1: stdin/stdout, one JSON object per line
 prefetch.h / prefetch.c          the speculative prefetcher: [P1]..[P11]
 prefetch_hook.c                  the pre_agent hook: reads the agent's reasoning trace,

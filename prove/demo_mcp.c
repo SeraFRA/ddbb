@@ -49,6 +49,22 @@
  *              (solo i nomi, la forestiera esclusa, totale 4);
  *              byte_max taglia e dichiara; il cap dei vicini non
  *              mente sul totale; chiave assente -> null
+ *   GATE [M16] la ricerca permissiva (capitolo 16): i tre fallimenti
+ *              MISURATI in gBench fase 2 — query "aws" ->
+ *              secrets/password-aws in testa, "password-grafana" e
+ *              "grafana" -> secrets/password-grafana — con posizione
+ *              in classifica e confidenza dichiarata (>= 0.90 in
+ *              testa, mai 1.0); namespace omesso, refuso di un
+ *              carattere tollerato con confidenza PIU' BASSA, query
+ *              che non c'e' -> array vuoto (silenzio scelto); N e
+ *              byte_max rispettati (omessi dichiarati)
+ *   GATE [M17] il profilo small (capitolo 16): tools/list elenca
+ *              ESATTAMENTE 3 verbi coi nomi esatti (cerca, apri,
+ *              ricorda); il verbo escluso risponde l'errore che
+ *              INSEGNA e nomina il gemello giusto (get -> apri,
+ *              chiedi -> cerca, put -> ricorda, salva -> profilo
+ *              pieno); ricorda/apri/cerca funzionano davvero nel
+ *              profilo, e il catalogo pieno resta a 13
  *   GATE [I11] il secondo opener dello stesso db cade ad alta voce;
  *              la sua caduta non acceca il primo; chiuso il primo,
  *              il secondo ci riesce (il caso due-processi lo prova
@@ -326,12 +342,17 @@ int main(void)
     printf("[M8] tools/list: i limiti dichiarati nella description...\n");
     r = chiama(s, "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}");
     const jval_t *tools = json_get(json_get(r, "result"), "tools");
-    if (!tools || tools->tipo != J_ARR || tools->n != 12) {
-        fprintf(stderr, "GATE ROTTO: attesi 12 tool, trovati %zu\n",
+    /* il numero CABLATO e' il contratto: tredici verbi nel profilo
+     * pieno — i dodici del capitolo 11-15 PIU' cerca, il verbo della
+     * ricerca permissiva [M16] (aggiunto al catalogo pieno, dove
+     * convive con chiedi) */
+    if (!tools || tools->tipo != J_ARR || tools->n != 13) {
+        fprintf(stderr, "GATE ROTTO: attesi 13 tool, trovati %zu\n",
                 tools ? tools->n : (size_t)0);
         return 1;
     }
     int chiedi_visto = 0, presente_visto = 0, sbircia_visto = 0;
+    int cerca_visto = 0;
     for (size_t i = 0; i < tools->n; i++) {
         const jval_t *t = tools->figli[i];
         const char *nome = json_str(json_get(t, "name"), NULL);
@@ -341,6 +362,8 @@ int main(void)
                             " o inputSchema\n");
             return 1;
         }
+        if (strcmp(nome, "cerca") == 0 && strstr(desc, "PERMISSIVA"))
+            cerca_visto = 1;
         if (strcmp(nome, "chiedi") == 0 && strstr(desc, "SINTATTICA"))
             chiedi_visto = 1;
         if (strcmp(nome, "presente") == 0 && strstr(desc, "certamente"))
@@ -351,7 +374,7 @@ int main(void)
                 strstr(desc, "ANTEPRIMA, NON TUTTO"))
             sbircia_visto = 1;
     }
-    if (!chiedi_visto || !presente_visto || !sbircia_visto) {
+    if (!chiedi_visto || !presente_visto || !sbircia_visto || !cerca_visto) {
         fprintf(stderr, "GATE [M8] ROTTO: i limiti non sono nella"
                         " description\n");
         return 1;
@@ -1294,6 +1317,405 @@ int main(void)
                (unsigned long long)rich, (unsigned long long)bytep);
     }
 
+    /* ---- [M16] la ricerca permissiva (capitolo 16) */
+    printf("[M16] cerca: la permissivita' e' la cura — i fallimenti"
+           " misurati di gBench fase 2...\n");
+    {
+        /* le chiavi del caso misurato, coi distrattori VERI: chi cerca
+         * "aws" vuole secrets/password-aws, non in-corso/aws-migration */
+        const char *seed[][2] = {
+            { "secrets/password-aws",     "AKIA-esempio-ruotata" },
+            { "secrets/password-grafana", "gf-admin-2026" },
+            { "secrets/password-aurora",  "aurora-pg-01" },
+            { "in-corso/aws-migration",   "spostare gli indici" },
+            { "note/grafana-dashboard",   "la dashboard rotta" },
+        };
+        int ie = 0;
+        for (size_t i = 0; i < sizeof seed / sizeof seed[0]; i++) {
+            char args[192];
+            snprintf(args, sizeof args,
+                     "{\"chiave\":\"%s\",\"valore\":\"%s\"}",
+                     seed[i][0], seed[i][1]);
+            jval_t *p = tool_e(s, "put", args, &ie);
+            if (ie) {
+                fprintf(stderr, "GATE [M16] ROTTO: la put di %s\n",
+                        seed[i][0]);
+                return 1;
+            }
+            json_libera(p);
+        }
+
+        /* 1. i TRE casi misurati: chiave giusta in testa, confidenza
+         * dichiarata >= 0.90 e MAI 1.0 (quello e' dell'esatto) */
+        const struct {
+            const char *query;
+            const char *attesa;
+        } casi[] = {
+            { "aws",              "secrets/password-aws" },
+            { "password-grafana", "secrets/password-grafana" },
+            { "grafana",          "secrets/password-grafana" },
+        };
+        for (size_t i = 0; i < sizeof casi / sizeof casi[0]; i++) {
+            char args[192];
+            snprintf(args, sizeof args, "{\"query\":\"%s\"}", casi[i].query);
+            jval_t *p = tool(s, "cerca", args);
+            if (p->tipo != J_ARR || p->n == 0) {
+                fprintf(stderr, "GATE [M16] ROTTO: cerca \"%s\" non trova"
+                                " niente\n", casi[i].query);
+                return 1;
+            }
+            size_t kl = 0;
+            const char *ck = json_str(json_get(p->figli[0], "chiave"), &kl);
+            int ok = 0;
+            double conf = json_num(json_get(p->figli[0], "confidenza"), &ok);
+            if (!ck || strcmp(ck, casi[i].attesa) != 0) {
+                fprintf(stderr, "GATE [M16] ROTTO: cerca \"%s\" mette in"
+                                " testa \"%s\", non \"%s\"\n",
+                        casi[i].query, ck ? ck : "(niente)", casi[i].attesa);
+                return 1;
+            }
+            if (!ok || conf < 0.90 || conf > 0.95) {
+                fprintf(stderr, "GATE [M16] ROTTO: la confidenza di \"%s\""
+                                " e' %.3f (attesa 0.90..0.95)\n",
+                        casi[i].query, conf);
+                return 1;
+            }
+            printf("     \"%s\" -> posizione 1: %s, confidenza %.3f"
+                   " (%zu voci)\n", casi[i].query, ck, conf, p->n);
+            json_libera(p);
+        }
+
+        /* 2a. il NAMESPACE OMESSO: la traccia del 0.5B mandava "aws"
+         * senza "secrets/"; qui il namespace manca del tutto */
+        {
+            jval_t *p = tool(s, "cerca", "{\"query\":\"password-aws\"}");
+            size_t kl = 0;
+            const char *ck = (p->tipo == J_ARR && p->n > 0)
+                           ? json_str(json_get(p->figli[0], "chiave"), &kl)
+                           : NULL;
+            if (!ck || strcmp(ck, "secrets/password-aws") != 0) {
+                fprintf(stderr, "GATE [M16] ROTTO: il namespace omesso non"
+                                " si ricuce\n");
+                return 1;
+            }
+            printf("     namespace omesso: \"password-aws\" -> %s in testa\n",
+                   ck);
+            json_libera(p);
+        }
+
+        /* 2b. il REFUSO di un carattere: la chiave si trova, ma la
+         * confidenza scende e lo DICHIARA (e batte il match in
+         * mezzo alla chiave: grafana e' il NOME, non un pezzo) */
+        {
+            jval_t *p = tool(s, "cerca", "{\"query\":\"grafna\"}");
+            size_t kl = 0;
+            int ok = 0;
+            const jval_t *primo = (p->tipo == J_ARR && p->n > 0)
+                                ? p->figli[0] : NULL;
+            const char *ck = json_str(json_get(primo, "chiave"), &kl);
+            double conf = json_num(json_get(primo, "confidenza"), &ok);
+            if (!ck || strcmp(ck, "secrets/password-grafana") != 0 ||
+                    !ok || conf < 0.60 || conf >= 0.90) {
+                fprintf(stderr, "GATE [M16] ROTTO: il refuso \"grafna\" non"
+                                " trova la chiave, o la confidenza non"
+                                " scende (%.3f in testa: %s)\n",
+                        ok ? conf : -1.0, ck ? ck : "(niente)");
+                return 1;
+            }
+            printf("     refuso di un carattere: \"grafna\" -> %s,"
+                   " confidenza %.3f (piu' bassa, e lo dice)\n", ck, conf);
+            json_libera(p);
+        }
+
+        /* 2b-bis. la query del 3B (48 chiamate su 48 a chiedi con
+         * query fuzzy, 25 portate a casa): "aws-contraseno" — il
+         * token inventato NON azzera la permissivita': la chiave
+         * giusta entra lo stesso, con la confidenza DICHIARATA bassa.
+         * E' il "forse" del filtro, distinto dal "si'" */
+        {
+            jval_t *p = tool(s, "cerca",
+                             "{\"query\":\"aws-contraseno\"}");
+            size_t kl = 0;
+            int ok = 0;
+            const jval_t *primo = (p->tipo == J_ARR && p->n > 0)
+                                ? p->figli[0] : NULL;
+            const char *ck = json_str(json_get(primo, "chiave"), &kl);
+            double conf = json_num(json_get(primo, "confidenza"), &ok);
+            if (!ck || strcmp(ck, "secrets/password-aws") != 0 ||
+                    !ok || conf >= 0.60) {
+                fprintf(stderr, "GATE [M16] ROTTO: la query del 3B non"
+                                " trova piu' la chiave, o la confidenza"
+                                " non e' bassa (%.3f: %s)\n",
+                        ok ? conf : -1.0, ck ? ck : "(niente)");
+                return 1;
+            }
+            printf("     la query del 3B \"aws-contraseno\" -> %s,"
+                   " confidenza %.3f: il forse si dichiara\n", ck, conf);
+            json_libera(p);
+        }
+
+        /* 2c. la query che NON c'e': la scelta dichiarata e' il
+         * SILENZIO (array vuoto), non un errore e non una lista
+         * d'occasione per fare numero [M4] */
+        {
+            jval_t *p = tool(s, "cerca",
+                             "{\"query\":\"zanzibar-quarzo\"}");
+            if (p->tipo != J_ARR || p->n != 0) {
+                fprintf(stderr, "GATE [M16] ROTTO: la query che non c'e'"
+                                " non tace (%zu voci)\n",
+                        p->tipo == J_ARR ? p->n : (size_t)0);
+                return 1;
+            }
+            printf("     query che non c'e': array vuoto — il silenzio e'"
+                   " la risposta scelta\n");
+            json_libera(p);
+        }
+
+        /* 3. N e byte_max rispettati: k taglia la classifica, il
+         * budget TAGLIA E CONTA (omessi dichiarati [M13]) */
+        {
+            jval_t *p = tool(s, "cerca",
+                             "{\"query\":\"password\",\"k\":2}");
+            if (p->tipo != J_ARR || p->n != 2) {
+                fprintf(stderr, "GATE [M16] ROTTO: k=2 -> %zu voci\n",
+                        p->tipo == J_ARR ? p->n : (size_t)0);
+                return 1;
+            }
+            json_libera(p);
+            p = tool(s, "cerca", "{\"query\":\"password\",\"k\":32}");
+            size_t totali = p->tipo == J_ARR ? p->n : 0;
+            if (totali != 3) {
+                fprintf(stderr, "GATE [M16] ROTTO: \"password\" ha %zu"
+                                " chiavi, attese 3\n", totali);
+                return 1;
+            }
+            json_libera(p);
+            size_t plen = 0;
+            int ie2 = 0;
+            p = tool_misurato(s, "cerca",
+                              "{\"query\":\"password\",\"byte_max\":120}",
+                              &ie2, &plen);
+            const jval_t *tro = json_get(p, "trovate");
+            double om = json_num(json_get(p, "omessi"), NULL);
+            if (ie2 || !tro || tro->tipo != J_ARR ||
+                    (double)tro->n + om != 3.0) {
+                fprintf(stderr, "GATE [M16] ROTTO: il budget non conta le"
+                                " omesse (%zu + %.0f != 3)\n",
+                        tro && tro->tipo == J_ARR ? tro->n : (size_t)0, om);
+                return 1;
+            }
+            if (plen > 120) {
+                fprintf(stderr, "GATE [M16] ROTTO: payload %zu byte oltre"
+                                " il budget di 120\n", plen);
+                return 1;
+            }
+            printf("     k=2 -> 2 voci; byte_max 120 -> %zu voci + %.0f"
+                   " omesse dichiarate, %zu byte\n", tro->n, om, plen);
+            json_libera(p);
+        }
+
+        /* 4. la classifica e' DETERMINISTICA [M16]: la stessa domanda
+         * due volte, byte per byte la stessa risposta (nessun hash,
+         * nessun orologio) */
+        {
+            const char *req =
+                "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\","
+                "\"params\":{\"name\":\"cerca\",\"arguments\":"
+                "{\"query\":\"password\"}}}";
+            char *r1 = grezzo(s, req, NULL);
+            char *r2 = grezzo(s, req, NULL);
+            int diversi = (!r1 || !r2 || strcmp(r1, r2) != 0);
+            free(r1);
+            free(r2);
+            if (diversi) {
+                fprintf(stderr, "GATE [M16] ROTTO: la classifica non e'"
+                                " deterministica\n");
+                return 1;
+            }
+            printf("     due run identiche: la stessa classifica, byte per"
+                   " byte\n");
+        }
+
+        /* pulizia: il banco non lascia chiavi di scena nell'arena */
+        for (size_t i = 0; i < sizeof seed / sizeof seed[0]; i++) {
+            char args[96];
+            snprintf(args, sizeof args, "{\"chiave\":\"%s\"}", seed[i][0]);
+            jval_t *p = tool_e(s, "del", args, &ie);
+            json_libera(p);
+            if (ie) {
+                fprintf(stderr, "GATE [M16] ROTTO: la pulizia di %s\n",
+                        seed[i][0]);
+                return 1;
+            }
+        }
+    }
+
+    /* ---- [M17] il profilo small: tre verbi, e l'errore che insegna */
+    printf("[M16][M17] il profilo small: tre verbi, e l'errore che"
+           " insegna...\n");
+    {
+        /* un server SUO, in RAM: il profilo small e' una connessione
+         * diversa, e non si contende il db col padrone [I11] */
+        mcp_t *sm = mcp_apri(NULL, 0, NULL);
+        if (!sm) {
+            fprintf(stderr, "memoria\n");
+            return 1;
+        }
+        mcp_profilo_imposta(sm, 1);
+        if (mcp_profilo(sm) != 1) {
+            fprintf(stderr, "GATE [M17] ROTTO: il profilo non si imposta\n");
+            return 1;
+        }
+        jval_t *p = chiama(sm, "{\"jsonrpc\":\"2.0\",\"id\":1,"
+                               "\"method\":\"tools/list\"}");
+        const jval_t *tl = json_get(json_get(p, "result"), "tools");
+        if (!tl || tl->tipo != J_ARR || tl->n != 3) {
+            fprintf(stderr, "GATE [M17] ROTTO: tools/list in profilo small"
+                            " elenca %zu verbi, non 3\n",
+                    tl && tl->tipo == J_ARR ? tl->n : (size_t)0);
+            return 1;
+        }
+        const char *attesi[3] = { "cerca", "apri", "ricorda" };
+        int visti[3] = { 0, 0, 0 };
+        for (size_t i = 0; i < tl->n; i++) {
+            const char *nome = json_str(json_get(tl->figli[i], "name"), NULL);
+            int quale = -1;
+            for (int j = 0; j < 3; j++)
+                if (nome && strcmp(nome, attesi[j]) == 0)
+                    quale = j;
+            if (quale < 0) {
+                fprintf(stderr, "GATE [M17] ROTTO: nel profilo small c'e'"
+                                " \"%s\", che non e' dei tre\n",
+                        nome ? nome : "(niente)");
+                return 1;
+            }
+            visti[quale] = 1;
+        }
+        if (!visti[0] || !visti[1] || !visti[2]) {
+            fprintf(stderr, "GATE [M17] ROTTO: manca un verbo dei tre"
+                            " (cerca %d, apri %d, ricorda %d)\n",
+                    visti[0], visti[1], visti[2]);
+            return 1;
+        }
+        printf("     tools/list in profilo small: 3 voci,"
+               " cerca + apri + ricorda\n");
+        json_libera(p);
+
+        /* i tre verbi servono DAVVERO: ricorda scrive, cerca trova,
+         * apri apre col budget (get e sbircia in un verbo solo) */
+        int ie = 0;
+        p = tool_e(sm, "ricorda",
+                   "{\"chiave\":\"secrets/password-aws\","
+                   "\"valore\":\"AKIA-esempio\"}", &ie);
+        if (ie || !e_vero(p, "scritto")) {
+            fprintf(stderr, "GATE [M17] ROTTO: ricorda non scrive\n");
+            return 1;
+        }
+        json_libera(p);
+        p = tool_e(sm, "cerca", "{\"query\":\"aws\"}", &ie);
+        size_t kl = 0;
+        const char *ck = (p->tipo == J_ARR && p->n > 0)
+                       ? json_str(json_get(p->figli[0], "chiave"), &kl)
+                       : NULL;
+        if (ie || !ck || strcmp(ck, "secrets/password-aws") != 0) {
+            fprintf(stderr, "GATE [M17] ROTTO: cerca in profilo small non"
+                            " trova la chiave appena scritta\n");
+            return 1;
+        }
+        json_libera(p);
+        p = tool_e(sm, "apri",
+                   "{\"chiave\":\"secrets/password-aws\",\"byte_max\":4}",
+                   &ie);
+        size_t vlen = 0;
+        int ok = 0;
+        (void)json_str(json_get(p, "valore"), &vlen);
+        double bt = json_num(json_get(p, "byte_totali"), &ok);
+        if (ie || vlen != 4 || !ok || bt != 12.0 || !e_vero(p, "troncato")) {
+            fprintf(stderr, "GATE [M17] ROTTO: apri col budget non taglia"
+                            " e non dichiara (vlen %zu, bt %.0f)\n",
+                    vlen, bt);
+            return 1;
+        }
+        json_libera(p);
+        p = tool_e(sm, "apri", "{\"chiave\":\"secrets/password-aws\"}", &ie);
+        vlen = 0;
+        (void)json_str(json_get(p, "valore"), &vlen);
+        if (ie || vlen != 12 || e_vero(p, "troncato")) {
+            fprintf(stderr, "GATE [M17] ROTTO: apri senza budget non da'"
+                            " tutto il valore (vlen %zu)\n", vlen);
+            return 1;
+        }
+        json_libera(p);
+        printf("     ricorda scrive, cerca trova, apri apre (tutto |"
+               " budget col troncato dichiarato)\n");
+
+        /* 4. il verbo ESCLUSO: l'errore che insegna, col gemello
+         * giusto dentro — e senza gemello, dice il profilo pieno */
+        const struct {
+            const char *verbo;
+            const char *gemello;     /* NULL = nessun gemello */
+            const char *args;
+        } esclusi[] = {
+            { "get",    "apri",    "{\"chiave\":\"secrets/password-aws\"}" },
+            { "chiedi", "cerca",   "{\"query\":\"aws\"}" },
+            { "put",    "ricorda", "{\"chiave\":\"k\",\"valore\":\"v\"}" },
+            { "salva",  NULL,      "{\"nome\":\"mai.db\"}" },
+        };
+        for (size_t i = 0; i < sizeof esclusi / sizeof esclusi[0]; i++) {
+            p = tool_e(sm, esclusi[i].verbo, esclusi[i].args, &ie);
+            if (!ie) {
+                fprintf(stderr, "GATE [M17] ROTTO: \"%s\" non ha dichiarato"
+                                " errore in profilo small\n",
+                        esclusi[i].verbo);
+                return 1;
+            }
+            size_t el = 0;
+            const char *err = json_str(json_get(p, "errore"), &el);
+            if (!err || !strstr(err, esclusi[i].verbo)) {
+                fprintf(stderr, "GATE [M17] ROTTO: l'errore di \"%s\" non"
+                                " nomina il verbo chiesto\n",
+                        esclusi[i].verbo);
+                return 1;
+            }
+            if (esclusi[i].gemello) {
+                const char *sug = json_str(json_get(p, "suggerito"), &el);
+                if (!sug || strcmp(sug, esclusi[i].gemello) != 0 ||
+                        !strstr(err, esclusi[i].gemello)) {
+                    fprintf(stderr, "GATE [M17] ROTTO: l'errore di \"%s\""
+                                    " non rimanda a \"%s\"\n",
+                            esclusi[i].verbo, esclusi[i].gemello);
+                    return 1;
+                }
+                printf("     \"%s\" escluso -> l'errore insegna: usa"
+                       " \"%s\"\n", esclusi[i].verbo, esclusi[i].gemello);
+            } else {
+                if (!strstr(err, "profilo pieno")) {
+                    fprintf(stderr, "GATE [M17] ROTTO: l'errore di \"%s\""
+                                    " non dice che serve il profilo"
+                                    " pieno\n", esclusi[i].verbo);
+                    return 1;
+                }
+                printf("     \"%s\" escluso e senza gemello -> l'errore"
+                       " dice: profilo pieno\n", esclusi[i].verbo);
+            }
+            json_libera(p);
+        }
+
+        /* il verbo che non esiste affatto resta lo sconosciuto di
+         * [M1] (-32602 nel filo), non un errore di profilo */
+        p = chiama(sm, "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":"
+                       "\"tools/call\",\"params\":{\"name\":\"non_esiste\","
+                       "\"arguments\":{}}}");
+        if (codice_errore(p) != -32602) {
+            fprintf(stderr, "GATE [M17] ROTTO: il verbo inventato non e'"
+                            " lo sconosciuto di [M1]\n");
+            return 1;
+        }
+        json_libera(p);
+
+        mcp_chiudi(sm);
+    }
+
     /* ---- LA MISURA: il capitolo vive anche qui */
     printf("==== LA MISURA: il motore in microsecondi, il giro in"
            " millisecondi ====\n");
@@ -1480,6 +1902,61 @@ int main(void)
         if (percentile(camp, n, 0.99) > 50000.0) {
             fprintf(stderr, "GATE [MISURA] ROTTO: p99 intervallo oltre"
                             " 50000 us\n");
+            return 1;
+        }
+        for (size_t i = 0; i < n; i++) free(reqs[i]);
+        free(reqs);
+        free(camp);
+    }
+    {
+        /* [M16] cerca: 500 ricerche permissive sulle chiavi del banco.
+         * Il costo e' il SCAN (la permissivita' non si compra con un
+         * indice, [M16]): il tetto e' quello di chiedi, 50000 us al
+         * p99, perche' anche lei guarda tutta l'arena — e resta due
+         * ordini di grandezza sotto un giro di LLM */
+        size_t n = 500;
+        char **reqs = malloc(n * sizeof *reqs);
+        if (!reqs) { fprintf(stderr, "memoria\n"); return 1; }
+        for (size_t i = 0; i < n; i++) {
+            reqs[i] = malloc(256);
+            if (!reqs[i]) { fprintf(stderr, "memoria\n"); return 1; }
+            snprintf(reqs[i], 256,
+                     "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\","
+                     "\"params\":{\"name\":\"cerca\",\"arguments\":"
+                     "{\"query\":\"u%04u\",\"k\":5}}}",
+                     (unsigned)(prng() % 1000));
+        }
+        double *camp = malloc(n * sizeof *camp);
+        if (!camp) { fprintf(stderr, "memoria\n"); return 1; }
+        size_t byte_tot = 0;
+        for (size_t i = 0; i < n; i++) {
+            char *risp = NULL;
+            size_t rl = 0;
+            double t0 = ora_us();
+            chiamate++;
+            if (mcp_gestisci(s, reqs[i], strlen(reqs[i]), &risp, &rl) != 0) {
+                fprintf(stderr, "memoria MCP\n");
+                return 1;
+            }
+            camp[i] = ora_us() - t0;
+            byte_tot += rl;
+            free(risp);
+        }
+        qsort(camp, n, sizeof *camp, cmp_double);
+        double p50c = percentile(camp, n, 0.50);
+        double p99c = percentile(camp, n, 0.99);
+        printf("cerca        p50 %8.2f us  p99 %8.2f us  "
+               "risposta media %4zu byte (~%zu token)\n",
+               p50c, p99c, byte_tot / n, byte_tot / n / 4);
+        if (p99c > 50000.0) {
+            fprintf(stderr, "GATE [MISURA] ROTTO: p99 cerca %.2f us oltre"
+                            " il tetto di 50000 us\n", p99c);
+            return 1;
+        }
+        if (byte_tot / n > 1024) {
+            fprintf(stderr, "GATE [MISURA] ROTTO: risposta cerca oltre"
+                            " 1024 byte: cinque nomi, non cinque"
+                            " valori\n");
             return 1;
         }
         for (size_t i = 0; i < n; i++) free(reqs[i]);

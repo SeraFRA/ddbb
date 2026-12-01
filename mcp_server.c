@@ -11,7 +11,7 @@
  * (costo: ~zero). L'economia del layer detta TUTTO il design:
  *
  * =====================================================================
- * IL CONTRATTO [M1]..[M9] (invariants-first: scritto prima del codice)
+ * IL CONTRATTO [M1]..[M17] (invariants-first: scritto prima del codice)
  * =====================================================================
  *  [M1] IL FILO E' UN CONTRATTO. Spec MCP 2025-06-18 pinnata nella
  *       risposta initialize; JSON-RPC 2.0, un oggetto per riga su
@@ -100,6 +100,113 @@
  *       qui sarebbero contesto sprecato), col totale vero anche oltre
  *       il cap. Chiave assente -> null, come get [M4]; il colpo del
  *       prefetcher [P7] si conta anche qui: leggere e' leggere.
+ *  [M16] LA RICERCA E' PERMISSIVA SULLA FORMA, SEVERA SULLA
+ *       CONFIDENZA (capitolo 16). Il fallimento misurato — 48 tracce
+ *       per braccio, Qwen2.5 0.5B/1.5B/3B su GPU, fase 2 di gBench:
+ *       recall 39.6%/91.7%/95.8% col contesto pieno contro
+ *       0%/0%/52.1% col braccio della memoria esterna — non e'
+ *       semantico: la chiave giusta CONTENEVA GIA' la parola
+ *       cercata. Il 0.5B chiamava 48 volte su 48, e 30 di quelle
+ *       sbircia(chiave="aws", byte_max=1) mentre la chiave era
+ *       secrets/password-aws; il 1.5B taceva 28 volte su 48; il 3B
+ *       chiedeva "aws-contraseno". Il collo di bottiglia e' la
+ *       PERMISSIVITA', non la semantica. cerca(query) e' la
+ *       risposta: pochi token, e le chiavi che li contengono ANCHE
+ *       quando il namespace e' omesso, storpiato o assente.
+ *       LA NORMALIZZAZIONE (una funzione sola per query e chiavi):
+ *       casefold ASCII, e '-' '_' '/' '.' ':' e gli spazi diventano
+ *       UN separatore solo — cosi' "password_aws", "password-aws" e
+ *       "secrets/password aws" sono la stessa forma. Un byte non
+ *       ASCII e' un separatore (dichiarato: la ricerca e' ASCII). I
+ *       token di UN carattere si scartano: matcherebbero tutto, non
+ *       cercano niente; se non resta nessun token, la risposta e'
+ *       l'array vuoto.
+ *       LA SCALA DI SPECIFICITA' (i numeri sono il contratto, non il
+ *       gusto). Un token contro i segmenti della chiave, e si prende
+ *       il match MIGLIORE per token (i match non si sommano):
+ *         segmento IDENTICO     1.00 se e' l'ULTIMO segmento (il NOME
+ *                               della chiave), 0.93 altrove
+ *         INIZIO di segmento    0.88 / 0.82
+ *         SOTTOSTRINGA          0.78 / 0.72
+ *         REFUSO (distanza 1)   0.70 / 0.62 — solo token di >= 3
+ *                               caratteri, e solo contro il segmento
+ *                               INTERO o la sua TESTA: mai contro ogni
+ *                               finestra (misurato: "aws" pescava
+ *                               "ass" dentro "password" e si portava
+ *                               mezza arena a 0.62 — tre caratteri
+ *                               distano uno da mezzo vocabolario)
+ *       L'ultimo segmento pesa piu' degli altri perche' e' il NOME:
+ *       in secrets/password-aws il nome e' "aws", e chi cerca "aws"
+ *       vuole quella, non in-corso/aws-migration.
+ *       LA CONFIDENZA DICHIARATA (il "forse" resta distinto dal
+ *       "si'"): base = media dei punteggi migliori dei token;
+ *       copertura = token trovati / token totali; confidenza = base x
+ *       (0.55 + 0.45 x copertura), agganciata a 0.95 — 1.0 e' la
+ *       firma della chiave ESATTA (get, chiedi, tutto_di) e non si
+ *       presta a una ricerca. Sotto la soglia 0.35 la chiave NON
+ *       entra: l'array vuoto e' la risposta del silenzio [M4], mai
+ *       un pareggio finto per fare numero. La coda con confidenza
+ *       bassa e' ammessa e onesta: il contratto e' che la chiave
+ *       giusta sia IN TESTA, e la confidenza DICHIARA di quanto.
+ *       L'ORDINE E' DETERMINISTICO: confidenza decrescente, e a pari
+ *       confidenza la chiave piu' corta, poi in ordine di byte.
+ *       Nessun hash, nessun orologio [I8]: due run dallo stesso db
+ *       danno la stessa classifica.
+ *       N (k, intero 1..32, default 5) e byte_max (intero
+ *       0..1048576, 0 = nessun limite) si rispettano: col budget la
+ *       forma diventa {"trovate":[..],"omessi":N} e il peso di ogni
+ *       voce si MISURA sul buffer [M13] — ma qui non c'e' un valore
+ *       da tagliare, quindi l'unico ramo e' l'OMISSIONE dichiarata
+ *       (una chiave tagliata non aiuterebbe nessuno). Si torna il
+ *       NOME, la dimensione del valore (valore_byte) e la
+ *       confidenza: i VALORI sono l'affare di apri/get — otto valori
+ *       per una chiave che serve sarebbero otto scoperte pagate
+ *       [M2], e il fallimento misurato e' trovare il nome.
+ *       ZERO ML, ZERO DIPENDENZE NUOVE, FORMATO SU DISCO INTATTO: la
+ *       ricerca e' un scan delle chiavi vive con una funzione di
+ *       punteggio, nessun indice da mantenere e nessun derivato da
+ *       ricostruire. LIMITI DICHIARATI: sintattica, non semantica (i
+ *       sinonimi restano fuori, come chiedi [M8]); il scan e'
+ *       completo fino a 65536 chiavi vive (una memoria di lavoro ci
+ *       sta, un magazzino no); un refuso di UN carattere, non due;
+ *       query oltre 256 byte e oltre 8 token si troncano; chiavi con
+ *       troppi segmenti si leggono sul primo 64 PIU' il nome, che e'
+ *       quello che conta.
+ *  [M17] IL PROFILO SMALL: TRE VERBI, E UN ERRORE CHE INSEGNA
+ *       (capitolo 16). Un modello da 0.5B con tredici verbi davanti
+ *       sceglie male (48 chiamate su 48, 30 col verbo sbagliato): il
+ *       catalogo e' superficie di decisione, e la superficie si paga
+ *       in token sbagliati. Il profilo small serve TRE verbi soli —
+ *       cerca (la ricerca permissiva [M16]), apri (il valore esatto
+ *       col budget in byte: get e sbircia FUSI in un verbo solo,
+ *       byte_max 0 = tutto il valore) e ricorda (la put) — e
+ *       tools/list ne elenca esattamente tre. Gli altri DIECI
+ *       restano compilati e serviti solo in profilo pieno: get,
+ *       tutto_di, chiedi, intervallo, presente, del, avanza, audit,
+ *       salva, prefetch_stat (put e sbircia non si perdono: sono
+ *       ricorda e apri). Il catalogo pieno resta a tredici.
+ *       LA CONFIGURAZIONE E' UNA VARIABILE D'AMBIENTE
+ *       (MOTORE_MCP_PROFILO=small), NON UN FLAG DI BUILD, e il
+ *       perche' e' pratico: il profilo e' una proprieta' del CLIENTE
+ *       (quale modello sta dall'altra parte della pipe), non del
+ *       binario — con un flag servirebbero due eseguibili, due righe
+ *       di CI e due configurazioni MCP per tenere la STESSA memoria,
+ *       e il banco non potrebbe provare i due profili nello stesso
+ *       giro (i gate di [M16]/[M17] vivono in una run sola).
+ *       LIMITI DICHIARATI: la variabile si legge UNA volta, in
+ *       mcp_apri (il catalogo non cambia sotto i piedi a una
+ *       sessione viva); un valore che non e' "small" ne' "pieno" e'
+ *       il profilo PIENO con una riga ad alta voce (fail-open:
+ *       servire tutto non nasconde niente); il profilo non e'
+ *       negoziabile per singola richiesta (un argomento che cambia
+ *       il catalogo sarebbe un modello che ha gia' scelto male). E
+ *       il verbo escluso NON risponde "sconosciuto": risponde un
+ *       ERRORE CHE INSEGNA, stile [M14] — nomina il verbo chiesto e
+ *       il GEMELLO giusto nel profilo small (put->ricorda,
+ *       get/sbircia/tutto_di->apri, chiedi/intervallo/presente->
+ *       cerca) o, se gemello non c'e' (del, avanza, audit, salva,
+ *       prefetch_stat), che serve il profilo pieno. Un modello
+ *       piccolo si corregge a UN giro, non a tre.
  *  [I11] IL DB HA UN SOLO PADRONE, E LO DICE. (Numerato nella serie
  *       del motore perche' e' geometria dei processi sul db, ma il
  *       codice vive qui: il motore non conosce i file altrui, il
@@ -213,6 +320,9 @@ struct mcp {
 #else
     int       lucchetto;
 #endif
+    /* [M17] il profilo del catalogo: 0 = pieno (13), 1 = small (3).
+     * Si legge UNA volta, alla nascita, e non cambia piu' */
+    int       profilo_small;
 };
 
 /* ----------------------------------------------- il padrone del db [I11] */
@@ -420,6 +530,21 @@ mcp_t *mcp_apri(const char *percorso_db, uint32_t adesso, size_t *scartate)
 #ifndef _WIN32
     s->lucchetto = -1;    /* calloc porta 0: un fd valido no [I11] */
 #endif
+    /* [M17] il profilo si legge UNA volta, alla nascita: il catalogo
+     * non cambia sotto i piedi a una sessione viva. Un valore che non
+     * conosciamo e' il profilo PIENO con una riga ad alta voce:
+     * servire tutto non nasconde niente (fail-open dichiarato) */
+    {
+        const char *prof = getenv("MOTORE_MCP_PROFILO");
+        if (prof && prof[0]) {
+            if (strcmp(prof, "small") == 0)
+                s->profilo_small = 1;
+            else if (strcmp(prof, "pieno") != 0)
+                fprintf(stderr, "[M17] MOTORE_MCP_PROFILO=\"%s\" non e' un"
+                                " profilo: resto sul PIENO (servo tutti e"
+                                " %d verbi)\n", prof, 13);
+        }
+    }
     if (percorso_db) {
         /* il lucchetto viene PRIMA di toccare il file [I11]: e' la
          * prima cosa che chi vuole diventare padrone deve vincere */
@@ -499,6 +624,19 @@ void mcp_contatori(const mcp_t *s, uint64_t *richieste, uint64_t *byte_payload)
         *richieste = s ? s->richieste : 0;
     if (byte_payload)
         *byte_payload = s ? s->byte_payload : 0;
+}
+
+/* [M17] il profilo: la porta del banco di prova e di chi incorpora il
+ * nucleo senza ambiente. 1 = small, 0 = pieno */
+int mcp_profilo(const mcp_t *s)
+{
+    return (s && s->profilo_small) ? 1 : 0;
+}
+
+void mcp_profilo_imposta(mcp_t *s, int small)
+{
+    if (s)
+        s->profilo_small = small ? 1 : 0;
 }
 
 /* ------------------------------------------------- i tool (il vocabolario) */
@@ -1246,6 +1384,529 @@ static int tool_prefetch_stat(mcp_t *s, const jval_t *arg, jbuf_t *out)
     return 0;
 }
 
+/* ------------------------------------- [M16] la ricerca permissiva */
+
+/* i numeri del contratto, in un posto solo: chi cambia la scala la
+ * cambia QUI, e il commento sopra dice perche' (vedi [M16]) */
+#define CERCA_K_MAX           32   /* voci per chiamata: token, non RAM  */
+#define CERCA_K_DEFAULT        5
+#define CERCA_TOKENS_MAX       8   /* token della query: oltre, si taglia */
+#define CERCA_TOKEN_MIN_LEN    2   /* un carattere cerca il mondo intero */
+#define CERCA_TOK_MIN_REFUSO   3   /* sotto: il refuso e' rumore         */
+#define CERCA_QUERY_MAX      256   /* byte di query normalizzata         */
+#define CERCA_CHIAVE_MAX     512   /* byte di chiave normalizzata        */
+#define CERCA_SEG_MAX         64   /* segmenti guardati per chiave       */
+#define CERCA_CHIAVI_MAX   65536   /* tetto del scan (come [P10])        */
+#define CERCA_SOGLIA        0.35   /* sotto: rumore, non "forse"         */
+#define CERCA_CONF_MAX      0.95   /* 1.0 e' la firma dell'esatto        */
+
+/* la scala di specificita' [M16]: numeri, non gusto */
+#define CERCA_P_NOME_ESATTO  1.00
+#define CERCA_P_ESATTO       0.93
+#define CERCA_P_NOME_INIZIO  0.88
+#define CERCA_P_INIZIO       0.82
+#define CERCA_P_NOME_DENTRO  0.78
+#define CERCA_P_DENTRO       0.72
+#define CERCA_P_NOME_REFUSO  0.70
+#define CERCA_P_REFUSO       0.62
+
+/* [M16] la normalizzazione: UNA funzione per query e chiavi.
+ * casefold ASCII, alfanumerici tenuti, tutto il resto e' UN separatore
+ * solo (le sequenze collassano, niente separatori orfani in testa o in
+ * coda). Torna la lunghezza; out e' NUL-terminata. Un byte >= 0x80 e'
+ * un separatore: la ricerca e' ASCII, e il limite e' dichiarato. */
+static size_t normalizza(const char *in, size_t len, char *out, size_t cap)
+{
+    size_t n = 0;
+    if (!out || cap == 0)
+        return 0;
+    int separatore = 1;              /* "in testa" = nessun separatore */
+    for (size_t i = 0; i < len && n + 1 < cap; i++) {
+        unsigned char c = (unsigned char)in[i];
+        if (c >= 'A' && c <= 'Z')
+            c = (unsigned char)(c - 'A' + 'a');
+        if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) {
+            out[n++] = (char)c;
+            separatore = 0;
+        } else if (!separatore) {
+            out[n++] = ' ';
+            separatore = 1;
+        }
+    }
+    while (n > 0 && out[n - 1] == ' ')
+        n--;
+    out[n] = '\0';
+    return n;
+}
+
+/* [M16] distanza di edit <= 1, senza tabella: |len| diversi di piu' di
+ * uno = no; un salto, una sostituzione, una cancellazione = si'. */
+static int dist_uno(const char *a, size_t al, const char *b, size_t bl)
+{
+    if (al > bl) {
+        const char *ta = a;
+        size_t tl = al;
+        a = b;
+        al = bl;
+        b = ta;
+        bl = tl;
+    }
+    if (bl - al > 1)
+        return 0;
+    size_t i = 0, j = 0;
+    int saltato = 0;
+    while (i < al && j < bl) {
+        if (a[i] == b[j]) {
+            i++;
+            j++;
+            continue;
+        }
+        if (saltato)
+            return 0;
+        saltato = 1;
+        if (al == bl) {
+            i++;                     /* sostituzione: consuma entrambi */
+            j++;
+        } else {
+            j++;                     /* b ha un byte in piu' */
+        }
+    }
+    return 1;
+}
+
+static int dentro(const char *s, size_t sl, const char *tok, size_t tl)
+{
+    if (tl == 0 || tl > sl)
+        return 0;
+    for (size_t i = 0; i + tl <= sl; i++)
+        if (memcmp(s + i, tok, tl) == 0)
+            return 1;
+    return 0;
+}
+
+/* il refuso [M16]: distanza 1 sul segmento INTERO o sulla sua TESTA
+ * della lunghezza del token — mai su ogni finestra: tre caratteri
+ * distano uno da mezzo vocabolario, e la permissivita' diventerebbe
+ * rumore (misurato: "aws" pescava "ass" dentro "password", e si
+ * portava dietro mezza arena a confidenza 0.62) */
+static int refuso_in(const char *s, size_t sl, const char *tok, size_t tl)
+{
+    if (dist_uno(tok, tl, s, sl))
+        return 1;
+    if (sl > tl && dist_uno(tok, tl, s, tl))
+        return 1;                    /* la testa del segmento */
+    return 0;
+}
+
+/* [M16] il punteggio di UN token contro una chiave normalizzata: si
+ * prende il match MIGLIORE (i match non si sommano), e l'ULTIMO
+ * segmento — il NOME — pesa di piu' di tutti gli altri. */
+static double punteggio_token(const char *tok, size_t tl,
+                              const char *norm, size_t nl)
+{
+    size_t nome = 0;                 /* l'offset dell'ultimo segmento */
+    for (size_t i = nl; i > 0; i--)
+        if (norm[i - 1] == ' ') {
+            nome = i;
+            break;
+        }
+    double migliore = 0.0;
+    size_t inizio = 0;
+    for (size_t conta = 0; ; conta++) {
+        size_t fine = inizio;
+        while (fine < nl && norm[fine] != ' ')
+            fine++;
+        size_t sl = fine - inizio;
+        int ultimo = (inizio == nome);
+        if (sl > 0) {
+            double p = 0.0;
+            if (sl == tl && memcmp(norm + inizio, tok, tl) == 0)
+                p = ultimo ? CERCA_P_NOME_ESATTO : CERCA_P_ESATTO;
+            else if (sl > tl && memcmp(norm + inizio, tok, tl) == 0)
+                p = ultimo ? CERCA_P_NOME_INIZIO : CERCA_P_INIZIO;
+            else if (dentro(norm + inizio, sl, tok, tl))
+                p = ultimo ? CERCA_P_NOME_DENTRO : CERCA_P_DENTRO;
+            else if (tl >= CERCA_TOK_MIN_REFUSO &&
+                     refuso_in(norm + inizio, sl, tok, tl))
+                p = ultimo ? CERCA_P_NOME_REFUSO : CERCA_P_REFUSO;
+            if (p > migliore)
+                migliore = p;
+        }
+        if (fine >= nl)
+            break;
+        inizio = fine + 1;
+        if (conta + 1 >= CERCA_SEG_MAX && inizio < nome)
+            inizio = nome;           /* il tetto: si salta al NOME, che
+                                          e' il segmento che conta */
+    }
+    return migliore;
+}
+
+/* [M16] la confidenza dichiarata: media dei migliori x (0.55 + 0.45 x
+ * copertura), agganciata a CERCA_CONF_MAX — il "forse" non arriva mai
+ * al "si'" dell'esatto */
+static double confidenza_cerca(const char *norm, size_t nl,
+                               const char *const tok[], const size_t tl[],
+                               size_t nt)
+{
+    double somma = 0.0;
+    size_t trovati = 0;
+    for (size_t i = 0; i < nt; i++) {
+        double p = punteggio_token(tok[i], tl[i], norm, nl);
+        somma += p;
+        if (p > 0.0)
+            trovati++;
+    }
+    if (nt == 0)
+        return 0.0;
+    double base = somma / (double)nt;
+    double cop = (double)trovati / (double)nt;
+    double conf = base * (0.55 + 0.45 * cop);
+    if (conf > CERCA_CONF_MAX)
+        conf = CERCA_CONF_MAX;
+    return conf;
+}
+
+/* una voce della classifica: la chiave COPIATA per offset (puntatore
+ * all'arena, viva finche' vive la chiamata) e il suo punteggio */
+typedef struct {
+    const uint8_t *chiave;
+    uint32_t       chiave_len;
+    uint32_t       valore_len;
+    double         confidenza;
+} cerca_voce_t;
+
+/* [M16] l'ordine deterministico: confidenza decrescente, poi la chiave
+ * piu' corta, poi i byte. Nessun hash, nessun orologio: due run dallo
+ * stesso db danno la stessa classifica. */
+static int voce_meglio(const cerca_voce_t *a, const cerca_voce_t *b)
+{
+    if (a->confidenza > b->confidenza)
+        return 1;
+    if (a->confidenza < b->confidenza)
+        return 0;
+    if (a->chiave_len != b->chiave_len)
+        return a->chiave_len < b->chiave_len;
+    return memcmp(a->chiave, b->chiave, a->chiave_len) < 0;
+}
+
+/* la classifica tiene le prime k: l'inserimento ordinato scarta la
+ * peggiore, cosi' il costo e' O(chiave x k), non un sort di tutto */
+static void voce_inserisci(cerca_voce_t v[], size_t *n, size_t k,
+                           const cerca_voce_t *nuova)
+{
+    size_t pos = 0;
+    while (pos < *n && !voce_meglio(nuova, &v[pos]))
+        pos++;
+    if (pos >= k)
+        return;
+    size_t fine = (*n < k) ? *n : k - 1;
+    for (size_t i = fine; i > pos; i--)
+        v[i] = v[i - 1];
+    v[pos] = *nuova;
+    if (*n < k)
+        (*n)++;
+}
+
+static void scrivi_voce_cerca(jbuf_t *out, const cerca_voce_t *v)
+{
+    char conf[32];
+    snprintf(conf, sizeof conf, "%.3f", v->confidenza);
+    JBUF_LIT(out, "{\"chiave\":\"");
+    jbuf_testo(out, (const char *)v->chiave, v->chiave_len);
+    JBUF_LIT(out, "\",\"valore_byte\":");
+    jbuf_num(out, (double)v->valore_len);
+    JBUF_LIT(out, ",\"confidenza\":");
+    jbuf_add(out, conf, strlen(conf));
+    JBUF_LIT(out, "}");
+}
+
+/* [M16] la classifica sotto budget: qui non c'e' un valore da
+ * tagliare, quindi l'unico ramo e' l'OMISSIONE dichiarata [M13] — il
+ * peso si misura sul buffer, non si stima. */
+static void scrivi_lista_cerca_budget(jbuf_t *out, const cerca_voce_t *voci,
+                                      size_t n, size_t byte_max,
+                                      size_t *omessi)
+{
+    *omessi = 0;
+    jbuf_t tmp;
+    if (jbuf_init(&tmp) != 0) {
+        *omessi = n;
+        return;
+    }
+    size_t rimasto = 0;
+    if (byte_max > out->n + BUDGET_CODA)
+        rimasto = byte_max - out->n - BUDGET_CODA;
+    size_t scritti = 0;
+    for (size_t i = 0; i < n; i++) {
+        tmp.n = 0;
+        scrivi_voce_cerca(&tmp, &voci[i]);
+        size_t costo = tmp.n + (scritti ? 1 : 0);
+        if (costo > rimasto) {
+            (*omessi)++;
+            continue;
+        }
+        if (scritti++)
+            JBUF_LIT(out, ",");
+        jbuf_add(out, tmp.p, tmp.n);
+        rimasto -= costo;
+    }
+    jbuf_libera(&tmp);
+}
+
+/* [M16] cerca: la ricerca permissiva. Il verbo del NOME (i valori sono
+ * l'affare di apri). Il silenzio resta risposta [M4]: array vuoto. */
+static int tool_cerca(mcp_t *s, const jval_t *arg, jbuf_t *out)
+{
+    size_t ql = 0;
+    const char *query = arg_stringa(out, arg, "query", &ql);
+    if (!query)
+        return 1;
+    double kd = 0;
+    if (arg_intero(out, arg, "k", "un intero 1..32",
+                   1.0, (double)CERCA_K_MAX, 0,
+                   (double)CERCA_K_DEFAULT, &kd) != 0)
+        return 1;
+    double bd = 0;
+    if (arg_intero(out, arg, "byte_max",
+                   "un intero 0..1048576 (0 = nessun limite)",
+                   0.0, 1048576.0, 0, 0.0, &bd) != 0)
+        return 1;
+    size_t k = (size_t)kd;
+
+    /* la query si normalizza e si spezza con la STESSA funzione delle
+     * chiavi: due normalizzazioni diverse sarebbero due bug */
+    char qnorm[CERCA_QUERY_MAX];
+    size_t qn = normalizza(query, ql, qnorm, sizeof qnorm);
+    const char *tok[CERCA_TOKENS_MAX];
+    size_t tl[CERCA_TOKENS_MAX];
+    size_t nt = 0;
+    for (size_t i = 0; i < qn && nt < CERCA_TOKENS_MAX; ) {
+        while (i < qn && qnorm[i] == ' ')
+            i++;
+        size_t inizio = i;
+        while (i < qn && qnorm[i] != ' ')
+            i++;
+        size_t l = i - inizio;
+        if (l >= CERCA_TOKEN_MIN_LEN) {
+            tok[nt] = qnorm + inizio;
+            tl[nt] = l;
+            nt++;
+        }
+    }
+    if (nt == 0) {                   /* nessun token utile: silenzio */
+        JBUF_LIT(out, "[]");
+        return 0;
+    }
+
+    /* il scan delle chiavi vive: due passate (prima il totale, poi il
+     * batch) come il prefetcher [P10] — una fonte sola per l'elenco */
+    size_t totali = 0;
+    motore_intervallo(s->mo, "", 0, "\xff\xff\xff\xff", 4, 0, NULL,
+                      &totali, NULL);
+    if (totali > CERCA_CHIAVI_MAX)
+        totali = CERCA_CHIAVI_MAX;   /* il tetto dichiarato [M16] */
+    cerca_voce_t voci[CERCA_K_MAX];
+    size_t nv = 0;
+    if (totali > 0) {
+        motore_risposta_t *chiavi = malloc(totali * sizeof *chiavi);
+        if (!chiavi) {
+            payload_errore(out, -32603, "memoria finita per la ricerca");
+            return 1;
+        }
+        size_t n = motore_intervallo(s->mo, "", 0, "\xff\xff\xff\xff", 4,
+                                     totali, chiavi, NULL, NULL);
+        char knorm[CERCA_CHIAVE_MAX];
+        for (size_t i = 0; i < n; i++) {
+            size_t nl = normalizza((const char *)chiavi[i].chiave,
+                                   chiavi[i].chiave_len, knorm,
+                                   sizeof knorm);
+            if (nl == 0)
+                continue;            /* chiave di soli separatori: muta */
+            double c = confidenza_cerca(knorm, nl, tok, tl, nt);
+            if (c < CERCA_SOGLIA)
+                continue;            /* sotto soglia: non e' un "forse" */
+            cerca_voce_t nuova;
+            nuova.chiave = chiavi[i].chiave;
+            nuova.chiave_len = chiavi[i].chiave_len;
+            nuova.valore_len = chiavi[i].valore_len;
+            nuova.confidenza = c;
+            voce_inserisci(voci, &nv, k, &nuova);
+        }
+        free(chiavi);                /* le chiavi tornate sono
+                                        PUNTATORI all'arena: restano
+                                        vivi, la copia era la lista */
+    }
+
+    if (bd == 0) {
+        /* nessun budget: l'array, e il vuoto e' il silenzio [M4] */
+        JBUF_LIT(out, "[");
+        for (size_t i = 0; i < nv; i++) {
+            if (i)
+                JBUF_LIT(out, ",");
+            scrivi_voce_cerca(out, &voci[i]);
+        }
+        JBUF_LIT(out, "]");
+        return 0;
+    }
+    /* col budget la forma dichiara le omesse: l'array taceva [M13] */
+    JBUF_LIT(out, "{\"trovate\":[");
+    size_t omessi = 0;
+    scrivi_lista_cerca_budget(out, voci, nv, (size_t)bd, &omessi);
+    JBUF_LIT(out, "],\"omessi\":");
+    jbuf_num(out, (double)omessi);
+    JBUF_LIT(out, "}");
+    return 0;
+}
+
+/* ------------------------------------------------- [M17] il profilo small */
+
+#define PROFILO_PIENO 1u
+#define PROFILO_SMALL 2u
+
+/* [M17] chi e' servito in quale profilo: UNA tabella, la stessa che
+ * consultano tools/list e tools/call (due porte, una verita'). Chi non
+ * compare qui e' del profilo pieno — il default e' servire tutto. */
+typedef struct {
+    const char *nome;
+    unsigned    profili;
+} profilo_voce_t;
+
+static const profilo_voce_t PROFILI[] = {
+    { "cerca",   PROFILO_PIENO | PROFILO_SMALL },
+    { "apri",    PROFILO_SMALL },
+    { "ricorda", PROFILO_SMALL },
+};
+
+#define N_PROFILI (sizeof PROFILI / sizeof PROFILI[0])
+
+static unsigned profili_di(const char *nome)
+{
+    if (!nome)
+        return 0;
+    for (size_t i = 0; i < N_PROFILI; i++)
+        if (strcmp(PROFILI[i].nome, nome) == 0)
+            return PROFILI[i].profili;
+    return PROFILO_PIENO;
+}
+
+static unsigned profilo_di(const mcp_t *s)
+{
+    return (s && s->profilo_small) ? PROFILO_SMALL : PROFILO_PIENO;
+}
+
+static int servito(const mcp_t *s, const char *nome)
+{
+    return (profili_di(nome) & profilo_di(s)) != 0;
+}
+
+/* [M17] il gemello di un verbo escluso, nel profilo small, e il suo
+ * "cosa fa": l'errore che insegna ha bisogno di TUTTE e due le cose */
+typedef struct {
+    const char *escluso;
+    const char *gemello;             /* NULL = nessun gemello: profilo pieno */
+    const char *cosa;
+} gemello_t;
+
+static const gemello_t GEMELLI[] = {
+    { "put",        "ricorda", "scrive chiave, valore e ttl" },
+    { "get",        "apri",    "il valore esatto; byte_max 0 = tutto" },
+    { "sbircia",    "apri",    "il valore bounded: byte_max e' il budget" },
+    { "tutto_di",   "apri",    "il valore bounded (scadenza e vicini no)" },
+    { "chiedi",     "cerca",   "le chiavi che contengono le parole, con la"
+                               " confidenza" },
+    { "intervallo", "cerca",   "l'intervallo ordinato no: qui cerca le"
+                               " parole" },
+    { "presente",   "cerca",   "cerca trova la chiave per nome" },
+    { "del",        NULL,      NULL },
+    { "avanza",     NULL,      NULL },
+    { "audit",      NULL,      NULL },
+    { "salva",      NULL,      NULL },
+    { "prefetch_stat", NULL,   NULL },
+};
+
+/* [M17] l'ERRORE CHE INSEGNA del profilo, stile [M14]: nomina il verbo
+ * chiesto, il gemello giusto (o dice che serve il profilo pieno) */
+static void payload_errore_profilo(jbuf_t *out, const char *verbo)
+{
+    const gemello_t *g = NULL;
+    for (size_t i = 0; i < sizeof GEMELLI / sizeof GEMELLI[0]; i++)
+        if (strcmp(GEMELLI[i].escluso, verbo) == 0) {
+            g = &GEMELLI[i];
+            break;
+        }
+    JBUF_LIT(out, "{\"errore\":\"il verbo '");
+    jbuf_testo(out, verbo, strlen(verbo));
+    if (g && g->gemello) {
+        JBUF_LIT(out, "' non e' servito nel profilo small: usa '");
+        jbuf_testo(out, g->gemello, strlen(g->gemello));
+        JBUF_LIT(out, "' (");
+        jbuf_testo(out, g->cosa, strlen(g->cosa));
+        JBUF_LIT(out, "). tools/list elenca i tre verbi del profilo");
+    } else {
+        JBUF_LIT(out, "' non e' servito nel profilo small e non ha"
+                      " gemello qui: serve il profilo pieno"
+                      " (MOTORE_MCP_PROFILO diverso da small)");
+    }
+    JBUF_LIT(out, "\",\"codice\":");
+    jbuf_num(out, (double)-32602);
+    if (g && g->gemello) {
+        JBUF_LIT(out, ",\"suggerito\":\"");
+        jbuf_testo(out, g->gemello, strlen(g->gemello));
+        JBUF_LIT(out, "\"");
+    }
+    JBUF_LIT(out, "}");
+}
+
+/* [M17] apri: il valore esatto col budget in byte. get e sbircia FUSI
+ * in un verbo solo (il catalogo small non ha spazio per due): byte_max
+ * 0 = tutto il valore (il gesto di get), altrimenti i primi byte_max
+ * byte col patto dichiarato [M12] — byte_totali e troncato SEMPRE. */
+static int tool_apri(mcp_t *s, const jval_t *arg, jbuf_t *out)
+{
+    size_t kl = 0;
+    const char *chiave = arg_stringa(out, arg, "chiave", &kl);
+    if (!chiave)
+        return 1;
+    double bd = 0;
+    if (arg_intero(out, arg, "byte_max",
+                   "un intero 0..1048576 (0 = tutto il valore)",
+                   0.0, 1048576.0, 0, 0.0, &bd) != 0)
+        return 1;
+    uint32_t vl = 0;
+    const uint8_t *v = motore_get(s->mo, chiave, kl, &vl);
+    if (!v) {
+        JBUF_LIT(out, "null");        /* il silenzio e' onesto [M4] */
+        return 0;
+    }
+    /* leggere e' leggere: il colpo del prefetcher [P7] si conta qui */
+    if (s->pf)
+        prefetch_tocca(s->pf, chiave, kl, s->richieste);
+    size_t mostra = 0;
+    int troncato = 0;
+    taglia(vl, (size_t)bd, &mostra, &troncato);
+    JBUF_LIT(out, "{\"chiave\":\"");
+    jbuf_testo(out, chiave, kl);
+    JBUF_LIT(out, "\",\"valore\":\"");
+    jbuf_testo(out, (const char *)v, mostra);
+    JBUF_LIT(out, "\",\"byte_totali\":");
+    jbuf_num(out, (double)vl);
+    JBUF_LIT(out, ",\"troncato\":");
+    if (troncato)
+        JBUF_LIT(out, "true");
+    else
+        JBUF_LIT(out, "false");
+    JBUF_LIT(out, "}");
+    return 0;
+}
+
+/* [M17] ricorda: la put, col nome del profilo small. Una sola
+ * implementazione: il verbo cambia nome, non comportamento */
+static int tool_ricorda(mcp_t *s, const jval_t *arg, jbuf_t *out)
+{
+    return tool_put(s, arg, out);
+}
+
 /* --------------------------------------------- il catalogo dei tool [M8] */
 
 typedef int (*tool_fn)(mcp_t *, const jval_t *, jbuf_t *);
@@ -1407,18 +2068,88 @@ static const tool_t CATALOGO[] = {
   "risparmia: il dato e' onesto anche quando smentisce.",
   "{\"type\":\"object\",\"properties\":{}}",
   tool_prefetch_stat },
+
+{ "cerca",
+  "La ricerca PERMISSIVA: dati pochi token, trova le chiavi che li "
+  "contengono ANCHE quando il namespace e' omesso, storpiato o "
+  "assente. Non serve la chiave esatta: 'aws' trova "
+  "secrets/password-aws, 'grafana' trova secrets/password-grafana, un "
+  "refuso di un carattere passa. Torna fino a k nomi (intero 1..32, "
+  "default 5) OGNUNA con la confidenza DICHIARATA 0..1 (mai 1.0: "
+  "quello e' della chiave esatta) e la dimensione del valore "
+  "(valore_byte) — i valori sono l'affare di apri. Ordine "
+  "deterministico: confidenza decrescente, poi chiave piu' corta, poi "
+  "byte. Nessun risultato = array vuoto (silenzio onesto, mai un "
+  "pareggio finto). byte_max (intero 0..1048576, default 0 = nessun "
+  "limite) e' il budget della risposta: presente, le voci che non ci "
+  "stanno si OMETTONO e si contano (omessi). LIMITI: cerca per FORMA "
+  "(casefold, separatori unificati, sottostringa, refuso di un "
+  "carattere), NON per significato: i sinonimi restano fuori.",
+  "{\"type\":\"object\",\"properties\":{"
+  "\"query\":{\"type\":\"string\"},"
+  "\"k\":{\"type\":\"integer\",\"description\":"
+  "\"max nomi (1..32; default 5)\"},"
+  "\"byte_max\":{\"type\":\"integer\",\"description\":"
+  "\"budget della risposta in byte (0..1048576; 0 = nessun limite)\"}"
+  "},\"required\":[\"query\"]}",
+  tool_cerca },
+
+/* [M17] i due verbi che esistono SOLO nel profilo small: il banco
+ * prova entrambi i profili, e tools/list non mente mai su cosa serve */
+{ "apri",
+  "Il valore ESATTO di una chiave, col budget in byte: il verbo unico "
+  "del profilo small (get e sbircia insieme). byte_max (intero "
+  "0..1048576, default 0 = tutto il valore) limita quanto valore "
+  "entra: con un budget torna l'anteprima e il patto DICHIARATO — "
+  "byte_totali (la dimensione vera) e troncato vero/falso, sempre. "
+  "Chiave assente -> null (il silenzio e' onesto, mai bugie). Se non "
+  "ricordi il nome esatto, usa cerca prima.",
+  "{\"type\":\"object\",\"properties\":{"
+  "\"chiave\":{\"type\":\"string\"},"
+  "\"byte_max\":{\"type\":\"integer\",\"description\":"
+  "\"byte del valore da mostrare (0..1048576; 0 = tutto)\"}"
+  "},\"required\":[\"chiave\"]}",
+  tool_apri },
+
+{ "ricorda",
+  "Scrive una coppia chiave/valore, con TTL opzionale in tick "
+  "(INTERO; le frazioni e i non-numeri si rifiutano). Il TTL e' "
+  "inclusivo: la entry nata a t con TTL T e' morta quando adesso >= "
+  "t + T; 0 = per sempre. Sovrascrive la chiave esistente. Oltre 4096 "
+  "tick il TTL viene rifiutato (e' la finestra dell'anello di "
+  "scadenze). Chiavi a namespace (in-corso/..., nota/...): cerca le "
+  "intervalla per prefisso.",
+  "{\"type\":\"object\",\"properties\":{"
+  "\"chiave\":{\"type\":\"string\"},"
+  "\"valore\":{\"type\":\"string\"},"
+  "\"ttl\":{\"type\":\"integer\",\"description\":"
+  "\"vita in tick; 0 = per sempre (default 0)\"}"
+  "},\"required\":[\"chiave\",\"valore\"]}",
+  tool_ricorda },
 };
 
 #define N_TOOL (sizeof CATALOGO / sizeof CATALOGO[0])
 
-static const tool_t *trova_tool(const char *nome)
+static const tool_t *trova_tool(const mcp_t *s, const char *nome)
 {
     if (!nome)
         return NULL;
     for (size_t i = 0; i < N_TOOL; i++)
         if (strcmp(CATALOGO[i].nome, nome) == 0)
-            return &CATALOGO[i];
+            return servito(s, nome) ? &CATALOGO[i] : NULL;
     return NULL;
+}
+
+/* [M17] il verbo esiste nel catalogo ma non in questo profilo: e'
+ * l'errore che insegna, non il silenzio dello sconosciuto */
+static int escluso_dal_profilo(const mcp_t *s, const char *nome)
+{
+    if (!nome)
+        return 0;
+    for (size_t i = 0; i < N_TOOL; i++)
+        if (strcmp(CATALOGO[i].nome, nome) == 0)
+            return !servito(s, nome);
+    return 0;
 }
 
 /* ------------------------------------------------- il filo JSON-RPC [M1] */
@@ -1435,11 +2166,15 @@ static void risposta_errore(jbuf_t *b, const jval_t *id, int codice,
     JBUF_LIT(b, "\"}}");
 }
 
-static void scrivi_tools_list(jbuf_t *b)
+static void scrivi_tools_list(const mcp_t *s, jbuf_t *b)
 {
     JBUF_LIT(b, "{\"tools\":[");
+    size_t scritti = 0;
     for (size_t i = 0; i < N_TOOL; i++) {
-        if (i)
+        if (!servito(s, CATALOGO[i].nome))
+            continue;                /* [M17] il profilo filtra QUI, e
+                                        tools/list non mente mai */
+        if (scritti++)
             JBUF_LIT(b, ",");
         JBUF_LIT(b, "{\"name\":\"");
         jbuf_add(b, CATALOGO[i].nome, strlen(CATALOGO[i].nome));
@@ -1520,14 +2255,28 @@ int mcp_gestisci(mcp_t *s, const char *richiesta, size_t len,
             JBUF_LIT(&b, "{\"jsonrpc\":\"2.0\",\"id\":");
             json_scrivi(&b, id);
             JBUF_LIT(&b, ",\"result\":");
-            scrivi_tools_list(&b);
+            scrivi_tools_list(s, &b);
             JBUF_LIT(&b, "}");           /* chiude il root: il post
                                              mortem del banco lo conta */
         } else if (strcmp(metodo, "tools/call") == 0) {
             const char *nome = json_str(json_get(params, "name"), NULL);
             const jval_t *args = json_get(params, "arguments");
-            const tool_t *t = trova_tool(nome);
-            if (!t) {
+            const tool_t *t = trova_tool(s, nome);
+            if (!t && escluso_dal_profilo(s, nome)) {
+                /* [M17] il verbo esiste, ma non qui: l'errore che
+                 * insegna, col verbo giusto dentro [M14] */
+                jbuf_t payload;
+                if (jbuf_init(&payload) != 0) {
+                    risposta_errore(&b, id, -32603,
+                                    "memoria: l'errore che insegna non"
+                                    " ha potuto nemmeno scriversi");
+                } else {
+                    payload_errore_profilo(&payload, nome);
+                    scrivi_result_tool(&b, id, payload.p, payload.n, 1);
+                    s->byte_payload += payload.n;
+                    jbuf_libera(&payload);
+                }
+            } else if (!t) {
                 risposta_errore(&b, id, -32602, "tool sconosciuto");
             } else {
                 jbuf_t payload;
