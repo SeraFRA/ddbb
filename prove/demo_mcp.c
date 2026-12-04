@@ -406,6 +406,36 @@ static int e_vero(const jval_t *oggetto, const char *chiave)
     return v && v->tipo == J_BOOL && v->booleano;
 }
 
+/* [S9] il testo di un campo di un tool da tools/list (schema o
+ * descrizione): la ricerca e' sempre la stessa e una copia sola evita che
+ * il banco verifichi se stesso in tre modi diversi. Vuoto se il tool o il
+ * campo non ci sono. */
+static void testo_di_tool(jbuf_t *out, const jval_t *tools, const char *nome,
+                          const char *campo)
+{
+    out->n = 0;
+    if (out->p)
+        out->p[0] = '\0';
+    const jval_t *v = NULL;
+    for (size_t i = 0; tools && i < tools->n; i++) {
+        const char *n = json_str(json_get(tools->figli[i], "name"), NULL);
+        if (n && strcmp(n, nome) == 0) {
+            v = json_get(tools->figli[i], campo);
+            break;
+        }
+    }
+    if (!v)
+        return;
+    if (v->tipo == J_STR) {
+        size_t l = 0;
+        const char *s = json_str(v, &l);
+        if (s)
+            jbuf_add(out, s, l);
+        return;
+    }
+    json_scrivi(out, v);
+}
+
 /* ------------------------------------------------------------- main */
 
 int main(void)
@@ -1738,34 +1768,26 @@ int main(void)
             return 1;
         }
         json_libera(p);
-        p = tool_e(sm, "apri",
-                   "{\"chiave\":\"secrets/password-aws\",\"byte_max\":4}",
-                   &ie);
+        /* [S9] apri non ha manopole: il budget lo mette il layer (tetto
+         * fisso 128 byte). Sotto il tetto il valore esce INTERO e troncato
+         * falso (il gesto di get); la manopola rifiutata e il taglio
+         * dichiarato sono i gate [S9] */
+        p = tool_e(sm, "apri", "{\"chiave\":\"secrets/password-aws\"}", &ie);
         size_t vlen = 0;
         int ok = 0;
         (void)json_str(json_get(p, "valore"), &vlen);
         double bt = json_num(json_get(p, "byte_totali"), &ok);
-        if (ie || vlen != 4 || !ok ||
+        if (ie || vlen != sizeof valore_scritto - 1 || !ok ||
                 bt != (double)(sizeof valore_scritto - 1) ||
-                !e_vero(p, "troncato")) {
-            fprintf(stderr, "GATE [M17] ROTTO: apri col budget non taglia"
-                            " e non dichiara (vlen %zu, bt %.0f)\n",
+                e_vero(p, "troncato")) {
+            fprintf(stderr, "GATE [M17] ROTTO: apri non da' il valore intero"
+                            " sotto il tetto del layer (vlen %zu, bt %.0f)\n",
                     vlen, bt);
             return 1;
         }
         json_libera(p);
-        p = tool_e(sm, "apri", "{\"chiave\":\"secrets/password-aws\"}", &ie);
-        vlen = 0;
-        (void)json_str(json_get(p, "valore"), &vlen);
-        if (ie || vlen != sizeof valore_scritto - 1 ||
-                e_vero(p, "troncato")) {
-            fprintf(stderr, "GATE [M17] ROTTO: apri senza budget non da'"
-                            " tutto il valore (vlen %zu)\n", vlen);
-            return 1;
-        }
-        json_libera(p);
-        printf("     ricorda scrive, cerca trova, apri apre (tutto |"
-               " budget col troncato dichiarato)\n");
+        printf("     ricorda scrive, cerca trova, apri apre il valore esatto"
+               " (il tetto e' del layer: gate [S9])\n");
 
         /* 4. il verbo ESCLUSO: l'errore che insegna, col gemello
          * giusto dentro — e senza gemello, dice il profilo pieno */
@@ -2159,20 +2181,40 @@ int main(void)
                " troncato false)\n", v8, (long)bt8);
         json_libera(p8);
 
-        /* 2. il budget per voce TAGLIA e lo dichiara */
-        p8 = tool_e(m8, "cerca",
-                    "{\"query\":\"aws\",\"valore_max\":4}", &ie8);
-        prima = (p8 && p8->tipo == J_ARR && p8->n > 0) ? p8->figli[0] : NULL;
-        v8 = prima ? json_str(json_get(prima, "valore"), &vl8) : NULL;
-        if (ie8 || !v8 || vl8 != 4 || !e_vero(prima, "troncato") ||
-                !prima || json_num(json_get(prima, "byte_totali"), &ok8)
-                          != 8.0) {
-            fprintf(stderr, "GATE [S8] ROTTO: valore_max non taglia o non"
-                            " dichiara (vlen %zu)\n", vl8);
+
+        /* 2. il budget per voce NON e' una manopola del modello [S9]: il
+         * tetto e' FISSO a 128 byte e lo mette il layer. Un valore lungo
+         * esce troncato, col troncato e i byte_totali VERI accanto */
+        char lunga8[301];
+        memset(lunga8, 'x', 300);
+        lunga8[300] = '\0';
+        char argl8[512];
+        snprintf(argl8, sizeof argl8,
+                 "{\"chiave\":\"secrets/s8-lungo\",\"valore\":\"%s\"}",
+                 lunga8);
+        p8 = tool_e(m8, "ricorda", argl8, &ie8);
+        json_libera(p8);
+        if (ie8) {
+            fprintf(stderr, "GATE [S8] ROTTO: la ricorda del valore lungo\n");
             return 1;
         }
-        printf("     valore_max 4: %zu byte mostrati su 8, troncato vero\n",
-               vl8);
+        p8 = tool_e(m8, "cerca", "{\"query\":\"s8-lungo\"}", &ie8);
+        prima = (p8 && p8->tipo == J_ARR && p8->n > 0) ? p8->figli[0] : NULL;
+        vl8 = 0;
+        v8 = prima ? json_str(json_get(prima, "valore"), &vl8) : NULL;
+        int ok8t = 0;
+        double bt8t = prima ? json_num(json_get(prima, "byte_totali"), &ok8t)
+                            : 0.0;
+        if (ie8 || !v8 || vl8 != 128 || !ok8t || bt8t != 300.0 ||
+                !e_vero(prima, "troncato")) {
+            fprintf(stderr, "GATE [S8] ROTTO: il tetto del layer non taglia"
+                            " a 128 byte o non lo dichiara (vlen %zu su"
+                            " %.0f, troncato %d)\n", vl8,
+                    ok8t ? bt8t : -1.0, prima ? e_vero(prima, "troncato") : 0);
+            return 1;
+        }
+        printf("     300 byte -> %zu mostrati, byte_totali %.0f, troncato"
+               " vero: il tetto e' del layer\n", vl8, bt8t);
         json_libera(p8);
 
         /* 3. con_valori:false torna la forma di sempre (nessun valore) */
@@ -2287,8 +2329,8 @@ int main(void)
     }
 
     /* ---- [S9] due casi d'uso, due cataloghi */
-    printf("[S9] il profilo small non annuncia ne' accetta 'modo':\n"
-           "     il modo si sceglie all'avvio, non per chiamata...\n");
+    printf("[S9] il profilo small non annuncia ne' accetta le manopole:\n"
+           "     ne' 'modo' ne' i budget (valore_max, byte_max)...\n");
     {
         mcp_t *m9 = mcp_apri(NULL, 0, NULL);
         if (!m9) {
@@ -2296,75 +2338,160 @@ int main(void)
             return 1;
         }
 
-        /* 1. nel profilo small il catalogo mostra la faccia small: nessun
-         * 'modo' nello schema, nessuna parola 'addestrata' nella
-         * descrizione, e gli argomenti che quel profilo ha davvero */
+        /* 1. nel profilo small il catalogo serve la faccia small: per
+         * cerca e per apri NESSUNA manopola del budget e nessun 'modo',
+         * nessuna parola 'addestrata', e in sua vece il tetto DICHIARATO
+         * (128 byte, il numero del layer) */
         mcp_modo_imposta(m9, MCP_MODO_SMALL);
         jval_t *p9 = chiama(m9, "{\"jsonrpc\":\"2.0\",\"id\":7,"
                                "\"method\":\"tools/list\"}");
         const jval_t *tl9 = json_get(json_get(p9, "result"), "tools");
-        const jval_t *sc9 = NULL, *de9 = NULL;
-        for (size_t i = 0; tl9 && i < tl9->n; i++) {
-            const char *n9 = json_str(json_get(tl9->figli[i], "name"), NULL);
-            if (n9 && strcmp(n9, "cerca") == 0) {
-                sc9 = json_get(tl9->figli[i], "inputSchema");
-                de9 = json_get(tl9->figli[i], "description");
-            }
-        }
-        if (!sc9 || !de9) {
-            fprintf(stderr, "GATE [S9] ROTTO: senza cerca in tools/list\n");
+        jbuf_t sc9, de9, sa9, da9;
+        if (jbuf_init(&sc9) != 0 || jbuf_init(&de9) != 0 ||
+                jbuf_init(&sa9) != 0 || jbuf_init(&da9) != 0) {
+            fprintf(stderr, "GATE [S9] ROTTO: memoria per gli schemi\n");
             return 1;
         }
-        jbuf_t sch;
-        if (jbuf_init(&sch) != 0 || json_scrivi(&sch, sc9) != 0) {
-            fprintf(stderr, "GATE [S9] ROTTO: schema illeggibile\n");
+        testo_di_tool(&sc9, tl9, "cerca", "inputSchema");
+        testo_di_tool(&de9, tl9, "cerca", "description");
+        testo_di_tool(&sa9, tl9, "apri", "inputSchema");
+        testo_di_tool(&da9, tl9, "apri", "description");
+        json_libera(p9);
+        const char *st9 = sc9.p ? sc9.p : "";
+        const char *dt9 = de9.p ? de9.p : "";
+        const char *st9a = sa9.p ? sa9.p : "";
+        const char *dt9a = da9.p ? da9.p : "";
+        if (!*st9 || !*dt9 || !*st9a || !*dt9a) {
+            fprintf(stderr, "GATE [S9] ROTTO: senza cerca o apri in"
+                            " tools/list\n");
             return 1;
         }
-        const char *st9 = sch.p ? sch.p : "";
+        /* le manopole rimosse: ZERO occorrenze, schema E descrizione,
+         * in entrambe le facce (una manopola annunciata e' una manopola
+         * chiesta: e' il difetto che questa soglia inchioda) */
+        int manopole = (strstr(st9, "valore_max") != NULL) +
+                       (strstr(st9, "byte_max") != NULL) +
+                       (strstr(dt9, "valore_max") != NULL) +
+                       (strstr(dt9, "byte_max") != NULL) +
+                       (strstr(st9a, "byte_max") != NULL) +
+                       (strstr(dt9a, "byte_max") != NULL);
         int modo_nello_schema = strstr(st9, "\"modo\"") != NULL;
-        int valore_max = strstr(st9, "valore_max") != NULL;
-        size_t dl9 = 0;
-        const char *dt9 = json_str(de9, &dl9);
-        char desc[2048];
-        size_t dl = dl9 < sizeof desc - 1 ? dl9 : sizeof desc - 1;
-        memcpy(desc, dt9 ? dt9 : "", dl);
-        desc[dl] = '\0';
-        int addestrata_in_desc = strstr(desc, "addestrata") != NULL;
-        int profilo_small_in_desc = strstr(desc, "profilo small") != NULL;
-        jbuf_libera(&sch);
-        json_libera(p9);
-        if (modo_nello_schema || addestrata_in_desc || !valore_max ||
-                !profilo_small_in_desc) {
-            fprintf(stderr, "GATE [S9] ROTTO: la faccia small di cerca e' "
-                            "sbagliata (modo nello schema %d, addestrata "
-                            "nella descrizione %d, valore_max %d, 'profilo "
-                            "small' %d)\n", modo_nello_schema,
-                    addestrata_in_desc, valore_max, profilo_small_in_desc);
+        int addestrata_in_desc = strstr(dt9, "addestrata") != NULL;
+        int profilo_in_desc = strstr(dt9, "profilo small") != NULL;
+        int tetto_in_desc = (strstr(dt9, "128") != NULL) +
+                            (strstr(dt9a, "128") != NULL);
+        /* gli argomenti che il profilo HA davvero */
+        int arg_cerca = (strstr(st9, "\"query\"") != NULL) +
+                        (strstr(st9, "\"k\"") != NULL) +
+                        (strstr(st9, "\"con_valori\"") != NULL);
+        int arg_apri = (strstr(st9a, "\"chiave\"") != NULL) +
+                       (strstr(st9a, "\"risolvi\"") != NULL);
+        jbuf_libera(&sc9);
+        jbuf_libera(&de9);
+        jbuf_libera(&sa9);
+        jbuf_libera(&da9);
+        if (manopole != 0 || modo_nello_schema || addestrata_in_desc ||
+                !profilo_in_desc || tetto_in_desc != 2 ||
+                arg_cerca != 3 || arg_apri != 2) {
+            fprintf(stderr, "GATE [S9] ROTTO: la faccia small e' sbagliata"
+                            " (manopole %d su 6, 'modo' %d, 'addestrata' %d,"
+                            " 'profilo small' %d, '128' nelle descrizioni"
+                            " %d su 2, argomenti cerca %d su 3, apri %d su"
+                            " 2)\n", manopole, modo_nello_schema,
+                    addestrata_in_desc, profilo_in_desc, tetto_in_desc,
+                    arg_cerca, arg_apri);
             return 1;
         }
-        printf("     small: schema senza 'modo', descrizione senza "
-               "'addestrata', con valore_max: la faccia giusta\n");
+        printf("     small: cerca e apri senza valore_max ne' byte_max,"
+               " senza 'modo', col tetto di 128 byte dichiarato\n");
 
-        /* 2. chi lo manda lo stesso riceve l'errore che insegna DOVE si
-         * sceglie: non un silenzio che finge di aver imparato */
+        /* 2. LA POLITICA, UNA SOLA per tutta la faccia: chi manda lo
+         * stesso una manopola che il profilo non ha riceve l'errore che
+         * INSEGNA — la nomina, dice che decide il layer e il numero — e
+         * non un silenzio che finge di averla girata */
         int ie9 = 0;
-        p9 = tool_e(m9, "cerca", "{\"query\":\"x\","
-                                 "\"modo\":\"addestrata\"}", &ie9);
-        size_t el9 = 0;
-        const char *e9 = p9 ? json_str(json_get(p9, "errore"), &el9) : NULL;
-        int dice_profilo = e9 && strstr(e9, "in questo profilo") != NULL;
-        int dice_avvio = e9 && strstr(e9, "MOTORE_MCP_MODO=addestrata") != NULL;
-        if (!ie9 || !dice_profilo || !dice_avvio) {
-            fprintf(stderr, "GATE [S9] ROTTO: 'modo' nel profilo small non "
-                            "ha ricevuto l'errore che insegna (%s)\n",
-                    e9 ? e9 : "(nessun errore)");
+        static const char *const manopole9[][2] = {
+            { "cerca", "valore_max" },
+            { "cerca", "byte_max" },
+            { "apri",  "byte_max" },
+        };
+        int insegnate = 0;
+        for (size_t i = 0; i < sizeof manopole9 / sizeof manopole9[0]; i++) {
+            char argh[128];
+            if (strcmp(manopole9[i][0], "apri") == 0)
+                snprintf(argh, sizeof argh,
+                         "{\"chiave\":\"s9/nota\",\"%s\":0}",
+                         manopole9[i][1]);
+            else
+                snprintf(argh, sizeof argh, "{\"query\":\"x\",\"%s\":0}",
+                         manopole9[i][1]);
+            p9 = tool_e(m9, manopole9[i][0], argh, &ie9);
+            const char *e9 = p9 ? json_str(json_get(p9, "errore"), NULL)
+                                : NULL;
+            if (ie9 && e9 && strstr(e9, manopole9[i][1]) &&
+                    strstr(e9, "128") && strstr(e9, "layer"))
+                insegnate++;
+            json_libera(p9);
+        }
+        if (insegnate != 3) {
+            fprintf(stderr, "GATE [S9] ROTTO: le manopole mandate lo stesso"
+                            " non ricevono l'errore che insegna (%d su 3)\n",
+                    insegnate);
             return 1;
         }
-        printf("     small: modo=\"addestrata\" -> errore che nomina il "
-               "profilo e l'avvio del server\n");
-        json_libera(p9);
+        printf("     small: valore_max/byte_max -> errore che nomina"
+               " l'argomento, il layer e i 128 byte (3 su 3)\n");
 
-        /* 3. la ricerca normale del profilo small continua a funzionare
+        /* 3. IL TETTO E' 128, e lo decide il layer: un valore di 300 byte
+         * esce troncato a 128 col patto VERO accanto (byte_totali 300,
+         * troncato vero) — nella voce di cerca e nel valore di apri */
+        char lunga9[301];
+        memset(lunga9, 'x', 300);
+        lunga9[300] = '\0';
+        char argl9[512];
+        snprintf(argl9, sizeof argl9,
+                 "{\"chiave\":\"s9lungo/prova\",\"valore\":\"%s\"}", lunga9);
+        p9 = tool_e(m9, "ricorda", argl9, &ie9);
+        json_libera(p9);
+        if (ie9) {
+            fprintf(stderr, "GATE [S9] ROTTO: la ricorda del valore lungo\n");
+            return 1;
+        }
+        p9 = tool_e(m9, "cerca", "{\"query\":\"s9lungo\"}", &ie9);
+        const jval_t *v9 = (p9 && p9->tipo == J_ARR && p9->n > 0)
+                         ? p9->figli[0] : NULL;
+        const char *k9 = v9 ? json_str(json_get(v9, "chiave"), NULL) : NULL;
+        size_t vl9 = 0;
+        const char *val9 = v9 ? json_str(json_get(v9, "valore"), &vl9) : NULL;
+        int okt9 = 0;
+        double bt9 = v9 ? json_num(json_get(v9, "byte_totali"), &okt9) : 0.0;
+        if (ie9 || !k9 || strcmp(k9, "s9lungo/prova") != 0 || !val9 ||
+                vl9 != 128 || !okt9 || bt9 != 300.0 ||
+                !e_vero(v9, "troncato")) {
+            fprintf(stderr, "GATE [S9] ROTTO: la voce di cerca non e'"
+                            " troncata al tetto di 128 (%zu mostrati su"
+                            " %.0f, troncato %d)\n", vl9, okt9 ? bt9 : -1.0,
+                    v9 ? e_vero(v9, "troncato") : 0);
+            return 1;
+        }
+        json_libera(p9);
+        p9 = tool_e(m9, "apri", "{\"chiave\":\"s9lungo/prova\"}", &ie9);
+        vl9 = 0;
+        val9 = p9 ? json_str(json_get(p9, "valore"), &vl9) : NULL;
+        okt9 = 0;
+        bt9 = p9 ? json_num(json_get(p9, "byte_totali"), &okt9) : 0.0;
+        if (ie9 || !val9 || vl9 != 128 || !okt9 || bt9 != 300.0 ||
+                !e_vero(p9, "troncato")) {
+            fprintf(stderr, "GATE [S9] ROTTO: apri non e' troncato al tetto"
+                            " di 128 (%zu mostrati su %.0f)\n", vl9,
+                    okt9 ? bt9 : -1.0);
+            return 1;
+        }
+        json_libera(p9);
+        printf("     small: 300 byte -> 128 mostrati e 300 dichiarati, in"
+               " cerca e in apri: il tetto e' del layer\n");
+
+        /* 4. la ricerca normale del profilo small continua a funzionare
          * (il verbo non e' stato rotto dalla faccia nuova) */
         p9 = tool_e(m9, "ricorda", "{\"chiave\":\"s9/nota\","
                                    "\"valore\":\"trentaquattro\"}", &ie9);
@@ -2374,9 +2501,8 @@ int main(void)
             return 1;
         }
         p9 = tool_e(m9, "cerca", "{\"query\":\"s9\"}", &ie9);
-        const jval_t *v9 = (p9 && p9->tipo == J_ARR && p9->n > 0)
-                         ? p9->figli[0] : NULL;
-        const char *val9 = v9 ? json_str(json_get(v9, "valore"), NULL) : NULL;
+        v9 = (p9 && p9->tipo == J_ARR && p9->n > 0) ? p9->figli[0] : NULL;
+        val9 = v9 ? json_str(json_get(v9, "valore"), NULL) : NULL;
         if (ie9 || !val9 || strcmp(val9, "trentaquattro") != 0) {
             fprintf(stderr, "GATE [S9] ROTTO: la cerca del profilo small non "
                             "trova piu' il valore\n");
@@ -2386,31 +2512,66 @@ int main(void)
                val9);
         json_libera(p9);
 
-        /* 4. i modi PIENI non cambiano: li' 'modo' esiste, e resta la via
-         * di fuga. Due casi d'uso separati, non uno solo per tutti */
+        /* 5. i modi PIENI non cambiano: le tre manopole restano
+         * PUBBLICATE (lo schema) E IN FUNZIONE (il comportamento).
+         * Due casi d'uso separati, non uno solo per tutti */
         mcp_modo_imposta(m9, MCP_MODO_DETERMINISTICO);
         p9 = chiama(m9, "{\"jsonrpc\":\"2.0\",\"id\":8,"
                         "\"method\":\"tools/list\"}");
         tl9 = json_get(json_get(p9, "result"), "tools");
-        sc9 = NULL;
-        for (size_t i = 0; tl9 && i < tl9->n; i++) {
-            const char *n9 = json_str(json_get(tl9->figli[i], "name"), NULL);
-            if (n9 && strcmp(n9, "cerca") == 0)
-                sc9 = json_get(tl9->figli[i], "inputSchema");
-        }
-        int modo_pieno = 0;
-        if (sc9 && jbuf_init(&sch) == 0 && json_scrivi(&sch, sc9) == 0) {
-            modo_pieno = sch.p && strstr(sch.p, "\"modo\"") != NULL;
-            jbuf_libera(&sch);
-        }
-        json_libera(p9);
-        if (!modo_pieno) {
-            fprintf(stderr, "GATE [S9] ROTTO: nei modi pieni 'modo' e' "
-                            "sparito dallo schema di cerca\n");
+        jbuf_t sp9;
+        if (jbuf_init(&sp9) != 0) {
+            fprintf(stderr, "GATE [S9] ROTTO: memoria per lo schema pieno\n");
             return 1;
         }
-        printf("     deterministico: 'modo' resta nello schema (la via di "
-               "fuga non si tocca)\n");
+        testo_di_tool(&sp9, tl9, "cerca", "inputSchema");
+        json_libera(p9);
+        const char *sp = sp9.p ? sp9.p : "";
+        int modo_pieno = strstr(sp, "\"modo\"") != NULL;
+        int vmax_pieno = strstr(sp, "valore_max") != NULL;
+        int bmax_pieno = strstr(sp, "byte_max") != NULL;
+        jbuf_libera(&sp9);
+        if (!modo_pieno || !vmax_pieno || !bmax_pieno) {
+            fprintf(stderr, "GATE [S9] ROTTO: nei modi pieni le manopole"
+                            " sono sparite dallo schema di cerca (modo %d,"
+                            " valore_max %d, byte_max %d)\n",
+                    modo_pieno, vmax_pieno, bmax_pieno);
+            return 1;
+        }
+        /* 5bis. e girano davvero: valore_max 4 taglia la voce a 4 byte su
+         * 13 ("trentaquattro", troncato vero), byte_max 120 fa la forma a
+         * OGGETTO con le omesse dichiarate [M13] */
+        p9 = tool_e(m9, "cerca",
+                    "{\"query\":\"s9/nota\",\"con_valori\":true,"
+                    "\"valore_max\":4}", &ie9);
+        v9 = (p9 && p9->tipo == J_ARR && p9->n > 0) ? p9->figli[0] : NULL;
+        vl9 = 0;
+        val9 = v9 ? json_str(json_get(v9, "valore"), &vl9) : NULL;
+        okt9 = 0;
+        bt9 = v9 ? json_num(json_get(v9, "byte_totali"), &okt9) : 0.0;
+        if (ie9 || !val9 || vl9 != 4 || !okt9 || bt9 != 13.0 ||
+                !e_vero(v9, "troncato")) {
+            fprintf(stderr, "GATE [S9] ROTTO: nei modi pieni valore_max non"
+                            " taglia piu' (vlen %zu su %.0f)\n", vl9,
+                    okt9 ? bt9 : -1.0);
+            return 1;
+        }
+        json_libera(p9);
+        p9 = tool_e(m9, "cerca",
+                    "{\"query\":\"s9/nota\",\"byte_max\":120}", &ie9);
+        const jval_t *tro9 = json_get(p9, "trovate");
+        okt9 = 0;
+        double om9 = json_num(json_get(p9, "omessi"), &okt9);
+        if (ie9 || !tro9 || tro9->tipo != J_ARR || !okt9 || om9 < 0.0) {
+            fprintf(stderr, "GATE [S9] ROTTO: nei modi pieni byte_max non"
+                            " fa piu' la forma a oggetto\n");
+            return 1;
+        }
+        json_libera(p9);
+        printf("     deterministico: 'modo', valore_max e byte_max restano"
+               " nello schema E in funzione\n"
+               "     (voce a %zu byte su %.0f, forma a oggetto con %.0f"
+               " omesse)\n", vl9, bt9, om9);
         mcp_chiudi(m9);
     }
 

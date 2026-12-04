@@ -76,6 +76,18 @@ volte su 31. Il rimedio non e' un prompt migliore: e' togliere il salto.
 
 ### Changed
 
+- **Le manopole del budget escono dalla faccia `small`** `[S9]`: `valore_max`
+  e `byte_max` non sono piu' negli schemi di `cerca` ne' di `apri`, e nel
+  profilo piccolo il budget lo decide il **layer** con un tetto fisso di 128
+  byte per voce, sempre dichiarato (`byte_totali`, `troncato`). Il motivo e'
+  un difetto visto al banco: `valore_max: 0` vuol dire "nessun valore" mentre
+  `byte_max: 0` vuol dire "nessun limite" — due polarita' opposte nello stesso
+  schema, e un modello ha passato davvero lo `0`. Chi le manda lo stesso
+  riceve la stessa politica gia' scelta per `modo`: l'errore che insegna, che
+  nomina l'argomento e dice dove sta la decisione. I modi pieni non cambiano:
+  li' le tre manopole restano pubblicate e in funzione. Il gate `[S9]` lo
+  inchioda (schemi, descrizioni con il tetto dichiarato, 300 byte -> 128,
+  manopola rifiutata 3 su 3, profilo pieno intatto).
 - **Due casi d'uso, due cataloghi** `[S9]`: il profilo `small` non annuncia
   piu' l'argomento `modo` su `cerca` (schema senza `modo`, descrizione senza
   la parola "addestrata", tabella `FACCIA_SMALL[]`), e se `modo` arriva lo

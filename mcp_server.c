@@ -177,9 +177,9 @@
  *       sceglie male (48 chiamate su 48, 30 col verbo sbagliato): il
  *       catalogo e' superficie di decisione, e la superficie si paga
  *       in token sbagliati. Il profilo small serve TRE verbi soli —
- *       cerca (la ricerca permissiva [M16]), apri (il valore esatto
- *       col budget in byte: get e sbircia FUSI in un verbo solo,
- *       byte_max 0 = tutto il valore) e ricorda (la put) — e
+ *       cerca (la ricerca permissiva [M16]), apri (il valore esatto, col
+ *       tetto di 128 byte deciso dal layer [S9]: get e sbircia FUSI in un
+ *       verbo solo) e ricorda (la put) — e
  *       tools/list ne elenca esattamente tre. Gli altri DIECI
  *       restano compilati e serviti solo in profilo pieno: get,
  *       tutto_di, chiedi, intervallo, presente, del, avanza, audit,
@@ -365,9 +365,11 @@
  *       13/48 campioni (0.5B), 38/48 (1.5B), 47/48 (3B). Quindi:
  *       (1) `cerca` RISPONDE: porta `valore` per le prime voci, troncato
  *           al budget dichiarato (`valore_max`, default 128 byte, tetto
- *           4096) e col patto di [M12] sempre scritto — `byte_totali` e
- *           `troncato` per voce. Acceso DI DEFAULT NEL MODO SMALL (dove
- *           il secondo salto non si fa) e spento nei modi pieni, dove la
+ *           4096) NEI MODI PIENI — nel profilo small il budget e' fisso a
+ *           128 byte e lo decide il layer [S9] — e col patto di [M12]
+ *           sempre scritto: `byte_totali` e `troncato` per voce. Acceso
+ *           DI DEFAULT NEL MODO SMALL (dove il secondo salto non si fa)
+ *           e spento nei modi pieni, dove la
  *           risposta resta identica a prima byte per byte: chi vuole i
  *           valori lo dice (`con_valori`). Un protocollo a due salti
  *           chiesto a un modello piccolo e' un protocollo che non si
@@ -381,7 +383,9 @@
  *           silenzio e' onesto, l'invenzione no. Con `risolvi:false` si
  *           torna all'apertura esatta.
  *       LIMITI DICHIARATI: i valori in risposta costano byte di contesto
- *       (il budget lo dice, `byte_max` lo taglia); la risoluzione
+ *       (il budget lo dice, `byte_max` lo taglia nei modi pieni; nel
+ *       profilo small il tetto e' fisso a 128 byte e lo dichiara [S9]);
+ *       la risoluzione
  *       permissiva puo' aprire la chiave SBAGLIATA — per questo dichiara
  *       la confidenza e non inventa mai un valore; e resta vero che la
  *       ricerca e' per forma, non per significato: nessuna delle due
@@ -394,22 +398,50 @@
  *       `cerca` e' un invito a chiederlo — misurato nella fase 4
  *       (`francescoseragni/ddbb-fase4`): il 3B ha chiesto
  *       `modo:"addestrata"` 49 volte su 126 chiamate, e ogni giro si
- *       paga. Quindi:
+ *       paga. E le MANOPOLE DEI BUDGET sono lo STESSO difetto con un
+ *       altro nome: `valore_max` documenta 0 come "nessun valore" mentre
+ *       `byte_max` documenta 0 come "nessun limite" — due polarita'
+ *       opposte nello stesso schema non sono una manopola, sono un
+ *       footgun; e dal banco e' passato davvero un `valore_max: 0`
+ *       credendo di spegnere il valore. Nel profilo small la decisione
+ *       sta nel LAYER, non nel modello. Quindi:
  *       (1) nel profilo small `tools/list` serve la FACCIA SMALL di
- *           `cerca` (tabella `FACCIA_SMALL[]`): nessun `modo` nello
- *           schema, nessuna parola "addestrata" nella descrizione, e gli
- *           argomenti che quel profilo ha davvero. Chi non compare nella
- *           tabella ha una faccia sola;
- *       (2) se `modo` arriva LO STESSO, la risposta e' l'errore che
- *           INSEGNA dove si sceglie (l'avvio del server), non un silenzio
- *           che finge di aver imparato;
- *       (3) nei modi PIENI nulla cambia: li' `modo` esiste, ed e' la via
- *           di fuga per confrontare `esatta` e `addestrata` sullo stesso
- *           db. Due casi d'uso separati, non uno solo per tutti.
+ *           `cerca` (tabella `FACCIA_SMALL[]`) e la faccia unica di
+ *           `apri`: nessun `modo`, nessun `valore_max`, nessun
+ *           `byte_max` nello schema, nessuna parola "addestrata" nella
+ *           descrizione, e gli argomenti che quel profilo ha davvero.
+ *           Chi non compare nella tabella ha una faccia sola (ed e' il
+ *           caso di `apri` e `ricorda`, serviti SOLO qui: la loro
+ *           descrizione e' gia' quella del profilo);
+ *       (2) nel profilo small il budget lo decide il LAYER [M12]: tetto
+ *           FISSO di `SMALL_TETTO_BYTE` (128) byte per voce di `cerca` e
+ *           per il valore di `apri`, sempre col patto dichiarato —
+ *           `byte_totali` e `troncato` non si omettono mai. Il modello
+ *           non gira la manopola perche' la manopola non c'e';
+ *       (3) LA POLITICA PER CHI LE MANDA LO STESSO — UNA SOLA, per tutta
+ *           la faccia: l'errore che INSEGNA [M14]. `modo`, `valore_max` e
+ *           `byte_max` in profilo small nominano l'argomento e dicono
+ *           DOVE sta la decisione (per `modo` l'avvio del server, per i
+ *           budget il layer, 128 byte fissi). Il perche' contro il
+ *           silenzio indulgente: [M14] concede l'indulgenza ai
+ *           SIGNIFICATI, e un budget che il profilo non ha non ha un
+ *           significato da interpretare — ignorarlo in silenzio
+ *           lascerebbe il modello convinto di aver girato una manopola
+ *           che non esiste, e il giro dopo la rigirerebbe. L'errore costa
+ *           UN giro una volta e insegna per sempre;
+ *       (4) nei modi PIENI nulla cambia: li' `modo`, `valore_max` e
+ *           `byte_max` esistono, ed e' la via di fuga per confrontare
+ *           `esatta` e `addestrata` e per pagare il contesto che si
+ *           vuole. Due casi d'uso separati, non uno solo per tutti.
  *       LIMITI: la faccia e' una tabella a mano — un verbo nuovo che
  *       cambia argomenti nel profilo small va aggiunto li', e il gate
- *       [S9] lo inchioda per uguaglianza (schema senza `modo`, con
- *       `valore_max`, descrizione senza "addestrata").
+ *       [S9] lo inchioda per uguaglianza: schemi senza `modo`, senza
+ *       `valore_max`, senza `byte_max` (`query`/`k`/`con_valori` per
+ *       `cerca`, `chiave`/`risolvi` per `apri`), descrizioni senza
+ *       "addestrata" e senza le due manopole, il tetto 128 provato su un
+ *       valore di 300 byte (128 mostrati, byte_totali 300, troncato
+ *       vero), e nei modi pieni le tre manopole ancora pubblicate e
+ *       ancora in funzione.
  *
  * =====================================================================
  * OBITUARIO: COSA NON E' UN TOOL, E PERCHE'
@@ -470,6 +502,12 @@
 #define INTERVALLO_K_MAX   64  /* il cap del batch: token, non RAM   */
 #define PRESENTE_BATCH_MAX  256
 #define TTL_FINESTRA       4096 /* N_TICK del motore: oltre, rifiuto */
+
+/* [S9] il tetto del valore nel profilo small: NON e' un default, e' la
+ * decisione del LAYER [M12]. Una costante sola, letta dalle due facce
+ * del profilo (la voce di `cerca` e il valore di `apri`): due copie
+ * sarebbero due tetti che si allontanano. */
+#define SMALL_TETTO_BYTE   128
 
 /* ------------------------------------- [S] la ricerca addestrata */
 
@@ -1017,6 +1055,35 @@ static void payload_errore_arg(jbuf_t *out, const char *nome,
     jbuf_num(out, (double)-32602);
     JBUF_LIT(out, "}");
 }
+
+/* [S9] LA MANOPOLA CHE IL PROFILO SMALL NON HA. La politica e' UNA per
+ * tutta la faccia, `modo` compreso: chi manda lo stesso un argomento che
+ * questo profilo non pubblica riceve l'errore che INSEGNA [M14] — nomina
+ * l'argomento e dice DOVE sta la decisione — e non un silenzio che lo
+ * lascia convinto di aver girato una manopola che non esiste (il giro
+ * dopo la rigirerebbe, e ogni giro si paga [S9](3)).
+ * Il silenzio indulgente e' quello di [M14] sui SIGNIFICATI: un budget che
+ * il profilo non ha non ha un significato da interpretare.
+ * Ritorna 1 se l'errore e' stato scritto (il tool esce), 0 se l'argomento
+ * non c'e' (il chiamante prosegue col tetto del layer). */
+static int manopola_vietata_small(jbuf_t *out, const jval_t *arg,
+                                  const char *nome, const char *cosa)
+{
+    const jval_t *v = json_get(arg, nome);
+    if (!v)
+        return 0;
+    payload_errore_arg(out, nome, cosa, v);
+    return 1;
+}
+
+/* la frase che spiega "dove sta la decisione" per le due manopole del
+ * valore: l'argomento cambia (budget della risposta o della voce), il
+ * rimedio e il numero no — 128 byte fissi, decisi dal layer [S9](2) */
+#define SMALL_MANOPOLA_COSA \
+    "assente in questo profilo: il budget lo decide il layer, con un" \
+    " tetto FISSO di 128 byte, e il troncato con byte_totali lo dichiara" \
+    " sempre; per girarla si avvia il server con" \
+    " MOTORE_MCP_MODO=deterministico o =addestrata"
 
 /* [M14] la stringa required: torna il valore col suo len, NULL =
  * l'errore che insegna e' gia' scritto nel payload. Anche "arguments"
@@ -2388,22 +2455,39 @@ static int tool_cerca(mcp_t *s, const jval_t *arg, jbuf_t *out)
                    1.0, (double)CERCA_K_MAX, 0,
                    (double)CERCA_K_DEFAULT, &kd) != 0)
         return 1;
-    double bd = 0;
-    if (arg_intero(out, arg, "byte_max",
-                   "un intero 0..1048576 (0 = nessun limite)",
-                   0.0, 1048576.0, 0, 0.0, &bd) != 0)
-        return 1;
     size_t k = (size_t)kd;
-    /* [S8] il valore in risposta: acceso nel modo small (dove il secondo
-     * salto non si fa) e spento nei modi pieni, dove la risposta resta
-     * identica a prima byte per byte. valore_max e' il budget per voce. */
-    double vmax = 0;
-    if (arg_intero(out, arg, "valore_max",
-                   "un intero 0..4096 (0 = nessun valore)",
-                   0.0, 4096.0, 0, 128.0, &vmax) != 0)
-        return 1;
+    /* [S7][S9] il modo si legge UNA volta e decide anche la FACCIA: nel
+     * profilo small il budget lo mette il layer, e le due manopole non
+     * esistono — chi le manda lo stesso riceve l'errore che insegna. */
+    int modo_db = mcp_modo(s);
+    int small = (modo_db == MCP_MODO_SMALL);
+    double bd = 0;                   /* budget della risposta [M13] */
+    double vmax = 0;                 /* budget per voce [S8]        */
+    if (small) {
+        if (manopola_vietata_small(out, arg, "byte_max",
+                                   SMALL_MANOPOLA_COSA) ||
+                manopola_vietata_small(out, arg, "valore_max",
+                                       SMALL_MANOPOLA_COSA))
+            return 1;
+        bd = 0.0;                    /* nessun budget chiesto: la
+                                      * risposta e' bounded per tetto */
+        vmax = (double)SMALL_TETTO_BYTE;
+    } else {
+        if (arg_intero(out, arg, "byte_max",
+                       "un intero 0..1048576 (0 = nessun limite)",
+                       0.0, 1048576.0, 0, 0.0, &bd) != 0)
+            return 1;
+        /* [S8] il valore in risposta: acceso nel modo small (dove il
+         * secondo salto non si fa) e spento nei modi pieni, dove la
+         * risposta resta identica a prima byte per byte. valore_max e' il
+         * budget per voce. */
+        if (arg_intero(out, arg, "valore_max",
+                       "un intero 0..4096 (0 = nessun valore)",
+                       0.0, 4096.0, 0, 128.0, &vmax) != 0)
+            return 1;
+    }
     size_t valore_max = (size_t)vmax;
-    int con_valori = (mcp_modo(s) == MCP_MODO_SMALL) ? 1 : 0;
+    int con_valori = small ? 1 : 0;
     {
         const jval_t *jc = json_get(arg, "con_valori");
         if (jc) {
@@ -2422,7 +2506,6 @@ static int tool_cerca(mcp_t *s, const jval_t *arg, jbuf_t *out)
      * un errore che insegna, non un silenzio che finge obbedienza. Nel
      * modo addestrata il modo c'e' sempre, quindi la risposta e' sempre
      * la forma a OGGETTO: la promessa va dichiarata a ogni giro. */
-    int modo_db = mcp_modo(s);
     int addestrata = (modo_db == MCP_MODO_ADDESTRATA);
     int con_modo = addestrata;
     {
@@ -2431,15 +2514,15 @@ static int tool_cerca(mcp_t *s, const jval_t *arg, jbuf_t *out)
          * un argomento per chiamata. Chi lo manda lo stesso riceve
          * l'errore che insegna dove si sceglie, non un silenzio che
          * finge di aver imparato. */
-        if (jm && modo_db == MCP_MODO_SMALL) {
+        if (jm && small) {
             payload_errore_arg(out, "modo",
                                "assente in questo profilo: il modo small non "
                                "ha un lessico e non impara, quindi non c'e' "
                                "niente da scegliere (per il modo addestrata "
                                "si avvia il server con "
                                "MOTORE_MCP_MODO=addestrata; gli argomenti di "
-                               "questa ricerca sono query, k, byte_max, "
-                               "con_valori, valore_max)",
+                               "questa ricerca sono query, k, con_valori — "
+                               "il budget lo decide il layer: 128 byte)",
                                jm);
             return 1;
         }
@@ -2609,8 +2692,10 @@ typedef struct {
 static const gemello_t GEMELLI[] = {
     /* dai verbi del profilo pieno al gemello del modo small... */
     { "put",        "ricorda", "scrive chiave, valore e ttl" },
-    { "get",        "apri",    "il valore esatto; byte_max 0 = tutto" },
-    { "sbircia",    "apri",    "il valore bounded: byte_max e' il budget" },
+    { "get",        "apri",    "il valore esatto, col tetto di 128 byte"
+                               " deciso dal layer" },
+    { "sbircia",    "apri",    "il valore bounded: il tetto di 128 byte e'"
+                               " gia' del layer" },
     { "tutto_di",   "apri",    "il valore bounded (scadenza e vicini no)" },
     { "chiedi",     "cerca",   "le chiavi che contengono le parole, con la"
                                " confidenza" },
@@ -2673,10 +2758,14 @@ static void payload_errore_profilo(const mcp_t *s, jbuf_t *out,
     JBUF_LIT(out, "}");
 }
 
-/* [M17] apri: il valore esatto col budget in byte. get e sbircia FUSI
- * in un verbo solo (il catalogo small non ha spazio per due): byte_max
- * 0 = tutto il valore (il gesto di get), altrimenti i primi byte_max
- * byte col patto dichiarato [M12] — byte_totali e troncato SEMPRE. */
+/* [M17][S9] apri: il valore esatto. get e sbircia FUSI in un verbo solo
+ * (il catalogo small non ha spazio per due); il budget NON e' una
+ * manopola del modello: il tetto e' FISSO (SMALL_TETTO_BYTE, 128) e lo
+ * decide il layer, col patto dichiarato [M12] — byte_totali e troncato
+ * sempre. Chi manda `byte_max` lo stesso riceve l'errore che insegna:
+ * questa e' la faccia UNICA del verbo, quindi il profilo e' sempre small
+ * e il ramo si vede dal modo (il giorno che `apri` entrasse nei modi
+ * pieni, la manopola tornerebbe da sola). */
 static int tool_apri(mcp_t *s, const jval_t *arg, jbuf_t *out)
 {
     size_t kl = 0;
@@ -2684,10 +2773,16 @@ static int tool_apri(mcp_t *s, const jval_t *arg, jbuf_t *out)
     if (!chiave)
         return 1;
     double bd = 0;
-    if (arg_intero(out, arg, "byte_max",
-                   "un intero 0..1048576 (0 = tutto il valore)",
-                   0.0, 1048576.0, 0, 0.0, &bd) != 0)
+    if (mcp_modo(s) == MCP_MODO_SMALL) {
+        if (manopola_vietata_small(out, arg, "byte_max",
+                                   SMALL_MANOPOLA_COSA))
+            return 1;
+        bd = (double)SMALL_TETTO_BYTE;   /* il tetto e' del layer */
+    } else if (arg_intero(out, arg, "byte_max",
+                          "un intero 0..1048576 (0 = tutto il valore)",
+                          0.0, 1048576.0, 0, 0.0, &bd) != 0) {
         return 1;
+    }
     /* [S8] la risoluzione: se la chiave esatta non c'e' si cerca con lo
      * STESSO scorer di `cerca` e si apre il migliore, DICHIARANDOLO. Il
      * modello piccolo scrive `asana-renewal` e la chiave vera e'
@@ -3031,10 +3126,11 @@ static const tool_t CATALOGO[] = {
   "(casefold, separatori unificati, sottostringa, refuso di un "
   "carattere), NON per significato: i sinonimi restano fuori. "
   "NEL MODO SMALL LA RISPOSTA PORTA ANCHE IL VALORE delle prime voci "
-  "(valore, byte_totali, troncato; budget per voce in valore_max, "
-  "default 128 byte): un modello piccolo non fa il secondo salto, "
-  "quindi il primo deve bastare. Nei modi pieni i valori non arrivano "
-  "salvo con_valori:true.",
+  "(valore, byte_totali, troncato) col tetto FISSO di 128 byte deciso "
+  "dal layer: in quel profilo valore_max e byte_max non esistono, e chi "
+  "li manda riceve l'errore che insegna. Un modello piccolo non fa il "
+  "secondo salto, quindi il primo deve bastare. Nei modi pieni i valori "
+  "non arrivano salvo con_valori:true (e li' le due manopole ci sono).",
   "{\"type\":\"object\",\"properties\":{"
   "\"query\":{\"type\":\"string\"},"
   "\"k\":{\"type\":\"integer\",\"description\":"
@@ -3081,13 +3177,17 @@ static const tool_t CATALOGO[] = {
   tool_dimentica },
 
 /* [M17] i due verbi che esistono SOLO nel profilo small: il banco
- * prova entrambi i profili, e tools/list non mente mai su cosa serve */
+ * prova entrambi i profili, e tools/list non mente mai su cosa serve.
+ * [S9] Per questo la loro descrizione E' la faccia del profilo: nessuna
+ * manopola del budget (la decide il layer, 128 byte fissi), e chi la
+ * manda lo stesso riceve l'errore che insegna. */
 { "apri",
-  "Il valore ESATTO di una chiave, col budget in byte: il verbo unico "
-  "del profilo small (get e sbircia insieme). byte_max (intero "
-  "0..1048576, default 0 = tutto il valore) limita quanto valore "
-  "entra: con un budget torna l'anteprima e il patto DICHIARATO — "
-  "byte_totali (la dimensione vera) e troncato vero/falso, sempre. "
+  "Il valore ESATTO di una chiave: il verbo unico "
+  "del profilo small (get e sbircia insieme). Il valore e' BOUNDED dal "
+  "layer: i primi 128 byte, col patto DICHIARATO — "
+  "byte_totali (la dimensione vera) e troncato vero/falso, sempre. Qui "
+  "il budget non si chiede: un modello piccolo non gira manopole, e il "
+  "tetto lo mette il layer. "
   "Se la chiave esatta non c'e', la RISOLVE con la stessa ricerca di "
   "cerca (namespace omesso, maiuscole, un refuso) e lo DICHIARA: "
   "risolto_da (cio' che hai chiesto) e confidenza (0..1). Sotto soglia, "
@@ -3096,8 +3196,6 @@ static const tool_t CATALOGO[] = {
   "solo; cerca serve a vedere le alternative.",
   "{\"type\":\"object\",\"properties\":{"
   "\"chiave\":{\"type\":\"string\"},"
-  "\"byte_max\":{\"type\":\"integer\",\"description\":"
-  "\"byte del valore da mostrare (0..1048576; 0 = tutto)\"},"
   "\"risolvi\":{\"type\":\"boolean\",\"description\":"
   "\"risolvi la chiave permissivamente se non esiste (default true)\"}"
   "},\"required\":[\"chiave\"]}",
@@ -3128,10 +3226,17 @@ static const tool_t CATALOGO[] = {
  * Misurato nella fase 4 (`francescoseragni/ddbb-fase4`): con lo schema che
  * pubblicava `modo`, il 3B ha chiesto `modo:"addestrata"` 49 volte su 126
  * chiamate; l'errore che insegna lo salvava, ma il costo era reale.
+ * Le MANOPOLE DEL BUDGET sono lo stesso difetto con un altro nome:
+ * `valore_max: 0` vuol dire "nessun valore" e `byte_max: 0` vuol dire
+ * "nessun limite" — due polarita' opposte nello stesso schema, e dal banco
+ * un modello ha passato davvero lo 0 credendo di spegnere il valore. Qui il
+ * budget lo decide il layer con un tetto FISSO (SMALL_TETTO_BYTE, 128): la
+ * manopola non si annuncia e non si gira.
  *
  * Qui c'e' solo cio' che CAMBIA nel profilo small: chi non compare ha una
  * faccia sola. Regola: se un argomento non esiste in questo profilo, non si
- * annuncia; se arriva lo stesso, l'errore dice dove si sceglie (l'avvio). */
+ * annuncia; se arriva lo stesso, l'errore dice dove si sceglie (l'avvio del
+ * server per `modo`, il layer con i suoi 128 byte per i budget). */
 typedef struct {
     const char *nome;
     const char *descrizione;
@@ -3144,28 +3249,23 @@ static const faccia_t FACCIA_SMALL[] = {
   "chiavi che li contengono ANCHE quando il namespace e' omesso, "
   "storpiato o assente (un refuso di un carattere passa). Torna fino a "
   "k voci (intero 1..32, default 5) e OGNUNA PORTA IL VALORE: valore, "
-  "byte_totali (la dimensione vera) e troncato vero/falso, col budget "
-  "per voce in valore_max (0..4096, default 128 byte). Qui il secondo "
+  "byte_totali (la dimensione vera) e troncato vero/falso. Il valore e' "
+  "BOUNDED dal layer con un tetto FISSO di 128 byte: qui il budget non "
+  "si chiede (un modello piccolo non gira manopole) e il troncato lo "
+  "dichiara sempre. Qui il secondo "
   "salto non serve: la prima risposta basta. Ogni voce dichiara la "
   "confidenza 0..1 (mai 1.0: quello e' della chiave esatta). Nessun "
-  "risultato = array vuoto (silenzio onesto). byte_max (intero "
-  "0..1048576, 0 = nessun limite) e' il budget della risposta: le voci "
-  "che non ci stanno si OMETTONO e si contano (omessi). LIMITI: cerca "
+  "risultato = array vuoto (silenzio onesto). LIMITI: cerca "
   "per FORMA, non per significato: i sinonimi restano fuori. Gli "
-  "argomenti sono query, k, byte_max, con_valori, valore_max: questo "
+  "argomenti sono query, k, con_valori: questo "
   "profilo non pesa i token con un lessico imparato, e non ha nessun "
   "argomento per chiederlo.",
   "{\"type\":\"object\",\"properties\":{"
   "\"query\":{\"type\":\"string\"},"
   "\"k\":{\"type\":\"integer\",\"description\":"
   "\"max nomi (1..32; default 5)\"},"
-  "\"byte_max\":{\"type\":\"integer\",\"description\":"
-  "\"budget della risposta in byte (0..1048576; 0 = nessun limite)\"},"
   "\"con_valori\":{\"type\":\"boolean\",\"description\":"
-  "\"porta il valore delle voci (default: true in questo profilo)\"},"
-  "\"valore_max\":{\"type\":\"integer\",\"description\":"
-  "\"budget in byte del valore di ogni voce (0..4096; default 128; "
-  "0 = nessun valore)\"}"
+  "\"porta il valore delle voci (default: true in questo profilo)\"}"
   "},\"required\":[\"query\"]}" },
 };
 
