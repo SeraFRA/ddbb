@@ -31,11 +31,21 @@ import json
 import os
 import random
 import subprocess
+import sys
 import tempfile
 import threading
 from typing import Any, Dict, List, Tuple
 
 from gbench.runners.eval_suites.base import run_eval_suite
+
+# Il righello vive in banco/righello.py: UNA fonte sola per il punteggio della
+# corsa e per il ri-punteggio dei result salvati (strumenti/bench/
+# ripunteggia.py). gbench mette gia' la cartella dei plugin in sys.path quando
+# carica questo file da --eval-plugins-dir; la riga sotto serve al secondo
+# caricatore, quello del riepilogo del kernel, che apre il file per percorso
+# (spec_from_file_location) e quel favore non lo fa.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import righello  # noqa: E402  (l'ordine e' imposto dalla riga sopra)
 
 PILLAR = "7. DDBB EXTERNAL MEMORY (custom)"
 
@@ -326,8 +336,13 @@ def run_ddbb_memory(model_name: str, base_url: str, concurrency: int,
         pass  # il filo si chiude DOPO la corsa (l'executor lo usa)
 
     def _eval(risposta: str, gold: str) -> bool:
-        return bool(risposta and gold.strip().lower()
-                    in risposta.strip().lower())
+        # Il righello sta in banco/righello.py: la regola di sempre (il gold
+        # letterale) PIU' la data letta in qualunque grafia. Prima era
+        # `gold in risposta` e basta, e in fase 5 ha contato sbagliati 32
+        # campioni su 50 che avevano il valore esatto davanti — il numero
+        # era del righello, non del modello. Nota l'ordine: qui il banco
+        # passa (risposta, gold), il modulo vuole (gold, risposta).
+        return righello.corretto_con_date(gold, risposta)
 
     async def _executor(nome: str, args: Dict[str, Any]) -> str:
         # gbench attende una coroutine: l'executor e' async; il filo MCP

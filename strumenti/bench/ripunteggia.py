@@ -1,25 +1,23 @@
 # -*- coding: utf-8 -*-
-"""ripunteggia.py — rimisura l'accuracy con un confronto giusto per le date.
+"""ripunteggia.py — rilegge i result GIA' salvati e rifa' il conto delle date.
 
-Il banco (banco/ddbb_memory.py, `_eval`) decide "corretto" con
-`gold.lower() in risposta.lower()`: un confronto letterale. Va bene per una
-password, non per una data — un modello che risponde "The Asana subscription
-will renew on January 14, 2027" ha risposto GIUSTO contro il gold
-"2027-01-14", e il confronto letterale lo conta sbagliato.
+Dal 2 dicembre il righello vive in banco/righello.py e il banco lo usa DENTRO
+la corsa (`_eval`): i punteggi nuovi nascono gia' giusti per le date. Questo
+strumento serve al passato — a rimisurare le corse fatte PRIMA, senza costare
+un token di GPU: riapre i result JSON, ricalcola "corretto" con la stessa
+regola e mette i due numeri uno accanto all'altro, col test del segno contro
+il braccio del contesto pieno.
 
-Che differenza fa, misurata (fase 5): su 50 campioni sbagliati in tre modelli,
-32 avevano il valore esatto gia' nella risposta-tool e hanno risposto in prosa.
-Quindi il numero che si legge non e' (solo) il modello: e' il righello.
-
-Questo strumento NON tocca il banco (i punteggi ufficiali restano quelli) e non
-ricorre a nessun modello: rilegge i result JSON gia' salvati e ricalcola
-"corretto" con una regola piu' onesta, SOLO per le date:
-
-  corretto  =  il gold compare letteralmente nella risposta      (regola di
+  corretto  =  il gold compare letteralmente nella risposta   (regola di
                sempre, invariata per password, chiavi, nomi),  OPPURE
                il gold e' una data (YYYY-MM-DD) e la risposta nomina
                lo stesso giorno in un'altra forma ("January 14, 2027",
                "14 January 2027", "01/14/2027", "14/01/2027").
+
+Perche' conta: su 50 campioni sbagliati in tre modelli (fase 5), 32 avevano il
+valore esatto gia' nella risposta-tool e hanno risposto in prosa. La "vittoria"
+del 3B in fase 4 (41/48 contro 32/48, p=0,006) diventa un pareggio (44/48
+contro 44/48).
 
 Le date sono l'unico caso in cui la parafrasi e' legittima: un valore e' un
 valore, ma una data ha piu' grafie. Tutto il resto resta severo — un refuso in
@@ -39,57 +37,16 @@ import glob
 import json
 import math
 import os
-import re
 import sys
 
-MESI = {m: i + 1 for i, m in enumerate(
-    ["january", "february", "march", "april", "may", "june", "july",
-     "august", "september", "october", "november", "december"])}
-MESI.update({m[:3]: i + 1 for m, i in zip(MESI, list(MESI.values()))})
-
-ISO = re.compile(r"(\d{4})-(\d{2})-(\d{2})")
-MESE_PRIMA = re.compile(r"\b(" + "|".join(MESI) + r")\.?\s+(\d{1,2})"
-                        r"(?:st|nd|rd|th)?,?\s+(\d{4})")
-GIORNO_PRIMA = re.compile(r"\b(\d{1,2})(?:st|nd|rd|th)?\s+(" +
-                          "|".join(MESI) + r")\.?,?\s+(\d{4})")
-NUMERICA = re.compile(r"\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})\b")
-
-
-def date_nella_risposta(testo: str) -> set:
-    """Tutte le date nominate, come terne (anno, mese, giorno)."""
-    t = testo.lower()
-    trovate = set()
-    for a, m, g in ISO.findall(t):
-        trovate.add((int(a), int(m), int(g)))
-    for nome, giorno, anno in MESE_PRIMA.findall(t):
-        trovate.add((int(anno), MESI[nome], int(giorno)))
-    for giorno, nome, anno in GIORNO_PRIMA.findall(t):
-        trovate.add((int(anno), MESI[nome], int(giorno)))
-    for a, b, anno in NUMERICA.findall(t):
-        uno, due = int(a), int(b)
-        # mese/giorno o giorno/mese: la grafia e' ambigua, si accettano
-        # entrambe le letture — il banco non sa in che paese e' nato il gold
-        trovate.add((int(anno), uno, due))
-        trovate.add((int(anno), due, uno))
-    return trovate
-
-
-def corretto_a_mano(gold: str, risposta: str) -> bool:
-    """La regola di sempre: il gold compare letteralmente."""
-    g = (gold or "").strip().lower()
-    return bool(g) and g in (risposta or "").strip().lower()
-
-
-def corretto_con_date(gold: str, risposta: str) -> bool:
-    """La regola di sempre, piu' la data letta in qualunque grafia."""
-    if corretto_a_mano(gold, risposta):
-        return True
-    g = (gold or "").strip()
-    m = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", g)
-    if not m:
-        return False
-    attesa = (int(m.group(1)), int(m.group(2)), int(m.group(3)))
-    return attesa in date_nella_risposta(risposta or "")
+# Il righello NON vive piu' qui: vive in banco/righello.py, e questo file ne e'
+# il secondo lettore (il primo e' `_eval` del banco). Una regola sola, due
+# lettori — il gate strumenti/prova-righello.py inchioda che sia la STESSA
+# funzione e non due copie d'accordo per caso.
+_RADICE = os.path.dirname(os.path.dirname(os.path.dirname(
+    os.path.abspath(__file__))))
+sys.path.insert(0, os.path.join(_RADICE, "banco"))
+from righello import corretto_a_mano, corretto_con_date  # noqa: E402
 
 
 def _segno(solo_a: int, solo_b: int) -> float:
@@ -128,7 +85,8 @@ def confronta(percorso: str, nome: str) -> None:
     for i in sorted(e):
         if i % 2 == 1 and (i - 1) in e:
             coppie.append((e[i - 1], e[i]))
-    print(f"\n{ nome }")
+    print()
+    print(f"{ nome }")
     for chiave, etichetta in (("ufficiale", "ufficiale (letterale)"),
                               ("date", "con le date")):
         a = sum(1 for v in ddbb.values() if v[chiave])

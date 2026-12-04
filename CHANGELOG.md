@@ -14,6 +14,27 @@ mai quella di un LLM.
 
 ## [Unreleased]
 
+- **Il righello sbagliava i mesi: i numeri pubblicati erano piu' bassi del
+  dovuto** (3-12). Lo strumento che ri-punteggiava le corse con le date lette
+  in qualunque grafia mappava le abbreviazioni **sfasate di un mese**: `i` era
+  gia' il numero del mese e ci sommava uno, quindi `jan` finiva su febbraio e
+  `dec` sul tredicesimo; `may`, che e' anche la propria abbreviazione, si
+  sovrascriveva da sola e finiva su **giugno**. Effetto misurato sui dati veri:
+  "May 1st, 2027" contro il gold `2027-05-01` contava sbagliato, un campione
+  per modello in entrambe le fasi. Numeri riparati: fase 4 ddbb **45,83 /
+  89,58 / 91,67%** (erano 43,75 / 87,50 / 91,67), fase 5 ddbb **70,83 / 93,75
+  / 93,75%** contro il contesto pieno **79,17 / 83,33 / 91,67%**. Il righello
+  ora vive in `banco/righello.py`, **fonte sola** per il banco (dentro la
+  corsa, `_eval`) e per il ri-punteggio dei result salvati, e ha il suo gate
+  `strumenti/prova-righello.py` — 16 casi con esito atteso dichiarato, mese
+  abbreviato compreso, piu' il controllo che i due lettori usino la **stessa**
+  funzione. La storia completa, incluso il falso positivo che il bug poteva
+  regalare, e' nel registro dei post mortem.
+- **Il conteggio del recupero, misurato e non a memoria**: il righello
+  riparato recupera **30 su 50** campioni sbagliati nella fase 5 (la lettura a
+  mano dei transcript ne aveva contati 32). Il numero che resta in faccia e'
+  quello riproducibile dal comando, ed e' piu' severo della lettura a mano.
+
 La fase 3 ha misurato il difetto vero del modo `small`: **il secondo salto**.
 Un modello piccolo non apre la chiave che ha appena trovato — la 1.5B ha
 fatto 57 ricerche e zero aperture, la 0.5B ha aperto il nome sbagliato 31
@@ -29,12 +50,14 @@ volte su 31. Il rimedio non e' un prompt migliore: e' togliere il salto.
   il contrario: su 50 campioni sbagliati nei tre modelli, **32 avevano il
   valore esatto nella risposta-tool** e avevano risposto in prosa ("January
   14, 2027" contro il gold `2027-01-14`). Riscrivendo il giudizio con le date
-  lette in qualunque grafia (`strumenti/bench/ripunteggia.py`, che NON tocca i
-  punteggi ufficiali): ddbb **43,75 / 87,50 / 91,67%** contro il contesto pieno
-  **79,17 / 83,33 / 91,67%**; la "vittoria" della fase 4 sul 3B
+  lette in qualunque grafia (`strumenti/bench/ripunteggia.py`, che allora NON
+  toccava i punteggi ufficiali — dal 3-12 il righello sta alla fonte e li tocca:
+  vedi la voce in testa): ddbb **43,75 / 87,50 / 91,67%** contro il contesto
+  pieno **79,17 / 83,33 / 91,67%**; la "vittoria" della fase 4 sul 3B
   (41/48 contro 32/48, p=0,006) diventa un **pareggio** (44/48 contro 44/48) e
   l'1.5B passa da pareggio a vantaggio nominale (44/48 contro 40/48, p=0,17,
-  non significativo). Entrambi i numeri restano nel README: pubblicare solo il
+  non significativo) — col righello riparato i primi due numeri salgono a
+  **45,83 / 89,58%** e l'1.5B e' 43/48 contro 40/48, p=0,27. Entrambi i numeri restano nel README: pubblicare solo il
   righello che ci fa bella figura sarebbe la disonestà che il progetto dichiara
   di non volere.
 - **La fase 4 ha spostato i numeri, e li sposta la diagnosi.** Stessa griglia

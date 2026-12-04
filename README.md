@@ -21,7 +21,7 @@ Two claims, both falsifiable:
   find the reason — the models never made the second hop — changed the
   contract, and finally found that **our scorer was the bottleneck too**: a
   literal string match counted "January 14, 2027" wrong against `2027-01-14`.
-  With dates read in any format: **43.8% / 87.5% / 91.7%** against a full
+  With dates read in any format: **45.8% / 89.6% / 91.7%** against a full
   context's **79.2% / 83.3% / 91.7%**.
 
 ```bash
@@ -112,14 +112,20 @@ spellings, and a model that answers "January 14, 2027" has answered
 | full context, literal | 72.9% | 64.6% | 66.7% |
 | full context, dates read | 79.2% | 83.3% | 91.7% |
 | **ddbb, literal** | 35.4% | 64.6% | 85.4% |
-| **ddbb, dates read** | **43.8%** | **87.5%** | **91.7%** |
+| **ddbb, dates read** | **45.8%** | **89.6%** | **91.7%** |
 
 With the literal ruler the story was "the memory beats a full context at 3B,
 p = 0.006". With a ruler that accepts a date in prose that win is a **tie**
-(44/48 both), and the 1.5B goes from a tie to a nominal lead (44/48 vs 40/48,
-p = 0.17, not significant). Both numbers stay here, because we cannot publish
+(44/48 both), and the 1.5B goes from a tie to a nominal lead (43/48 vs 40/48,
+p = 0.27, not significant). Both numbers stay here, because we cannot publish
 the one that flatters us and hide the ruler that produced it. Three verbs, no
 notes in the prompt, no fine-tuning.
+
+*(The "dates read" row changed on 3 December, upward: the ruler itself had a
+bug — abbreviated month names were shifted by one, so `may` was read as June.
+Fixed at the source in [`banco/righello.py`](banco/righello.py), guarded by
+[`strumenti/prova-righello.py`](strumenti/prova-righello.py). The story is in
+[`didattica/post-mortem.md`](didattica/post-mortem.md).)*
 
 The transcripts named the cause, and it was not "semantics": the models never
 made the **second hop**. The 1.5B searched 57 times and opened the found key
