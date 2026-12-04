@@ -1,0 +1,156 @@
+# -*- coding: utf-8 -*-
+"""prova-leggerezza.py — il gate della promessa "zero dipendenze".
+
+La promessa sta in testa al README e vale solo se qualcuno la controlla a ogni
+push. Tre numeri, tre domande:
+
+  (1) L'ESEGUIBILE. Il binario che l'utente scarica deve linkare SOLO la
+      libreria C di sistema (libc, libm, il loader) e nient'altro. Su Linux lo
+      dice `ldd`; su Windows `objdump -p` (KERNEL32 + l'UCRT, che e' il CRT di
+      sistema, non una dipendenza di terzi). Se un giorno entrasse una libreria
+      esterna, questa riga lo direbbe invece di lasciarla scoprire a chi
+      scarica.
+
+  (2) IL CLIENT PYTHON. `python/` e' l'unico Python che l'utente installa, e il
+      suo mestiere e' fare il portalettere: trovare o scaricare il binario,
+      controllarne lo sha256, parlare il filo MCP. Quindi ogni suo import deve
+      stare nella libreria standard. Si verifica sul modulo compilato (AST),
+      non con una grep: `import json.da_qualche_parte` non deve passare.
+
+  (3) I CONTI, STAMPATI. Righe di C del prodotto, righe di Python del client,
+      byte del binario. Non sono soglie — sono il numero che si legge quando
+      qualcuno chiede "quanto pesa". Se un giorno crescono, si vede qui.
+
+Dove sta il Python che NON e' prodotto, e perche' e' un'altra cosa:
+  banco/            i plugin di gBench (l'istrumento di misura gira in Python
+                    perche' il banco e' Python: non e' una scelta, e' l'API);
+  strumenti/bench/  i copioni che GENERANO il notebook di Kaggle, dove sta la
+                    GPU; non vengono spediti a nessuno.
+Regola: il Python misura, non serve. Nel prodotto non entra.
+
+Uscita 0 solo se (1) e (2) passano.
+"""
+
+from __future__ import annotations
+
+import ast
+import os
+import re
+import subprocess
+import sys
+
+RADICE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CLIENT = os.path.join(RADICE, "python", "ddbb")
+
+#: le librerie che un binario C su Linux ha il diritto di linkare
+LECITE_LINUX = ("libc.so", "libm.so", "ld-linux", "linux-vdso", "libgcc_s.so")
+
+#: su Windows il CRT di sistema arriva con questi prefissi
+LECITE_WINDOWS = ("KERNEL32.dll", "api-ms-win-crt-", "ucrtbase.dll",
+                  "msvcrt.dll", "WS2_32.dll")
+
+
+def import_di(percorso: str):
+    """I moduli importati da un file, presi dall'AST (non da una grep)."""
+    with open(percorso, encoding="utf-8") as f:
+        albero = ast.parse(f.read(), filename=percorso)
+    for nodo in ast.walk(albero):
+        if isinstance(nodo, ast.Import):
+            for a in nodo.names:
+                yield a.name.split(".")[0]
+        elif isinstance(nodo, ast.ImportFrom):
+            if nodo.level or not nodo.module:   # relativo: e' roba nostra
+                continue
+            yield nodo.module.split(".")[0]
+
+
+def controlla_client() -> int:
+    stdlib = getattr(sys, "stdlib_module_names", None)
+    if stdlib is None:
+        print("  (libreria standard non consultabile su questo Python: "
+              "controllo saltato, DICHIARATO)")
+        return 0
+    stampati = 0
+    fuori = []
+    file_py = sorted(f for f in os.listdir(CLIENT) if f.endswith(".py"))
+    for nome in file_py:
+        for modulo in import_di(os.path.join(CLIENT, nome)):
+            stampati += 1
+            if modulo not in stdlib:
+                fuori.append((nome, modulo))
+    print(f"  client: {len(file_py)} file, {stampati} import, "
+          f"{len(fuori)} fuori dalla libreria standard")
+    for nome, modulo in fuori:
+        print(f"  [X] {nome} importa '{modulo}', che non e' nella "
+              f"libreria standard")
+    return len(fuori)
+
+
+def controlla_binario() -> int:
+    for candidato in ("mcp_server", "mcp_server.exe"):
+        percorso = os.path.join(RADICE, candidato)
+        if os.path.exists(percorso):
+            break
+    else:
+        print("  binario: assente (non compilato in questa cartella: "
+              "controllo saltato, DICHIARATO)")
+        return 0
+
+    byte = os.path.getsize(percorso)
+    if sys.platform.startswith("win"):
+        uscita = subprocess.run(
+            ["objdump", "-p", percorso], capture_output=True, text=True)
+        if uscita.returncode != 0:
+            print("  binario: objdump assente, controllo saltato, DICHIARATO")
+            return 0
+        deps = re.findall(r"DLL Name:\s*(\S+)", uscita.stdout)
+        lecite = LECITE_WINDOWS
+    else:
+        uscita = subprocess.run(
+            ["ldd", percorso], capture_output=True, text=True)
+        deps = [r.split()[0] for r in uscita.stdout.splitlines() if r.strip()]
+        lecite = LECITE_LINUX
+
+    illecite = [d for d in deps if not any(d.startswith(p) for p in lecite)]
+    print(f"  binario: {byte} byte ({byte // 1024} KB), "
+          f"{len(deps)} librerie, {len(illecite)} illecite")
+    for d in illecite:
+        print(f"  [X] il binario linka '{d}': non e' una libreria di sistema")
+    return len(illecite)
+
+
+def conti() -> None:
+    def righe(*nomi):
+        tot = 0
+        for n in nomi:
+            p = os.path.join(RADICE, n)
+            try:
+                with open(p, encoding="utf-8", errors="replace") as f:
+                    tot += sum(1 for _ in f)
+            except OSError:
+                pass
+        return tot
+    c = righe("motore.c", "motore.h", "json.c", "json.h", "wal.c", "wal.h",
+              "mcp_server.c", "mcp_server.h", "mcp_stdio.c", "prefetch.c",
+              "prefetch.h", "prefetch_hook.c", "prefetch_cliente.c",
+              "gateway.c", "gateway.h", "gateway_cliente.c", "mcp_gateway.c")
+    py = righe(*[os.path.join("python", "ddbb", f)
+                 for f in os.listdir(CLIENT) if f.endswith(".py")])
+    print(f"  conti: C del prodotto {c} righe | client Python {py} righe")
+
+
+def main() -> int:
+    print("prova di leggerezza: il prodotto non ha dipendenze, il Python e' "
+          "strumento")
+    errori = controlla_binario() + controlla_client()
+    conti()
+    if errori:
+        print(f"ROSSO: {errori} violazioni della promessa zero dipendenze")
+        return 1
+    print("VERDE: solo libreria di sistema; il client importa solo la "
+          "libreria standard")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

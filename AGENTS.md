@@ -43,6 +43,11 @@ Per l'AI che ci lavora e per l'umano che la guida. Nasce da dieci capitoli
 
 - C11 puro, zero dipendenze oltre la stdlib; `-Wall -Wextra -Wpedantic`
   sempre.
+- **Il Python misura, non serve**: vive in `banco/` e `strumenti/`, mai nel
+  prodotto. Il solo Python che l'utente installa e' il client (`python/`), e
+  importa solo la libreria standard. `strumenti/prova-leggerezza.py` lo
+  controlla a ogni push (import dall'AST, e le librerie linkate dal binario:
+  solo libc/libm/loader); il Python misura, il prodotto e' C.
 - **Invariants-first**: le regole contrattuali si scrivono PRIMA del
   codice. Otto trappole catturate a tavolino valgono più di otto run
   di debug; e quando una scappa lo stesso, il contratto dice esattamente
