@@ -384,7 +384,7 @@ che non aveva mai chiamato `cerca`.
 
 ---
 
-**Il righello che sbagliava i mesi** — 3-12-2026. Il righello con cui
+**Il righello che sbagliava i mesi** — `65e094c` (3-12-2026). Il righello con cui
 abbiamo ri-punteggiato le fasi 4 e 5 aveva un errore di un mese sulle
 abbreviazioni, e per la stessa ragione il nome intero `may` finiva su
 giugno. Viveva in una riga sola, `strumenti/bench/ripunteggia.py`:
