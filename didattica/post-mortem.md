@@ -433,6 +433,36 @@ confrontati fra vecchia e nuova regola (sei corse: tre modelli per due
 fasi, 96 campioni l'una), tutte le differenze da "sbagliato" a
 "giusto", nessuna al contrario.
 
+**Il gate della leggerezza leggeva i percorsi** — `86a6ed6` (3-12-2026, un'ora
+dopo il righello). `strumenti/prova-leggerezza.py` doveva dimostrare che il
+binario linka solo librerie di sistema. Su Windows l'ho provato e passava. Su
+Linux la prima corsa della CI l'ha bocciato, e la riga vale la pena di
+rileggerla:
+
+    [X] il binario linka '/lib64/ld-linux-x86-64.so.2'
+
+Cioe' accusava il **loader** — la prima cosa che ogni binario dinamico ha il
+diritto di linkare. La causa: `ldd` per le librerie trovate stampa un percorso
+risolto (`libc.so.6 => /usr/lib/...`), per il loader stampa **solo** un
+percorso assoluto; la whitelist invece era di nomi (`ld-linux`, `libc.so`,
+`libm.so`). Confrontavo il prefisso sulla stringa intera invece che sul nome.
+
+Perche' non l'ho visto: l'ho scritto su Windows, dove il ramo `ldd` non gira
+mai (li' si usa `objdump`). Il ramo che sarebbe andato in produzione era
+l'unico che non avevo esercitato — la stessa forma del bug `TETTO` di ieri:
+il codice che gira solo nel posto dove non guardi.
+
+Rimedio: si giudica il **nome** (basename) e i pezzi attorno a `=>`, e lo
+script accetta un percorso di binario come argomento — cosi' il ramo Linux si
+prova da qualunque posto, non solo dentro la CI. Provato sul `ldd` vero di una
+build Linux: 4 librerie (vdso, libm, libc, loader), 0 illecite. Secondo giro
+di CI verde.
+
+Lezione, la stessa del righello in un'altra veste: **anche il gate e' codice, e
+il ramo che non hai esercitato e' quello che decidera'.** Due strumenti nati
+nella stessa notte, sbagliati al primo colpo tutti e due, presi tutti e due da
+un altro strumento — che e' l'argomento per cui i gate si scrivono.
+
 ---
 
 *Fine del registro fino al 2-12-2026. Le voci nuove entrano in italiano
