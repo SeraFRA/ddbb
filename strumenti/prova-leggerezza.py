@@ -86,9 +86,31 @@ def controlla_client() -> int:
     return len(fuori)
 
 
+def _nomi(voce: str):
+    """I nomi con cui giudicare una voce di ldd/objdump.
+
+    `ldd` non stampa soname e basta: per le librerie trovate da' il percorso
+    risolto (`libc.so.6 => /lib/x86_64-linux-gnu/libc.so.6`), e per il loader
+    da' SOLO un percorso assoluto (`/lib64/ld-linux-x86-64.so.2`). Confrontare
+    il prefisso sulla stringa intera direbbe "illecita" al loader — che invece
+    e' la prima cosa che un binario dinamico ha il diritto di linkare. Quindi
+    si giudica il NOME (l'ultimo pezzo del percorso) e anche i pezzi della
+    riga separati da '=>'.
+    """
+    nomi = {voce, os.path.basename(voce)}
+    for pezzo in voce.split("=>"):
+        pezzo = pezzo.strip().split(" ")[0] if pezzo.strip() else ""
+        if pezzo:
+            nomi.add(pezzo)
+            nomi.add(os.path.basename(pezzo))
+    return {n for n in nomi if n}
+
+
 def controlla_binario() -> int:
-    for candidato in ("mcp_server", "mcp_server.exe"):
-        percorso = os.path.join(RADICE, candidato)
+    cercati = sys.argv[1:] or ["mcp_server", "mcp_server.exe"]
+    for candidato in cercati:
+        percorso = candidato if os.path.sep in candidato or "/" in candidato \
+            else os.path.join(RADICE, candidato)
         if os.path.exists(percorso):
             break
     else:
@@ -111,7 +133,8 @@ def controlla_binario() -> int:
         deps = [r.split()[0] for r in uscita.stdout.splitlines() if r.strip()]
         lecite = LECITE_LINUX
 
-    illecite = [d for d in deps if not any(d.startswith(p) for p in lecite)]
+    illecite = [d for d in deps
+                if not any(s.startswith(p) for s in _nomi(d) for p in lecite)]
     print(f"  binario: {byte} byte ({byte // 1024} KB), "
           f"{len(deps)} librerie, {len(illecite)} illecite")
     for d in illecite:
