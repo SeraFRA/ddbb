@@ -46,6 +46,11 @@ jobs:
       - name: il righello del banco (16 casi, una fonte sola)
         run: python strumenti/prova-righello.py
 
+      # La promessa "zero dipendenze" in testa al README vale solo se qualcuno
+      # la controlla: il binario deve linkare solo libc/libm/loader, e il
+      # client Python deve importare solo la libreria standard.
+      - name: la promessa zero dipendenze (binario e client)
+        run: python strumenti/prova-leggerezza.py
 
       - name: collaudo del motore (ASan + UBSan + iniezione del guasto)
         run: |
