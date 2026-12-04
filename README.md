@@ -29,7 +29,7 @@ Two claims, both falsifiable:
 pip install ./python
 python -m ddbb validate                 # the binary answers: ping + verb list
 python -m ddbb --modo small tools       # what a small model actually sees: 3 verbs
-python -m ddbb --db memoria.db call apri chiave=nota/prova byte_max=128
+python -m ddbb --modo small --db memoria.db call apri chiave=nota/prova
 ```
 
 Prefer C? Same thing, one binary, no dependencies:
@@ -172,6 +172,15 @@ choice happens (the server's startup). The measurement that forced this: in
 phase 4 the 3B asked for `modo:"addestrata"` **49 times out of 126 calls** while
 the schema advertised it — the teaching error saved the run, the wasted turns
 are still in the numbers.
+
+The budget knobs follow the same rule (`[S9]`): `valore_max` and `byte_max`
+are gone from `cerca` and from `apri`, because `valore_max: 0` means "no
+value" while `byte_max: 0` means "no limit" — two opposite polarities in one
+schema are a footgun, not a knob, and a model did send that `0`. In `small`
+the budget is the layer's decision: a fixed **128-byte ceiling**, always
+declared (`byte_totali` and `troncato` are never omitted); a client that sends
+a knob anyway gets the same teaching error — one policy for the whole face.
+The full profile keeps all three knobs, advertised and working.
 
 | mode | verbs | `cerca` default | learns |
 |---|---|---|---|
