@@ -127,6 +127,31 @@ Fixed at the source in [`banco/righello.py`](banco/righello.py), guarded by
 [`strumenti/prova-righello.py`](strumenti/prova-righello.py). The story is in
 [`didattica/post-mortem.md`](didattica/post-mortem.md).)*
 
+**The other axis: what it costs to read.** Accuracy is half the claim. The other
+half is how much context an arm burns to get there — the question a machine with
+a 4k window actually asks. Same runs, the bytes the model really read: the
+prompt plus every tool round, re-sent at each round the way an API bills it,
+counted from the recorded messages by
+[`strumenti/bench/consumo.py`](strumenti/bench/consumo.py). The currency is
+**bytes, not tokens** (the bench does not record prompt tokens per sample; same
+text, same model, so it is a fair proxy and not an invoice).
+
+| phase 5, bytes per **solved** task | 0.5B | 1.5B | 3B |
+|---|---|---|---|
+| full context | 5,338 | 5,071 | 4,610 |
+| **ddbb** | **2,250** | **2,084** | **2,345** |
+| saving on the same tasks ddbb solves | **+62%** | **+54%** | **+48%** |
+| worst single task (the window you need) | 994 | 1,523 | 3,400 |
+
+Two reserves, both measured rather than argued. **In phase 4 — before `[S9]`
+took the knobs out of the small face — the 3B spent 64% MORE than a full
+context** (6,761 bytes per task, 126 tool calls): an arm that chatters is not an
+economical arm, and that is the second reason `[S9]` exists. And the peak is not
+the median: on the 3B the worst task still needs 3,400 bytes, only 20% below the
+full-context ceiling. The count excludes the tool schemas, which travel with
+every request but are not in the records: the real saving is slightly smaller
+than the one printed.
+
 The transcripts named the cause, and it was not "semantics": the models never
 made the **second hop**. The 1.5B searched 57 times and opened the found key
 **zero** times (it answered from the key name); the 0.5B opened a

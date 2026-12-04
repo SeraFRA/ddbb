@@ -18,7 +18,10 @@ ha prodotti accanto, altrimenti sono racconto.
 | `kaggle_fase1.py` | fase 1: i modelli **nudi** su gBench standard (golden, `seal_tools`, `t_eval`), un server vLLM per modello | le baseline del README (context-full) |
 | `kaggle_fase2.py` | fase 2: il braccio **memoria esterna** contro il contesto pieno, 48 task accoppiati, plug-in `banco/ddbb_memory.py` | il primo confronto: 0% / 0% / 52,1% |
 | `kaggle_fase3.py` | fase 3: lo stesso confronto col profilo `small` (3 verbi) dichiarato dal log | 0% / 0% / 50,0% e la diagnosi che ha prodotto `[S8]` |
-| `kaggle_fase4.py` | fase 4: la stessa griglia della fase 3 col contratto `[S8]` (la ricerca che porta il valore, l'apertura che risolve), pin al commit sotto misura | non ancora corsa: e' la prossima |
+| `kaggle_fase4.py` | fase 4: la stessa griglia della fase 3 col contratto `[S8]` (la ricerca che porta il valore, l'apertura che risolve), pin al commit sotto misura | 35,42 / 64,58 / 85,42% col righello letterale; 45,83 / 89,58 / 91,67% con le date |
+| `kaggle_fase5.py` | fase 5: identica alla 4, unica manopola il profilo `small` di `[S9]` | 62,50 / 66,67 / 66,67% letterale (errori `modo` da 49 a 0); 70,83 / 93,75 / 93,75% con le date |
+| `ripunteggia.py` | rilegge i result **gia' salvati** e rifa' il conto con le date in qualunque grafia (il righello sta in `banco/righello.py`, una fonte sola) | accanto ai punteggi ufficiali: e' il secondo righello pubblicato |
+| `consumo.py` | B1/K3: i byte di contesto letti dai due bracci (prompt + ogni giro, rispedito come lo fattura un'API), per task e **a parita' di task risolto** | +62 / +54 / +48% di risparmio in fase 5; il 3B di fase 4 costava il 64% in piu' |
 | `costruisci-kernel.py` | impacchetta un copione in un kernel Kaggle (`... fase3` per la vecchia, default fase4) | le metadata che Kaggle vuole accanto |
 | `kernel-fase4/` | il notebook e la metadata generati, pronti per `kaggle kernels push -p` | idem |
 | `NOTA-AMBIENTE.md` | il racconto d'ambiente in italiano: cosa era rotto, cosa ho cambiato, cosa non ho potuto verificare | la memoria delle due corse perse |
