@@ -384,5 +384,56 @@ che non aveva mai chiamato `cerca`.
 
 ---
 
+**Il righello che sbagliava i mesi** — 3-12-2026. Il righello con cui
+abbiamo ri-punteggiato le fasi 4 e 5 aveva un errore di un mese sulle
+abbreviazioni, e per la stessa ragione il nome intero `may` finiva su
+giugno. Viveva in una riga sola, `strumenti/bench/ripunteggia.py`:
+
+    MESI.update({m[:3]: i + 1 for m, i in zip(MESI, list(MESI.values()))})
+
+`i` era **gia'** il numero del mese (gennaio 1, ... dicembre 12):
+sommando uno, `jan` diventava febbraio, `dec` diventava il tredicesimo.
+`may` e' l'unico nome intero che e' anche la propria abbreviazione,
+quindi si sovrascriveva da solo: 5 + 1 = **6**.
+
+Due effetti, e il secondo e' quello che fa piu' paura:
+
+- **falso negativo** (quello che i nostri dati hanno davvero): una
+  risposta "May 1st, 2027" contro il gold `2027-05-01` veniva contata
+  SBAGLIATA. Il righello era piu' severo del vero, e i numeri pubblicati
+  ieri erano piu' bassi del dovuto: fase 4 ddbb **43,75 / 87,50 / 91,67**
+  invece di **45,83 / 89,58 / 91,67**, un campione per modello.
+- **falso positivo latente**: con `jan` mappato su febbraio, una risposta
+  "Jan 14, 2027" contro un gold del **14 febbraio** sarebbe passata per
+  giusta. Non e' successo in queste corse (l'ho verificato campione per
+  campione), ma sarebbe stato invisibile: un punto regalato non si lamenta.
+
+Perche' non l'ho visto: l'ho scritto una volta, l'ho fatto girare una
+volta, e i numeri che sono usciti erano **plausibili**. Il righello era
+lo strumento che doveva garantire l'onesta', quindi nessuno — me per
+primo — lo ha sospettato. E non aveva un test: giudicava, ma nessuno
+giudicava lui.
+
+Il rimedio non e' "stare piu' attenti": e' stato **portare la regola alla
+fonte**, in `banco/righello.py`, con due lettori (il `_eval` del banco
+che punteggia la corsa e il ri-punteggio dei result salvati) e un gate
+suo, `strumenti/prova-righello.py`: **16 casi** con esito atteso
+dichiarato, il mese abbreviato compreso, piu' il controllo che i due
+lettori usino la **stessa funzione** (identita' dell'oggetto, non due
+copie d'accordo per caso). Il gate ha preso il bug al primo giro, dieci
+minuti dopo essere stato scritto.
+
+Lezione: **un righello ha bisogno del suo righello.** Lo strumento che
+giudica e' codice come gli altri, e sbaglia nella direzione peggiore —
+quella plausibile, che nessuno ricontrolla. E un altro giro di
+manovella: quando una correzione sposta i numeri **a nostro favore**, e'
+il momento in cui bisogna guardare due volte. Qui ho potuto farlo
+perche' il vecchio righello era ricostruibile: **576** campioni
+confrontati fra vecchia e nuova regola (sei corse: tre modelli per due
+fasi, 96 campioni l'una), tutte le differenze da "sbagliato" a
+"giusto", nessuna al contrario.
+
+---
+
 *Fine del registro fino al 2-12-2026. Le voci nuove entrano in italiano
 qua; il commit che ripara il bug lo dichiara in inglese in una riga.*
