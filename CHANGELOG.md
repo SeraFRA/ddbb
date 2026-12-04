@@ -14,6 +14,17 @@ mai quella di un LLM.
 
 ## [Unreleased]
 
+- **L'economia, misurata (B1/K3)**: la previsione B4 della preregistrazione e'
+  letta. La moneta sono i byte di contesto letto (prompt piu' ogni giro di tool,
+  rispedito come lo fattura un'API), contati dai messaggi registrati —
+  `strumenti/bench/consumo.py`, zero GPU. In fase 5 `ddbb` costa **2.250 /
+  2.084 / 2.345** byte per task risolto contro i **5.338 / 5.071 / 4.610** del
+  contesto pieno: **+62 / +54 / +48%** di risparmio a parita' di compito. La
+  finestra peggiore sul 3B e' 3,4 KB, il 20% sotto il tetto. Il dato che
+  smentisce, e che sta in faccia accanto al resto: in fase 4, prima di `[S9]`,
+  il 3B consumava il **64% in piu'** (126 chiamate) — un braccio che chiacchiera
+  non e' un braccio economico.
+
 - **Il righello sbagliava i mesi: i numeri pubblicati erano piu' bassi del
   dovuto** (3-12). Lo strumento che ri-punteggiava le corse con le date lette
   in qualunque grafia mappava le abbreviazioni **sfasate di un mese**: `i` era

@@ -121,8 +121,18 @@ confrontano qui, aggiungendo: la storia sopra non si tocca.
 | B1 | **confermata**: sullo 0.5B vince il contesto pieno, 39,6% contro 0,0% |
 | B2 | **falsificata**: il divario non si chiude all'1.5B (0/48) e resta ampio al 3B (52,1 contro 95,8) |
 | B3 | **confermata**: gli errori sono di composizione (chiave `aws` invece di `secrets/password-aws`, namespace omesso, `byte_max: 1`), non di sintassi |
-| B4 | **non ancora letta**: i byte per risposta del braccio ddbb non sono stati estratti |
+| B4 | **letta il 3 dicembre**: `ddbb` consuma meno contesto a parità di task risolto — **+62% / +54% / +48%** in fase 5 (byte del contesto letto, non token; `strumenti/bench/consumo.py`). Con due riserve misurate: in fase 4, prima di `[S9]`, il 3B consumava il **64% in più** (126 chiamate); e il picco peggiore (3,4 KB) sta appena il 20% sotto il tetto del contesto pieno |
 | C1..C3 | non corse, come dichiarato |
+
+**Su K3** (l'economia): il criterio chiedeva se `ddbb` consuma meno contesto,
+pena la parola "comodo ma non economico" in faccia. La risposta, misurata il 3
+dicembre sui due bracci accoppiati (`strumenti/bench/consumo.py`; byte del
+contesto letto, non token): **sì, in fase 5 su tutte e tre le taglie** — +62 /
++54 / +48% a parità di task risolto. Con la riserva che rende onesta la frase:
+in fase 4 il 3B consumava il **64% in più**, perché un braccio che chiacchiera
+(126 chiamate) non è un braccio economico. L'economia non è una proprietà del
+contratto in sé: è una proprietà del contratto **più** il profilo giusto — ed è
+la seconda ragione per cui `[S9]` esiste.
 
 **Su K1**: il criterio è scattato, ma la sentenza è rinviata — e il motivo è
 scritto sopra, non improvvisato. I due confondenti erano dichiarati nei
