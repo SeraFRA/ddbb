@@ -1029,6 +1029,11 @@ void mcp_contatori(const mcp_t *s, uint64_t *richieste, uint64_t *byte_payload)
 /* [S7] il modo: la porta del banco di prova e di chi incorpora il
  * nucleo senza ambiente. Un numero che non e' un modo non si indovina:
  * -1 e lo stato resta quello di prima (dichiarato in mcp_server.h) */
+struct motore *mcp_motore(const mcp_t *s)
+{
+    return s ? s->mo : NULL;
+}
+
 int mcp_modo(const mcp_t *s)
 {
     if (!s)

@@ -53,6 +53,13 @@ void mcp_contatori(const mcp_t *s, uint64_t *richieste,
 #define MCP_MODO_ADDESTRATA     1
 #define MCP_MODO_SMALL          2
 
+/* la VISTA sul motore che il layer possiede: serve a chi deve GUARDARE il
+ * db senza passare dal filo (il visualizzatore, [U1]). Read-only per
+ * contratto: chi la riceve legge e non scrive — il padrone resta uno
+ * [I11] e la porta resta il layer [M9]. NULL su handle nullo. */
+struct motore;   /* senza includere motore.h: la testa resta leggera */
+struct motore *mcp_motore(const mcp_t *s);
+
 int  mcp_modo(const mcp_t *s);
 int  mcp_modo_imposta(mcp_t *s, int modo);
 

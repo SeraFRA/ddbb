@@ -17,6 +17,16 @@ LDLIBS  = -lm
 motore_demo: motore.c prove/demo_motore.c motore.h
 	$(CC) $(CFLAGS) -o $@ motore.c prove/demo_motore.c $(LDLIBS)
 
+# il visualizzatore (capitolo 19): il rapporto statico. Nessun socket e
+# nessuna libreria in piu' del binario che l'utente scarica gia': HTML e
+# JSON li scrive il C, il browser e' del desktop di chi guarda.
+ddbb_ui: ddbb_ui.c ui.c ui.h mcp_server.c json.c motore.c prefetch.c wal.c motore.h mcp_server.h json.h prefetch.h wal.h
+	$(CC) $(CFLAGS) -o $@ ddbb_ui.c ui.c mcp_server.c json.c motore.c prefetch.c wal.c $(LDLIBS)
+
+# il gate del visualizzatore: la fixture, le cifre e le promesse [U1]..[U4]
+demo_ui: prove/demo_ui.c ui.c ui.h json.c json.h motore.c motore.h
+	$(CC) $(CFLAGS) -o $@ prove/demo_ui.c ui.c json.c motore.c $(LDLIBS)
+
 # il layer MCP (capitolo 11): nucleo + guscio stdio + banco di prova;
 # dal capitolo 13 il layer porta il WAL (la durabilita' fra due salva)
 mcp_server: mcp_stdio.c mcp_server.c json.c motore.c prefetch.c wal.c mcp_server.h json.h motore.h prefetch.h wal.h

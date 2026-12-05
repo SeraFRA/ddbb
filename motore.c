@@ -1550,23 +1550,50 @@ size_t motore_audit(motore_t *m, size_t *dichiarate)
 
 /* ---------------------------------------------------- statistiche */
 
+void motore_metriche(const motore_t *m, motore_metriche_t *out)
+{
+    if (!m || !out)
+        return;
+    out->usato = m->usato;
+    out->capacita = m->capacita;
+    out->capacita_max = CAPACITA_MAX;
+    out->spazzatura = m->spazzatura;
+    out->voci = m->n_voci;
+    out->vive = m->n_entry;
+    out->entry = m->n_entry;
+    out->tomb = m->n_tomb;
+    out->slot = m->n_slot;
+    out->load_factor_x10 = LOAD_FACTOR_10;
+    out->ordinato_fino = m->ordinato_fino;
+    out->recinto = m->n_recinto;
+    out->bloom_m = m->bloom_m;
+    out->sonde_risparmiate = m->sonde_risparmiate;
+    out->scadute_batch = m->scadute_batch;
+    out->tick = m->adesso;
+    out->guasto = m->guasto ? 1 : 0;
+}
+
 void motore_statistiche(const motore_t *m, const char *etichetta)
 {
-    if (m->guasto)
+    /* il testo e il visualizzatore leggono la STESSA struct [U1]: se
+     * divergessero, uno dei due mentirebbe senza saperlo */
+    motore_metriche_t v = { 0 };   /* se il motore e' nullo, zeri e non mondezza */
+    motore_metriche(m, &v);
+    if (v.guasto)
         fprintf(stderr, "%-14s GUASTO DICHIARATO: i derivati sono stantii,"
                 " l'arena e' verita' integra: le cifre di sotto sono"
                 " veterane, non bugie fresche\n", etichetta);
-    double mn = m->n_voci ? (double)m->bloom_m / (double)m->n_voci : 0.0;
+    double mn = v.voci ? (double)v.bloom_m / (double)v.voci : 0.0;
     fprintf(stderr, "%-14s %8zu byte, %6zu spazzatura (%4.1f%%), %5zu vive, %5zu voci, "
            "%6zu slot (LF %2.0f%%), ordine %s (%zu/%zu, recinto %zu), "
            "bloom m/n=%.1f, scadute batch %llu, sonde risparmiate %llu\n",
-           etichetta, m->usato, m->spazzatura,
-           m->usato ? 100.0 * (double)m->spazzatura / (double)m->usato : 0.0,
-           m->n_entry, m->n_voci, m->n_slot,
-           100.0 * (double)(m->n_entry + m->n_tomb) / (double)m->n_slot,
-           m->ordinato_fino ? "si'" : "no",
-           m->ordinato_fino, m->usato, m->n_recinto,
+           etichetta, v.usato, v.spazzatura,
+           v.usato ? 100.0 * (double)v.spazzatura / (double)v.usato : 0.0,
+           v.vive, v.voci, v.slot,
+           100.0 * (double)(v.entry + v.tomb) / (double)v.slot,
+           v.ordinato_fino ? "si'" : "no",
+           v.ordinato_fino, v.usato, v.recinto,
            mn,
-           (unsigned long long)m->scadute_batch,
-           (unsigned long long)m->sonde_risparmiate);
+           (unsigned long long)v.scadute_batch,
+           (unsigned long long)v.sonde_risparmiate);
 }

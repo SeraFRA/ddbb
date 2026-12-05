@@ -106,24 +106,22 @@ def _nomi(voce: str):
     return {n for n in nomi if n}
 
 
-def controlla_binario() -> int:
-    cercati = sys.argv[1:] or ["mcp_server", "mcp_server.exe"]
-    for candidato in cercati:
-        percorso = candidato if os.path.sep in candidato or "/" in candidato \
-            else os.path.join(RADICE, candidato)
-        if os.path.exists(percorso):
-            break
-    else:
-        print("  binario: assente (non compilato in questa cartella: "
-              "controllo saltato, DICHIARATO)")
-        return 0
+#: TUTTI i binari che l'utente puo' scaricare o lanciare. Prima se ne
+#: controllava UNO (mcp_server): il giorno che il prodotto cresce di un
+#: eseguibile, la promessa scappava dalla porta di servizio. La lista e'
+#: dichiarata qui, e chi ne aggiunge uno la allunga.
+BINARI_DEL_PRODOTTO = ("mcp_server", "ddbb_ui", "mcp_gateway", "prefetch_hook")
 
+
+def _esamina(percorso: str) -> int:
+    """Una riga per binario: byte, librerie, illecite. Zero = promessa sana."""
     byte = os.path.getsize(percorso)
     if sys.platform.startswith("win"):
         uscita = subprocess.run(
             ["objdump", "-p", percorso], capture_output=True, text=True)
         if uscita.returncode != 0:
-            print("  binario: objdump assente, controllo saltato, DICHIARATO")
+            print(f"  binario {os.path.basename(percorso)}: objdump assente,"
+                  " controllo saltato, DICHIARATO")
             return 0
         deps = re.findall(r"DLL Name:\s*(\S+)", uscita.stdout)
         lecite = LECITE_WINDOWS
@@ -135,11 +133,38 @@ def controlla_binario() -> int:
 
     illecite = [d for d in deps
                 if not any(s.startswith(p) for s in _nomi(d) for p in lecite)]
-    print(f"  binario: {byte} byte ({byte // 1024} KB), "
-          f"{len(deps)} librerie, {len(illecite)} illecite")
+    print(f"  binario {os.path.basename(percorso)}: {byte} byte"
+          f" ({byte // 1024} KB), {len(deps)} librerie, {len(illecite)} illecite")
     for d in illecite:
-        print(f"  [X] il binario linka '{d}': non e' una libreria di sistema")
+        print(f"  [X] {os.path.basename(percorso)} linka '{d}': non e' una"
+              " libreria di sistema")
     return len(illecite)
+
+
+def controlla_binario() -> int:
+    if sys.argv[1:]:
+        candidati = list(sys.argv[1:])
+    else:
+        candidati = []
+        for nome in BINARI_DEL_PRODOTTO:
+            for variante in (nome, nome + ".exe"):
+                if os.path.exists(os.path.join(RADICE, variante)):
+                    candidati.append(variante)
+                    break
+    if not candidati:
+        print("  binario: assente (non compilato in questa cartella: "
+              "controllo saltato, DICHIARATO)")
+        return 0
+    illecite = 0
+    for candidato in candidati:
+        percorso = candidato if os.path.sep in candidato or "/" in candidato \
+            else os.path.join(RADICE, candidato)
+        if not os.path.exists(percorso):
+            print(f"  binario {os.path.basename(candidato)}: assente "
+                  "(dichiarato)")
+            continue
+        illecite += _esamina(percorso)
+    return illecite
 
 
 def conti() -> None:
@@ -156,7 +181,8 @@ def conti() -> None:
     c = righe("motore.c", "motore.h", "json.c", "json.h", "wal.c", "wal.h",
               "mcp_server.c", "mcp_server.h", "mcp_stdio.c", "prefetch.c",
               "prefetch.h", "prefetch_hook.c", "prefetch_cliente.c",
-              "gateway.c", "gateway.h", "gateway_cliente.c", "mcp_gateway.c")
+              "gateway.c", "gateway.h", "gateway_cliente.c", "mcp_gateway.c",
+              "ui.c", "ui.h", "ddbb_ui.c")
     py = righe(*[os.path.join("python", "ddbb", f)
                  for f in os.listdir(CLIENT) if f.endswith(".py")])
     print(f"  conti: C del prodotto {c} righe | client Python {py} righe")
