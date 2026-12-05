@@ -90,7 +90,11 @@ TOOL_LETTURA_SMALL = ["cerca", "apri"]
 #: non ha un secondo giro per rimediare.
 TOOL_LETTURA_MINI = ["cerca"]
 
-SEME = 20261129
+#: il seme dei fatti e dei task. K2 (didattica/preregistrazione.md) chiede
+#: una SECONDA corsa con seme diverso prima di dichiarare una vittoria:
+#: il seme si cambia dall'ambiente (DDBB_SEME), non modificando il file —
+#: cosi' due corse sono davvero lo stesso banco su due mondi diversi.
+SEME = int(os.environ.get("DDBB_SEME", "20261129"))
 
 
 MODI = ("deterministico", "addestrata", "small")
