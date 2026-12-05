@@ -21,6 +21,9 @@ database_persist_semantic
 Thumbs.db
 .DS_Store
 *.prefetch
+# il rapporto del visualizzatore e' un ARTEFATTO: si rigenera con
+# ./ddbb_ui --db <file> --html rapporto.html, e non si committa
+rapporto*.html
 *.staging
 fake_session/
 prefetch_hook
