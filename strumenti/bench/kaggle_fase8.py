@@ -79,7 +79,7 @@ ZIP = LAVORO + "/risultati-fase8.zip"
 #: il commit SOTTO MISURA: contiene il verbo di servizio [M18] e i quattro
 #: bracci del plugin. Non e' `main` di oggi, e' l'albero che la preflight
 #: verifica con git rev-parse prima di ogni corsa.
-COMMIT = "DA_PINNARE"
+COMMIT = "73fbf7b"
 
 #: quanta storia portarsi dietro nel clone: il pin deve stare dentro.
 PROFONDITA = 80
