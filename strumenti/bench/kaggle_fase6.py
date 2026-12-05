@@ -81,7 +81,7 @@ ZIP = LAVORO + "/risultati-fase6.zip"
 
 #: il commit SOTTO MISURA: contiene `prefill` [M18] e i quattro bracci del
 #: plugin. Non e' `main` di oggi, e' l'albero che la preflight verifica.
-COMMIT = "DA_PINNARE"
+COMMIT = "ed7984f"
 
 #: quanta storia portarsi dietro nel clone: il pin deve stare dentro.
 PROFONDITA = 80
