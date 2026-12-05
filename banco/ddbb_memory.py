@@ -3,7 +3,7 @@
 
 La tesi da misurare (capitolo 15 e oltre): un modello PICCOLO con una memoria
 esterna (ddbb) risolve i compiti di scoperta meglio e a minor costo di contesto
-che tenendo TUTTI i fatti in prompt. QUATTRO bracci, STESSI task (accoppiati):
+che tenendo TUTTI i fatti in prompt. CINQUE bracci, STESSI task (accoppiati):
 
 - "context-full": i fatti (100) dentro il prompt, il modello risponde nudo.
 - "ddbb": i fatti pre-caricati nel motore (via filo MCP, put per put), i tool
@@ -12,6 +12,9 @@ che tenendo TUTTI i fatti in prompt. QUATTRO bracci, STESSI task (accoppiati):
   (tool `prefill` [M18]); NESSUN tool: la permissivita' del pacchetto, nuda.
 - "prefill+tools": lo stesso pacchetto, coi tool del braccio ddbb: misura se
   il pacchetto aiuta o inquina quando il modello puo' ancora cercare da se'.
+- "ddbb-mini": il catalogo a UN verbo solo (`cerca`), che porta il valore:
+  la fase 7 ha mostrato che il salto da 0% a 75% dello 0.5B e' del catalogo,
+  non del modello — qui si misura se il secondo verbo serve ancora.
 
 Il braccio prefill nasce dalla misura del 30-11 ([C1], didattica/
 preregistrazione.md): sullo 0.5B il collo di bottiglia non era il db ma il
@@ -63,7 +66,7 @@ PILLAR = "7. DDBB EXTERNAL MEMORY (custom)"
 #: un contratto per chi ri-punteggia (strumenti/bench/ripunteggia.py ricava
 #: il braccio dal numero del campione: k-esimo di ogni gruppo): cambiarlo
 #: senza toccare quel conto significa punteggi attribuiti al braccio sbagliato.
-BRACCI = ["context-full", "ddbb", "prefill", "prefill+tools"]
+BRACCI = ["context-full", "ddbb", "ddbb-mini", "prefill", "prefill+tools"]
 
 #: i tool di LETTURA esposti al modello nel profilo PIENO (il catalogo di
 #: scrittura non serve al compito e affolla la finestra del piccolo — scelta
@@ -78,6 +81,14 @@ TOOL_LETTURA = ["cerca", "get", "chiedi", "sbircia", "tutto_di", "presente"]
 #: MOTORE_MCP_MODO=small AL SERVER: il braccio misura il modo vero, non un
 #: filtro del banco.
 TOOL_LETTURA_SMALL = ["cerca", "apri"]
+
+#: IL CATALOGO MINI, un verbo solo (6-12). Nasce dal salto misurato in fase 7:
+#: lo 0.5B passa da 0% (profilo pieno, due salti) a 75% (profilo small, dove
+#: `cerca` porta il valore e `apri` risolve il namespace) — cioe' il guadagno
+#: e' del CATALOGO, non del modello. Se il secondo verbo serve, questo braccio
+#: lo dira': `cerca` da solo torna le chiavi coi valori, e chi sbaglia il verbo
+#: non ha un secondo giro per rimediare.
+TOOL_LETTURA_MINI = ["cerca"]
 
 SEME = 20261129
 
@@ -360,6 +371,9 @@ def run_ddbb_memory(model_name: str, base_url: str, concurrency: int,
         for chiave, valore in fatti:
             filo.tool(verbo_scrittura, {"chiave": chiave, "valore": valore})
         tools = filo.catalogo(TOOL_LETTURA_SMALL if small else TOOL_LETTURA)
+        # il catalogo a UN verbo, per il braccio mini: la stessa porta del
+        # filo, una lista piu' corta — nessun contratto nuovo nel server
+        tools_mini = filo.catalogo(TOOL_LETTURA_MINI)
         print(f"[ddbb_memory] {len(fatti)} {verbo_scrittura} caricate, "
               f"modo {modo}, catalogo: "
               f"{[t['function']['name'] for t in tools]}")
@@ -392,6 +406,21 @@ def run_ddbb_memory(model_name: str, base_url: str, concurrency: int,
                   "spelling. "
                   + _domanda(t["q"])}],
                 t["gold"], {"category": "ddbb", "tools": tools}))
+            # braccio 2b: UN VERBO SOLO. Stessa porta, catalogo piu' corto:
+            # `cerca` porta gia' il valore ([S8]) e la ricerca e' permissiva
+            # ([M16]), quindi il secondo salto non e' obbligatorio — se non
+            # serve, questo braccio lo dice con un numero.
+            campioni.append((
+                [{"role": "user", "content":
+                  "You have an external memory you can query with the one "
+                  "provided tool: a search matches on form (case, '-', '_', "
+                  "'/' are ignored, the namespace is optional, one typo is "
+                  "tolerated) and comes back with the keys AND their values, "
+                  "with the total size and a truncation flag. A synonym will "
+                  "not be found: if a query returns nothing, try another "
+                  "spelling. "
+                  + _domanda(t["q"])}],
+                t["gold"], {"category": "ddbb-mini", "tools": tools_mini}))
             # bracci 3 e 4: IL PREFILL, la cura dell'altro collo di bottiglia
             # ([C1] in preregistrazione). Il 30-11 la misura ha detto che
             # sullo 0.5B il muro non era il db ma il COSTO della chiamata
