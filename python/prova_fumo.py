@@ -61,7 +61,7 @@ def main() -> int:
         gate("initialize dichiara 'deterministico'",
              c.modo == "deterministico", f"(dice {c.modo})")
         verbi = c.catalogo()
-        gate("tools/list elenca 15 verbi", len(verbi) == 15, f"({len(verbi)})")
+        gate("tools/list elenca 14 verbi", len(verbi) == 14, f"({len(verbi)})")
         gate("giudica non e' servito in deterministico",
              "giudica" not in verbi)
 
