@@ -183,6 +183,181 @@ size_t prefetch_predici(motore_t *m, const char *traccia, size_t tlen,
     return n;
 }
 
+static size_t predici_core(const motore_risposta_t chiavi[],
+                           size_t n_chiavi, const char *traccia,
+                           size_t tlen, prefetch_predizione_t pred[],
+                           size_t max_pred, double soglia, int pesa,
+                           int relativo);
+
+/* [P12] la porta del PREFILL: stesso cuore, decisione relativa al turno.
+ * Il parcheggio [P5] resta alla soglia assoluta: la' una handle che non
+ * serve costa poco, qui il pacco scrive NEL CONTESTO. */
+size_t prefetch_predici_relativo_da_chiavi(const motore_risposta_t chiavi[],
+                                           size_t n_chiavi,
+                                           const char *traccia, size_t tlen,
+                                           prefetch_predizione_t pred[],
+                                           size_t max_pred)
+{
+    return predici_core(chiavi, n_chiavi, traccia, tlen,
+                        pred, max_pred, PREFETCH_SOGLIA_PREFILL, 1, 1);
+}
+
+size_t prefetch_predici_relativo(motore_t *m, const char *traccia,
+                                 size_t tlen,
+                                 prefetch_predizione_t pred[],
+                                 size_t max_pred)
+{
+    if (!m || !traccia || !pred || max_pred == 0)
+        return 0;
+    size_t totali = 0;
+    motore_intervallo(m, "", 0, "ÿÿÿÿ", 4, 0, NULL,
+                      &totali, NULL);
+    if (totali == 0)
+        return 0;
+    if (totali > PREFETCH_CHIAVI_MAX)
+        totali = PREFETCH_CHIAVI_MAX;
+    motore_risposta_t *chiavi = malloc(totali * sizeof *chiavi);
+    if (!chiavi)
+        return 0;
+    size_t n_chiavi = motore_intervallo(m, "", 0, "ÿÿÿÿ",
+                                        4, totali, chiavi, NULL, NULL);
+    size_t n = prefetch_predici_relativo_da_chiavi(chiavi, n_chiavi, traccia,
+                                                   tlen, pred, max_pred);
+    free(chiavi);
+    return n;
+}
+
+/* --------------------------------------------------------- [P1] esteso */
+
+/* le PAROLE della chiave sono separate da '/', '-', '_', '.': il token
+ * della traccia invece e' una run di char_token (che quei separatori li
+ * tiene), perche' le chiavi devono restare intere nella finestra [P1].
+ * Qui serve l'altra lettura: la parola nuda. */
+static int alnum_ascii(int c)
+{
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+           (c >= '0' && c <= '9');
+}
+
+static int stesso_token(const char *a, const char *b, size_t n)
+{
+    for (size_t i = 0; i < n; i++) {
+        int x = (unsigned char)a[i], y = (unsigned char)b[i];
+        if (x >= 'A' && x <= 'Z')
+            x += 'a' - 'A';
+        if (y >= 'A' && y <= 'Z')
+            y += 'a' - 'A';
+        if (x != y)
+            return 0;
+    }
+    return 1;
+}
+
+/* [P1] IL PONTE DEI TIPI, dichiarato (4-12). Le nostre chiavi sono in
+ * inglese (subscriptions/github-renewal) e le domande no ("quando si
+ * rinnova l'abbonamento github"): la parola che DISCRIMINA — il tipo —
+ * non si incontra mai. Misurato senza ponte: la famiglia renewal perde
+ * 6 casi su 6, mentre password ed email passano. Non e' un lessico e non
+ * si impara: sono TRE tipi con le loro grafie, scritti qui perche' il
+ * ponte e' una decisione, e come tale si legge. */
+static const char *PONTE_TIPI[][6] = {
+    {"password", NULL},
+    {"renewal", "rinnovo", "rinnova", "rinnovano", "abbonamento", "scadenza"},
+    {"email", "indirizzo", "mail", NULL},
+};
+
+/* la parola della chiave compare nella traccia, o compare una sua
+ * variante dichiarata (solo per i tipi: una password resta una password) */
+static int parola_presente(const char *parola, size_t n,
+                           const size_t *tin, const size_t *tfi,
+                           size_t n_tok, const char *traccia)
+{
+    for (size_t t = 0; t < n_tok; t++)
+        if (tfi[t] - tin[t] == n
+            && stesso_token(traccia + tin[t], parola, n))
+            return 1;
+    for (size_t v = 0; v < sizeof PONTE_TIPI / sizeof PONTE_TIPI[0]; v++) {
+        if (strlen(PONTE_TIPI[v][0]) != n
+            || !stesso_token(parola, PONTE_TIPI[v][0], n))
+            continue;
+        for (size_t k = 1; k < 6 && PONTE_TIPI[v][k]; k++) {
+            size_t vl = strlen(PONTE_TIPI[v][k]);
+            for (size_t t = 0; t < n_tok; t++) {
+                size_t tl = tfi[t] - tin[t];
+                /* la variante esatta, o con la desinenza ("rinnov" + a/o/ano) */
+                if (tl >= vl && tl <= vl + 3
+                    && stesso_token(traccia + tin[t], PONTE_TIPI[v][k], vl))
+                    return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* [P1] la feature che mancava: quante parole "utili" della chiave (il
+ * namespace e' la casa, non il tema) la traccia NOMINA, e se il servizio
+ * (l'ultima parola) e' fra quelle. Costo: O(parole_chiave x token). */
+static double copertura_e_servizio(const char *k, size_t kl,
+                                   const size_t *tin, const size_t *tfi,
+                                   size_t n_tok, const char *traccia,
+                                   double *servizio)
+{
+    size_t utili = 0, presi = 0;
+    const char *ultima = NULL;
+    size_t ultima_len = 0;
+    size_t i = 0;
+    while (i < kl) {
+        while (i < kl && !alnum_ascii((unsigned char)k[i]))
+            i++;
+        size_t inizio = i;
+        while (i < kl && alnum_ascii((unsigned char)k[i]))
+            i++;
+        size_t n = i - inizio;
+        if (n == 0)
+            break;
+        const char *parola = k + inizio;
+        ultima = parola;
+        ultima_len = n;
+        if ((n == 7 && !strncmp(parola, "secrets", 7))
+            || (n == 13 && !strncmp(parola, "subscriptions", 13))
+            || (n == 8 && !strncmp(parola, "contacts", 8)))
+            continue;                   /* il namespace non e' un tema   */
+        utili++;
+        if (parola_presente(parola, n, tin, tfi, n_tok, traccia))
+            presi++;
+    }
+    *servizio = 0.0;
+    if (ultima_len
+        && parola_presente(ultima, ultima_len, tin, tfi, n_tok, traccia))
+        *servizio = 1.0;
+    return utili ? (double)presi / (double)utili : 0.0;
+}
+
+/* l'inserimento di un candidato [P2]: la chiave si COPIA (mai un
+ * puntatore all'arena), e il migliore tiene al massimo CANDIDATI_MAX. */
+static void inserisci_candidato(prefetch_predizione_t cand[], size_t *n_cand,
+                                const char *k, size_t kl, double conf,
+                                uint64_t costo)
+{
+    size_t posto;
+    if (*n_cand < CANDIDATI_MAX) {
+        posto = (*n_cand)++;
+    } else {
+        size_t debole = 0;
+        for (size_t w = 1; w < *n_cand; w++)
+            if (cand[w].confidenza < cand[debole].confidenza)
+                debole = w;
+        if (conf <= cand[debole].confidenza)
+            return;
+        posto = debole;
+    }
+    memcpy(cand[posto].chiave, k, kl);
+    cand[posto].chiave[kl] = '\0';
+    cand[posto].chiave_len = kl;
+    cand[posto].confidenza = conf;
+    cand[posto].costo_scoperta = costo;
+}
+
 /* il cuore [P10]: pesa = 1 attiva i pesi del corpus (l'idf del
  * turno [P1]), pesa = 0 resta col Jaccard nudo (l'ingresso della
  * MISURA). Una sola similarita': il flag non duplica niente.
@@ -193,7 +368,7 @@ static size_t predici_core(const motore_risposta_t chiavi[],
                            const char *traccia, size_t tlen,
                            prefetch_predizione_t pred[], size_t max_pred,
                            double soglia,
-                           int pesa);
+                           int pesa, int relativo);
 
 size_t prefetch_predici_da_chiavi(const motore_risposta_t chiavi[],
                                   size_t n_chiavi,
@@ -202,7 +377,7 @@ size_t prefetch_predici_da_chiavi(const motore_risposta_t chiavi[],
                                   size_t max_pred)
 {
     return predici_core(chiavi, n_chiavi, traccia, tlen,
-                        pred, max_pred, PREFETCH_SOGLIA, 1);
+                        pred, max_pred, PREFETCH_SOGLIA, 1, 0);
 }
 
 size_t prefetch_predici_da_chiavi_soglia(const motore_risposta_t chiavi[],
@@ -213,7 +388,7 @@ size_t prefetch_predici_da_chiavi_soglia(const motore_risposta_t chiavi[],
                                          double soglia)
 {
     return predici_core(chiavi, n_chiavi, traccia, tlen,
-                        pred, max_pred, soglia, 1);
+                        pred, max_pred, soglia, 1, 0);
 }
 
 size_t prefetch_predici_nudo(const motore_risposta_t chiavi[],
@@ -223,7 +398,7 @@ size_t prefetch_predici_nudo(const motore_risposta_t chiavi[],
                              size_t max_pred)
 {
     return predici_core(chiavi, n_chiavi, traccia, tlen,
-                        pred, max_pred, PREFETCH_SOGLIA, 0);
+                        pred, max_pred, PREFETCH_SOGLIA, 0, 0);
 }
 
 /* il cuore [P10]: UNA sola similarita' — il flag `pesa` decide se i
@@ -233,7 +408,7 @@ static size_t predici_core(const motore_risposta_t chiavi[],
                            const char *traccia, size_t tlen,
                            prefetch_predizione_t pred[],
                            size_t max_pred,
-                           double soglia, int pesa)
+                           double soglia, int pesa, int relativo)
 {
     if (!chiavi || n_chiavi == 0 || !traccia || !pred || max_pred == 0)
         return 0;
@@ -339,6 +514,24 @@ static size_t predici_core(const motore_risposta_t chiavi[],
     size_t n_cand = 0;
     uint16_t kset[GRAMMI_SET_MAX];
 
+    /* [P12] nel regime relativo serve il punteggio di TUTTE le chiavi del
+     * turno: la probabilita' e' una QUOTA, e una quota si calcola solo sul
+     * totale. calloc: le chiavi scartate dal dedup [P4] restano a zero e
+     * non si portano via massa. */
+    double *punti = NULL;
+    if (relativo) {
+        punti = calloc(n_chiavi, sizeof *punti);
+        if (!punti) {
+            free(wset);
+            free(wn);
+            free(tin);
+            free(tfi);
+            free(pesi);
+            return 0;
+        }
+    }
+    double massimo = 0.0, secondo = 0.0;
+
     for (size_t c = 0; c < n_chiavi; c++) {
         size_t kl = chiavi[c].chiave_len;
         const char *k = (const char *)chiavi[c].chiave;
@@ -358,34 +551,65 @@ static size_t predici_core(const motore_risposta_t chiavi[],
             if (j > migliore)
                 migliore = j;
         }
-        if (migliore < soglia)
-            continue;                   /* rumore, non "forse" [P5]   */
-        if (n_cand < CANDIDATI_MAX) {
-            memcpy(cand[n_cand].chiave, k, kl);
-            cand[n_cand].chiave[kl] = '\0';
-            cand[n_cand].chiave_len = kl;
-            cand[n_cand].confidenza = migliore;
-            /* il costo di scoperta [P2]: i byte della risposta che
-             * l'agente avrebbe dovuto leggere per trovarsi qui */
-            cand[n_cand].costo_scoperta = 43 + (uint64_t)kl +
-                                          (uint64_t)chiavi[c].valore_len;
-            n_cand++;
-        } else {
-            /* pieno: la predizione piu' debole cede il posto */
-            size_t debole = 0;
-            for (size_t w = 1; w < n_cand; w++)
-                if (cand[w].confidenza < cand[debole].confidenza)
-                    debole = w;
-            if (migliore <= cand[debole].confidenza)
-                continue;
-            memcpy(cand[debole].chiave, k, kl);
-            cand[debole].chiave[kl] = '\0';
-            cand[debole].chiave_len = kl;
-            cand[debole].confidenza = migliore;
-            cand[debole].costo_scoperta = 43 + (uint64_t)kl +
-                                          (uint64_t)chiavi[c].valore_len;
+        uint64_t costo = 43 + (uint64_t)kl + (uint64_t)chiavi[c].valore_len;
+
+        if (!relativo) {
+            /* il parcheggio [P5]: la soglia assoluta di sempre */
+            if (migliore < soglia)
+                continue;               /* rumore, non "forse" [P5]   */
+            inserisci_candidato(cand, &n_cand, k, kl, migliore, costo);
+            continue;
+        }
+
+        /* [P1] esteso: le due componenti che mancavano, poi il punteggio */
+        double serv = 0.0;
+        double cop = copertura_e_servizio(k, kl, tin, tfi, n_tok, traccia,
+                                          &serv);
+        double punto = PREFETCH_PESO_JACCARD * migliore
+                     + PREFETCH_PESO_COPERTURA * cop
+                     + PREFETCH_PESO_SERVIZIO * serv;
+        punti[c] = punto;
+        if (punto > massimo) {
+            secondo = massimo;
+            massimo = punto;
+        } else if (punto > secondo) {
+            secondo = punto;
         }
     }
+
+    if (relativo) {
+        /* [P12] il turno deve STACCARE la prima. Il margine viene prima
+         * della probabilita': e' il test che NON dipende da quante chiavi
+         * ha la memoria (con tre chiavi la quota uniforme e' 0,33 e una
+         * soglia sulla quota direbbe sempre si'). Distribuzione piatta =
+         * il turno non parla di nessuna chiave = silenzio [P5]. */
+        if (massimo - secondo < PREFETCH_MARGINE_MIN) {
+            free(punti);
+            free(wset);
+            free(wn);
+            free(tin);
+            free(tfi);
+            free(pesi);
+            return 0;
+        }
+        double somma = 0.0;
+        for (size_t c = 0; c < n_chiavi; c++)
+            somma += exp((punti[c] - massimo) / PREFETCH_TEMPERATURA);
+        for (size_t c = 0; c < n_chiavi; c++) {
+            size_t kl = chiavi[c].chiave_len;
+            const char *k = (const char *)chiavi[c].chiave;
+            if (kl == 0 || kl >= PREFETCH_CHIAVE_MAX || somma <= 0.0)
+                continue;
+            double p = exp((punti[c] - massimo) / PREFETCH_TEMPERATURA) / somma;
+            if (p < soglia)
+                continue;               /* non ha una quota del turno  */
+            inserisci_candidato(cand, &n_cand, k, kl, p,
+                                43 + (uint64_t)kl
+                                + (uint64_t)chiavi[c].valore_len);
+        }
+        free(punti);
+    }
+
     free(wset);
     free(wn);
     free(tin);

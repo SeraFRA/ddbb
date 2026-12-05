@@ -122,7 +122,8 @@ confrontano qui, aggiungendo: la storia sopra non si tocca.
 | B2 | **falsificata**: il divario non si chiude all'1.5B (0/48) e resta ampio al 3B (52,1 contro 95,8) |
 | B3 | **confermata**: gli errori sono di composizione (chiave `aws` invece di `secrets/password-aws`, namespace omesso, `byte_max: 1`), non di sintassi |
 | B4 | **letta il 3 dicembre**: `ddbb` consuma meno contesto a parità di task risolto — **+62% / +54% / +48%** in fase 5 (byte del contesto letto, non token; `strumenti/bench/consumo.py`). Con due riserve misurate: in fase 4, prima di `[S9]`, il 3B consumava il **64% in più** (126 chiamate); e il picco peggiore (3,4 KB) sta appena il 20% sotto il tetto del contesto pieno |
-| C1..C3 | non corse, come dichiarato |
+| C3, K5 | **corse il 4 dicembre, in-process e senza GPU**. Prima del contratto nuovo: C3 **rosso** (15/20 turni estranei col pacco non vuoto) e K5 19/20. Dopo `[P1]` esteso e `[P12]`: **20/20 e 20/20**, e sull'insieme held-out **10/10 e 10/10**. C1 e C2 restano del modello |
+| C1, C2 | non corse: sono del modello, e la GPU si spende solo dopo i due cancelli qui sopra |
 
 **Su K3** (l'economia): il criterio chiedeva se `ddbb` consuma meno contesto,
 pena la parola "comodo ma non economico" in faccia. La risposta, misurata il 3

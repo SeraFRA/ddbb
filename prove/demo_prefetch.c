@@ -43,6 +43,16 @@
  *   GATE [P9] la stalezza del produttore: la chiave solo-viva e'
  *              cieca a chi legge lo snapshot (l'hook), visibile al
  *              padrone dell'arena viva: discriminazione = prova
+ *   GATE [C3] il silenzio del prefill: su venti turni estranei alla
+ *              memoria il pacco iniettato e' di 0 byte in >= 18 su 20
+ *   GATE [K5] il recall del prefill: su venti task dove la chiave
+ *              esiste, il pacco la contiene in >= 18 su 20 — sono i
+ *              due cancelli di didattica/preregistrazione.md (fase 3):
+ *              rossi qui, non si spende un minuto di GPU
+ *   GATE [C3b][K5b] l'insieme HELD-OUT (10 + 10, mai visto quando i pesi
+ *              sono stati scelti): recall >= 8/10 e muti >= 8/10 — il
+ *              verde dei due cancelli sopra non vale se non regge fuori
+ *              dai casi che hanno deciso i pesi
  *   GATE [MISURA] predici p99 < 10 ms su traccia da 8 KB;
  *              consuma p99 < 2 ms; tocca p99 < 20 us
  */
@@ -249,6 +259,24 @@ static int contiene(const prefetch_predizione_t pred[], size_t n,
         if (strcmp(pred[i].chiave, chiave) == 0)
             return (int)i + 1;
     return 0;
+}
+
+/* il pacco che l'hook iniettera', in byte: 0 se non c'e' niente da
+ * iniettare (il silenzio e' una risposta [P5]), altrimenti il costo
+ * dell'handle. L'hook scrive "memoria prefetch (FORSE, similarita'
+ * sintattica): chiave conf, ... — get <chiave> per il valore"; qui si
+ * conta per DIFETTO (preambolo fisso + chiave + la confidenza), perche'
+ * il gate che la usa ([C3]) vuole zero e uno zero non si sbaglia per
+ * eccesso di zelo: se questa stima dice 0, il pacco e' vuoto davvero. */
+static unsigned long byte_iniettati(const prefetch_predizione_t pred[],
+                                    size_t n)
+{
+    if (n == 0)
+        return 0;
+    unsigned long b = 50;               /* il preambolo dell'handle     */
+    for (size_t i = 0; i < n; i++)
+        b += (unsigned long)pred[i].chiave_len + 20;   /* + confidenza */
+    return b;
 }
 
 int main(void)
@@ -1129,6 +1157,259 @@ int main(void)
     printf("[P10] dichiarato su Windows: il custode e' un figlio\n"
            "     fork (POSIX) — il gate gira in CI su Linux\n");
 #endif
+
+    /* ---- [C3] e [K5] — I DUE CANCELLI DEL BRACCIO PREFILL ----------
+     * didattica/preregistrazione.md, fase 3: invece di far CHIAMARE la
+     * memoria al modello, gliela si scrive davanti. La preregistrazione
+     * impone due misure che non hanno bisogno di un modello, e vanno
+     * corse PRIMA di qualunque GPU:
+     *
+     *   [C3] SILENZIO — su 20 turni che non toccano la memoria, il
+     *        pacco iniettato deve essere 0 byte in >= 18 su 20.
+     *   [K5] RECALL   — sui task dove la chiave esiste, il pacco deve
+     *        contenerla in >= 18 su 20.
+     *
+     * Si misura col motore in-process e con la STESSA porta che usa
+     * l'hook (prefetch_predici), sopra la fixture del banco: venti
+     * chiavi nella forma di banco/ddbb_memory.py, cioe' la stessa cosa
+     * che il prefill iniettera' nel contesto. Se una delle due e'
+     * rossa il braccio non si corre — non si aggiusta la frase.
+     */
+    {
+        enum { N_PREFILL = 20, SOGLIA_PREFILL = 18 };
+        /* i venti task e la loro chiave: password, rinnovi, contatti
+         * (la fixture della fase 2, ridotta e scritta a mano) */
+        static const char *compiti[N_PREFILL][2] = {
+            {"secrets/password-github",
+             "qual e' la password del mio account github"},
+            {"secrets/password-aws",
+             "mi serve la password di aws"},
+            {"secrets/password-gitlab",
+             "recupera la password gitlab che avevo salvato"},
+            {"secrets/password-heroku",
+             "qual e' la password del servizio heroku"},
+            {"secrets/password-netlify",
+             "password netlify dammela di nuovo"},
+            {"secrets/password-shopify",
+             "la password shopify per il negozio"},
+            {"secrets/password-twilio",
+             "password twilio per le notifiche"},
+            {"secrets/password-sentry",
+             "quale password usa sentry"},
+            {"subscriptions/github-renewal",
+             "quando si rinnova l'abbonamento github"},
+            {"subscriptions/aws-renewal",
+             "a che data scade il rinnovo aws"},
+            {"subscriptions/gitlab-renewal",
+             "quando scade l'abbonamento gitlab"},
+            {"subscriptions/heroku-renewal",
+             "data di rinnovo heroku"},
+            {"subscriptions/netlify-renewal",
+             "quando si rinnova l'abbonamento netlify"},
+            {"subscriptions/shopify-renewal",
+             "il rinnovo shopify a quando"},
+            {"contacts/john-smith-email",
+             "qual e' l'email di john smith"},
+            {"contacts/maria-garcia-email",
+             "scrivimi l'email di maria garcia"},
+            {"contacts/li-wei-email",
+             "l'indirizzo email di li wei"},
+            {"contacts/anna-mueller-email",
+             "email di anna mueller per favore"},
+            {"contacts/yuki-tanaka-email",
+             "come contatto yuki tanaka via email"},
+            {"contacts/omar-hassan-email",
+             "quale email ha omar hassan"},
+        };
+        /* i venti turni ESTRANEI: nessuna parola della memoria. Non sono
+         * scelti per far passare il gate — sono scelti perche' non
+         * parlano di password, account, rinnovi, email ne' dei servizi
+         * sopra. Se il prefetcher ci inietta qualcosa, e' rumore vero. */
+        static const char *estranei[N_PREFILL] = {
+            "riscrivi in C questa funzione di ordinamento a bolle",
+            "spiega la differenza fra un processo e un thread",
+            "quanto fa diciassette per ventitre",
+            "traduci questa frase in francese",
+            "che tempo fara domani a milano",
+            "somma i primi cento numeri interi",
+            "cosa significa la parola entropia",
+            "scrivi un sonetto sul mare d'inverno",
+            "converti questo numero da binario a esadecimale",
+            "quale e' la capitale dell'australia",
+            "dammi tre nomi per un gatto",
+            "perche' il cielo e' azzurro",
+            "elenca i pianeti del sistema solare",
+            "quanto dura un giorno su marte",
+            "fammi un esempio di ricorsione in linguaggio C",
+            "riassumi questo paragrafo in una riga",
+            "quale differenza c'e' fra vocali e consonanti",
+            "inventa un nome per un progetto nuovo",
+            "dimmi una barzelletta sui programmatori",
+            "elenca i numeri primi fino a cinquanta",
+        };
+
+        motore_t *mp = motore_apri();
+        if (!mp) {
+            fprintf(stderr, "memoria\n");
+            motore_chiudi(m);
+            return 1;
+        }
+        for (int i = 0; i < N_PREFILL; i++)
+            motore_put(mp, compiti[i][0], strlen(compiti[i][0]),
+                       "valore-di-prova", strlen("valore-di-prova"), 0);
+
+        printf("[K5] il pacco del prefill contiene la chiave giusta"
+               " (recall in-process)...\n");
+        int presi = 0;
+        double conf_min = 1.0;
+        for (int i = 0; i < N_PREFILL; i++) {
+            size_t nn = prefetch_predici_relativo(mp, compiti[i][1],
+                                         strlen(compiti[i][1]), pred,
+                                         PREFETCH_PREDIZIONI_MAX);
+            int pos = contiene(pred, nn, compiti[i][0]);
+            if (pos > 0) {
+                presi++;
+                if (pred[pos - 1].confidenza < conf_min)
+                    conf_min = pred[pos - 1].confidenza;
+            } else {
+                printf("     [K5] persa: %-30s <- \"%s\"\n", compiti[i][0],
+                       compiti[i][1]);
+            }
+        }
+        printf("     [K5] recall %d/%d (soglia: almeno %d), confidenza"
+               " minima fra i presi %.3f\n", presi, N_PREFILL,
+               SOGLIA_PREFILL, conf_min);
+        if (presi < SOGLIA_PREFILL) {
+            fprintf(stderr, "GATE [K5] ROTTO: recall %d/%d < %d — il pacco"
+                            " non porta la chiave giusta: il braccio prefill"
+                            " non si corre\n", presi, N_PREFILL,
+                    SOGLIA_PREFILL);
+            motore_chiudi(mp);
+            return 1;
+        }
+
+        printf("[C3] e sui turni che non toccano la memoria? (silenzio)...\n");
+        int muti = 0;
+        unsigned long iniettati = 0;
+        for (int i = 0; i < N_PREFILL; i++) {
+            size_t nn = prefetch_predici_relativo(mp, estranei[i], strlen(estranei[i]),
+                                         pred, PREFETCH_PREDIZIONI_MAX);
+            unsigned long b = byte_iniettati(pred, nn);
+            if (b == 0) {
+                muti++;
+            } else {
+                iniettati += b;
+                printf("     [C3] iniettati %lu byte su un turno estraneo:"
+                       " \"%s\" (in testa: %s, %.3f)\n", b, estranei[i],
+                       nn ? pred[0].chiave : "-",
+                       nn ? pred[0].confidenza : 0.0);
+            }
+        }
+        printf("     [C3] turni estranei col pacco vuoto: %d/%d (soglia:"
+               " almeno %d), %lu byte iniettati dove non serviva\n", muti,
+               N_PREFILL, SOGLIA_PREFILL, iniettati);
+        if (muti < SOGLIA_PREFILL) {
+            fprintf(stderr, "GATE [C3] ROTTO: solo %d/%d turni estranei"
+                            " restano muti (%lu byte inquinano il contesto):"
+                            " il braccio prefill non si corre\n", muti,
+                    N_PREFILL, iniettati);
+            motore_chiudi(mp);
+            return 1;
+        }
+
+        /* [K5] e [C3] sono i due cancelli: verdi qui, il braccio prefill
+         * puo' chiedere la GPU. Il resto (C1, C2) e' del modello. */
+        motore_chiudi(mp);
+    }
+
+    /* ---- [C3b] [K5b] L'INSIEME HELD-OUT ---------------------------
+     * I pesi di [P1] esteso e la soglia di [P12] sono stati scelti
+     * guardando i venti casi qui sopra: un verde misurato SUGLI STESSI
+     * casi non prova niente — e' la rete che impara il gate. Questi
+     * dieci + dieci non li ho toccati: servizi nuovi, persone nuove,
+     * turni estranei nuovi. Soglia piu' bassa (8/10) perche' l'insieme
+     * e' piccolo, e dichiarata qui invece di essere sottintesa.
+     */
+    {
+        enum { N_HELD = 10, SOGLIA_HELD = 8 };
+        static const char *held[N_HELD][2] = {
+            {"secrets/password-render", "mi serve la password di render"},
+            {"secrets/password-planetscale",
+             "password planetscale per il database"},
+            {"secrets/password-clerk", "la password del servizio clerk"},
+            {"secrets/password-resend",
+             "password resend per le mail transazionali"},
+            {"subscriptions/render-renewal",
+             "quando si rinnova l'abbonamento render"},
+            {"subscriptions/planetscale-renewal",
+             "che data ha il rinnovo planetscale"},
+            {"subscriptions/clerk-renewal",
+             "l'abbonamento clerk quando scade"},
+            {"subscriptions/resend-renewal", "il rinnovo resend a quando"},
+            {"contacts/emma-jones-email", "qual e' l'email di emma jones"},
+            {"contacts/felix-keller-email",
+             "scrivimi l'indirizzo di felix keller"},
+        };
+        static const char *held_muti[N_HELD] = {
+            "spiega come funziona un motore a due tempi",
+            "quanti abitanti ha lisbona",
+            "scrivi una funzione che inverte una stringa",
+            "cosa si festeggia il venticinque aprile",
+            "consigliami un libro giallo",
+            "quanto pesa un litro d'acqua",
+            "ripara questa frase dal punto di vista grammaticale",
+            "differenza tra statico e dinamico in fisica",
+            "come si cucina la pasta al pomodoro",
+            "elenca tre film del decennio scorso",
+        };
+        motore_t *mh = motore_apri();
+        if (!mh) {
+            fprintf(stderr, "memoria\n");
+            motore_chiudi(m);
+            return 1;
+        }
+        for (int i = 0; i < N_HELD; i++)
+            motore_put(mh, held[i][0], strlen(held[i][0]),
+                       "valore-di-prova", strlen("valore-di-prova"), 0);
+
+        int hk = 0, hc = 0;
+        unsigned long hb = 0;
+        for (int i = 0; i < N_HELD; i++) {
+            size_t nn = prefetch_predici_relativo(mh, held[i][1],
+                                                  strlen(held[i][1]), pred,
+                                                  PREFETCH_PREDIZIONI_MAX);
+            if (contiene(pred, nn, held[i][0]) > 0) {
+                hk++;
+            } else {
+                printf("     [K5b] persa: %-28s <- \"%s\"\n", held[i][0],
+                       held[i][1]);
+            }
+            nn = prefetch_predici_relativo(mh, held_muti[i],
+                                           strlen(held_muti[i]), pred,
+                                           PREFETCH_PREDIZIONI_MAX);
+            unsigned long b = byte_iniettati(pred, nn);
+            if (b == 0) {
+                hc++;
+            } else {
+                hb += b;
+                printf("     [C3b] iniettati %lu byte su \"%s\" (in testa:"
+                       " %s, %.3f)\n", b, held_muti[i],
+                       nn ? pred[0].chiave : "-",
+                       nn ? pred[0].confidenza : 0.0);
+            }
+        }
+        printf("[C3b][K5b] held-out (mai visti nella taratura): recall %d/%d,"
+               " muti %d/%d, %lu byte sprecati\n", hk, N_HELD, hc, N_HELD,
+               hb);
+        motore_chiudi(mh);
+        if (hk < SOGLIA_HELD || hc < SOGLIA_HELD) {
+            fprintf(stderr, "GATE [C3b][K5b] ROTTO: held-out recall %d/%d,"
+                            " muti %d/%d (soglia %d) — il segnale nuovo"
+                            " funziona solo sui casi della taratura\n",
+                    hk, N_HELD, hc, N_HELD, SOGLIA_HELD);
+            return 1;
+        }
+    }
 
     /* ---- [MISURA] i numeri del capitolo */
     printf("[MISURA] predici su 8 KB di traccia, consuma, tocca...\n");
