@@ -49,6 +49,13 @@
  *              esiste, il pacco la contiene in >= 18 su 20 — sono i
  *              due cancelli di didattica/preregistrazione.md (fase 3):
  *              rossi qui, non si spende un minuto di GPU
+ *   GATE [K5c] la famiglia dei RINNOVI coi pari-merito in casa: sei
+ *              servizi con TRE chiavi ciascuno (password, rinnovo,
+ *              email) e la domanda in inglese — il pacco deve trovare
+ *              il rinnovo 6 su 6, e restare muto sull'estraneo. E' la
+ *              regressione del 5 dicembre: la fixture dei venti casi ha
+ *              UNA chiave per servizio, e per questo il buco (0/16 sui
+ *              rinnovi) non si era visto
  *   GATE [C3b][K5b] l'insieme HELD-OUT (10 + 10, mai visto quando i pesi
  *              sono stati scelti): recall >= 8/10 e muti >= 8/10 — il
  *              verde dei due cancelli sopra non vale se non regge fuori
@@ -1320,6 +1327,87 @@ int main(void)
         /* [K5] e [C3] sono i due cancelli: verdi qui, il braccio prefill
          * puo' chiedere la GPU. Il resto (C1, C2) e' del modello. */
         motore_chiudi(mp);
+    }
+
+    /* ---- [K5c] LA FAMIGLIA DEI RINNOVI, COI PARI-MERITO IN CASA ----
+     * Il buco del 5 dicembre: sul banco della fase 7 il pacco tornava
+     * VUOTO su tutte e 16 le domande di rinnovo, mentre password e
+     * contatti facevano 32 su 32. La causa non era il matcher ma la
+     * DECISIONE RELATIVA [P12]: con tre chiavi dello stesso servizio in
+     * casa (password, rinnovo, email) i candidati si equivalgono sulla
+     * parola-servizio, e il ponte dei tipi [P1] aveva solo le grafie
+     * italiane — "renew" contro la chiave "renewal" non si incontrava
+     * mai, e la parola-tipo e' l'unico discriminante che resta.
+     *
+     * Questo gate e' la regressione, e la fixture dei venti casi qui
+     * sopra e' la ragione per cui il buco era invisibile: li' ogni
+     * servizio ha UNA chiave. Qui ne ha TRE, la domanda e' in inglese, e
+     * la soglia non perdona: 6 su 6, e 0 byte sul turno estraneo. */
+    {
+        static const char *servizi[] = { "asana", "netlify", "aws",
+                                         "figma", "notion", "render" };
+        enum { N_SERVIZI = 6 };
+        const char *estraneo = "riscrivi in C questa funzione di"
+                               " ordinamento a bolle";
+        motore_t *mr = motore_apri();
+        if (!mr) {
+            fprintf(stderr, "memoria\n");
+            motore_chiudi(m);
+            return 1;
+        }
+        for (int i = 0; i < N_SERVIZI; i++) {
+            char k[64];
+            snprintf(k, sizeof k, "secrets/password-%s", servizi[i]);
+            motore_put(mr, k, (uint32_t)strlen(k), "valore-di-prova",
+                       (uint32_t)strlen("valore-di-prova"), 0);
+            snprintf(k, sizeof k, "subscriptions/%s-renewal", servizi[i]);
+            motore_put(mr, k, (uint32_t)strlen(k), "2027-01-02", 10, 0);
+            snprintf(k, sizeof k, "contacts/%s-email", servizi[i]);
+            motore_put(mr, k, (uint32_t)strlen(k), "a@b.example", 11, 0);
+        }
+        printf("[K5c] la famiglia dei rinnovi, coi pari-merito in casa...\n");
+        int presi = 0;
+        for (int i = 0; i < N_SERVIZI; i++) {
+            char domanda[128], attesa[64];
+            snprintf(domanda, sizeof domanda,
+                     "when does my %s subscription renew?", servizi[i]);
+            snprintf(attesa, sizeof attesa, "subscriptions/%s-renewal",
+                     servizi[i]);
+            size_t nn = prefetch_predici_relativo(mr, domanda,
+                                                  strlen(domanda), pred,
+                                                  PREFETCH_PREDIZIONI_MAX);
+            if (contiene(pred, nn, attesa) > 0)
+                presi++;
+            else
+                printf("     [K5c] persa: %-32s <- \"%s\"\n", attesa, domanda);
+        }
+        printf("     [K5c] rinnovi trovati %d/%d (soglia: 6/6)\n",
+               presi, N_SERVIZI);
+        if (presi != N_SERVIZI) {
+            fprintf(stderr, "GATE [K5c] ROTTO: rinnovi trovati %d/%d - con i"
+                            " pari-merito in casa il pacco non porta il"
+                            " rinnovo: e' il buco del 5 dicembre (0/16 sul"
+                            " banco), e il braccio prefill non si corre\n",
+                    presi, N_SERVIZI);
+            motore_chiudi(mr);
+            motore_chiudi(m);
+            return 1;
+        }
+        size_t nn = prefetch_predici_relativo(mr, estraneo,
+                                              strlen(estraneo), pred,
+                                              PREFETCH_PREDIZIONI_MAX);
+        unsigned long b = byte_iniettati(pred, nn);
+        printf("     [K5c] e il silenzio non si paga: turno estraneo con"
+               " %lu byte\n", b);
+        if (b != 0) {
+            fprintf(stderr, "GATE [K5c] ROTTO: %lu byte iniettati su un turno"
+                            " estraneo: il ponte nuovo non deve allargare il"
+                            " silenzio\n", b);
+            motore_chiudi(mr);
+            motore_chiudi(m);
+            return 1;
+        }
+        motore_chiudi(mr);
     }
 
     /* ---- [C3b] [K5b] L'INSIEME HELD-OUT ---------------------------
