@@ -1,5 +1,5 @@
 /*
- * demo_ui.c — IL GATE DEL VISUALIZZATORE (capitolo 19, [U1]..[U4]).
+ * demo_ui.c — IL GATE DEL VISUALIZZATORE (capitolo 19, [U1]..[U6]).
  *
  * La pagina e' un artefatto come gli altri, e come gli altri ha i suoi
  * numeri da inchiodare. Un visualizzatore che sbaglia una cifra e' peggio
@@ -28,6 +28,19 @@
  *         due cifre e un trattino di data (yyyy-mm-dd) — si mostra il tick.
  *         Il controllo e' grossolano e DICHIARATO tale: cerca il pattern
  *         "20xx-" che una data di sistema avrebbe.
+ *   [U2''] DUE FEEDER, UN DISEGNO (il passo 2): lo stato costruito dal FILO
+ *         (il testo del verbo `metriche` [M19], con le cifre della fixture)
+ *         disegna la STESSA pagina, byte per byte, dello stato costruito
+ *         dal motore in-process. Se i due feeder divergessero sarebbero
+ *         due derivazioni [U1], e il gate e' rosso.
+ *   [U5]  SUL FILO IL VALORE NON SI CHIEDE: con un `intervallo` di tre voci
+ *         su sette totali la tabella mostra i tre nomi, scrive "ignoto sul
+ *         filo" esattamente tre volte e "mostrate 3 di 7": la finestra si
+ *         dichiara, e la dimensione che non si conosce non si inventa.
+ *   [U2b] IL NOME LUNGO SI MOSTRA TRONCO, COL SEGNO: una chiave di 155 byte
+ *         entra nella tabella nei 96 dichiarati (UI_CHIAVE_MAX) piu' il
+ *         segno &#x2026;, e il JSON dice "troncata":true.
+ *   [M19] in demo_mcp: le stesse cifre dal vivo, contro il motore.
  *
  * EXIT != 0 su qualunque gate rosso. Nessuna soglia "0 == 0": ogni
  * asserzione confronta un numero con un altro numero.
@@ -108,7 +121,7 @@ int main(void)
     }
 
     ui_intestazione_t in = { "fixture del gate", "deterministico",
-                             "arena di prova (RAM)", 16 };
+                             "arena di prova (RAM)", 16, 0 };
     size_t hp = ui_html(m, &in, pagina, CAP_PAGINA);
     size_t hp2 = ui_html(m, &in, json, CAP_PAGINA);      /* seconda volta */
     (void)hp2;
@@ -236,6 +249,144 @@ int main(void)
     printf("     dopo due disegni + un JSON le vive sono ancora %d: la lastra"
            " non tocca la stanza\n", vive);
 
+    /* ---- [U2''] DUE FEEDER, UN DISEGNO (passo 2: il db vivo dal filo) ----
+     * Il testo qui sotto e' quello che il verbo `metriche` [M19] spedisce:
+     * stessi nomi di campo, stesse cifre della fixture. Il feeder del filo
+     * deve arrivare allo STESSO disegno del feeder del motore: se una cifra
+     * fosse letta dalla chiave sbagliata, o dimenticata, le due pagine
+     * divergerebbero e il gate sarebbe rosso. */
+    int coerente = (conta_vive(m) == (int)v.vive);
+    char metriche[2048];
+    snprintf(metriche, sizeof metriche,
+             "{\"arena\":{\"usato\":%zu,\"capacita\":%zu,"
+             "\"capacita_max\":%zu,\"spazzatura\":%zu},"
+             "\"vive\":{\"contate\":%d,\"dichiarate\":%zu,\"coerente\":%s},"
+             "\"voci\":%zu,\"slot\":{\"totale\":%zu,\"entry\":%zu,"
+             "\"tomb\":%zu,\"load_factor_x10\":%zu},"
+             "\"bloom\":{\"bit\":%zu,\"sonde_risparmiate\":%llu},"
+             "\"tempo\":{\"scadute_batch\":%llu},"
+             "\"ordine\":{\"fino\":%zu,\"recinto\":%zu},"
+             "\"tick\":%lu,\"guasto\":%s}",
+             v.usato, v.capacita, v.capacita_max, v.spazzatura,
+             vive, v.vive, coerente ? "true" : "false",
+             v.voci, v.slot, v.entry, v.tomb, v.load_factor_x10,
+             v.bloom_m, (unsigned long long)v.sonde_risparmiate,
+             (unsigned long long)v.scadute_batch,
+             v.ordinato_fino, v.recinto, (unsigned long)v.tick,
+             v.guasto ? "true" : "false");
+
+    ui_intestazione_t senza_tabella = { "fixture del gate", "deterministico",
+                                        "arena di prova (RAM)", 0, 0 };
+    ui_stato_t da_motore, da_filo;
+    ui_stato_da_motore(m, &senza_tabella, &da_motore);
+    if (!ui_stato_da_filo(metriche, strlen(metriche), NULL, 0,
+                          &senza_tabella, &da_filo)) {
+        fprintf(stderr, "GATE [U2''] ROTTO: il feeder del filo non ha letto"
+                        " il `metriche` di [M19]\n");
+        goto rotto;
+    }
+    char *pagina_m = malloc(CAP_PAGINA);
+    char *pagina_f = malloc(CAP_PAGINA);
+    if (!pagina_m || !pagina_f) {
+        free(pagina_m);
+        free(pagina_f);
+        fprintf(stderr, "memoria\n");
+        goto rotto;
+    }
+    size_t hm = ui_html_stato(&da_motore, pagina_m, CAP_PAGINA);
+    size_t hf = ui_html_stato(&da_filo, pagina_f, CAP_PAGINA);
+    if (hm == 0 || hf == 0 || hm != hf || strcmp(pagina_m, pagina_f) != 0) {
+        fprintf(stderr, "GATE [U2''] ROTTO: i due feeder disegnano pagine"
+                        " diverse (%zu vs %zu byte): sarebbero due"
+                        " derivazioni, non una [U1]\n", hm, hf);
+        goto rotto_pagine;
+    }
+    printf("     due feeder (motore, filo [M19]) disegnano la STESSA pagina,"
+           " byte per byte: %zu byte\n", hm);
+
+    /* ---- [U5] SUL FILO IL VALORE NON SI CHIEDE (la colonna dice ignoto) */
+    const char *chiavi_filo =
+        "{\"totali\":7,\"trovate\":["
+        "{\"chiave\":\"zeta/alfa\",\"valore\":\"a\",\"confidenza\":1.0},"
+        "{\"chiave\":\"zeta/beta\",\"valore\":\"bb\",\"confidenza\":0.5},"
+        "{\"chiave\":\"zeta/gamma\",\"valore\":\"ccc\","
+        "\"confidenza\":0.25}]}";
+    ui_intestazione_t con_tabella = { "fixture del gate", "deterministico",
+                                      "gateway 127.0.0.1:1", 16, 0 };
+    if (!ui_stato_da_filo(metriche, strlen(metriche), chiavi_filo,
+                          strlen(chiavi_filo), &con_tabella, &da_filo)) {
+        fprintf(stderr, "GATE [U5] ROTTO: il feeder del filo non ha letto"
+                        " l'`intervallo`\n");
+        goto rotto_pagine;
+    }
+    if (da_filo.n_chiavi != 3 || da_filo.totali_chiavi != 7) {
+        fprintf(stderr, "GATE [U5] ROTTO: la finestra dice %zu chiavi su %zu,"
+                        " i numeri del filo erano 3 su 7\n",
+                da_filo.n_chiavi, da_filo.totali_chiavi);
+        goto rotto_pagine;
+    }
+    hf = ui_html_stato(&da_filo, pagina_f, CAP_PAGINA);
+    if (hf == 0 || quante(pagina_f, "zeta/alfa") != 1 ||
+            quante(pagina_f, "zeta/gamma") != 1 ||
+            quante(pagina_f, "ignoto sul filo") != 3 ||
+            quante(pagina_f, "mostrate 3 di 7") != 1) {
+        fprintf(stderr, "GATE [U5] ROTTO: la tabella del filo non dichiara"
+                        " quello che non sa (nomi %d, ignoti %d, finestra"
+                        " %d)\n", quante(pagina_f, "zeta/alfa"),
+                quante(pagina_f, "ignoto sul filo"),
+                quante(pagina_f, "mostrate 3 di 7"));
+        goto rotto_pagine;
+    }
+    printf("     3 nomi dal filo, \"ignoto sul filo\" 3 volte, \"mostrate 3 di"
+           " 7\": per disegnare una tabella il magazzino non si scarica\n");
+
+    /* ---- [U2b] LA CHIAVE LUNGA SI MOSTRA TRONCA, COL SEGNO ---- */
+    motore_t *lungo = motore_apri();
+    if (!lungo) {
+        fprintf(stderr, "GATE [U2b] ROTTO: memoria\n");
+        goto rotto_pagine;
+    }
+    char nome_lungo[UI_CHIAVE_MAX + 60];
+    memset(nome_lungo, 'k', sizeof nome_lungo);
+    memcpy(nome_lungo, "lunga/", 6);
+    nome_lungo[sizeof nome_lungo - 1] = '\0';
+    if (motore_put(lungo, nome_lungo, (uint32_t)strlen(nome_lungo),
+                   "v", 1, 0) != MOTORE_OK) {
+        fprintf(stderr, "GATE [U2b] ROTTO: la chiave lunga non e' entrata\n");
+        motore_chiudi(lungo);
+        goto rotto_pagine;
+    }
+    ui_intestazione_t una = { "lunga", "deterministico", "RAM", 1, 0 };
+    ui_stato_t st_l;
+    ui_stato_da_motore(lungo, &una, &st_l);
+    if (st_l.n_chiavi != 1 || !st_l.chiavi[0].troncata ||
+            st_l.chiavi[0].chiave_len != UI_CHIAVE_MAX) {
+        fprintf(stderr, "GATE [U2b] ROTTO: la chiave di %zu byte non e'"
+                        " tronca a %u (n %zu, troncata %d, len %u)\n",
+                strlen(nome_lungo), (unsigned)UI_CHIAVE_MAX, st_l.n_chiavi,
+                (int)st_l.chiavi[0].troncata,
+                (unsigned)st_l.chiavi[0].chiave_len);
+        motore_chiudi(lungo);
+        goto rotto_pagine;
+    }
+    hm = ui_html_stato(&st_l, pagina_m, CAP_PAGINA);
+    size_t hl = ui_json_stato(&st_l, pagina_f, CAP_PAGINA);
+    if (hm == 0 || hl == 0 || quante(pagina_m, "&#x2026;") != 1 ||
+            quante(pagina_f, "\"troncata\":true") != 1) {
+        fprintf(stderr, "GATE [U2b] ROTTO: il nome tronco non porta il segno"
+                        " (html %d, json %d)\n",
+                quante(pagina_m, "&#x2026;"),
+                quante(pagina_f, "\"troncata\":true"));
+        motore_chiudi(lungo);
+        goto rotto_pagine;
+    }
+    motore_chiudi(lungo);
+    printf("     nome di %zu byte: in pagina %u byte piu' il segno &#x2026;,"
+           " in JSON \"troncata\":true\n", strlen(nome_lungo),
+           (unsigned)UI_CHIAVE_MAX);
+    free(pagina_m);
+    free(pagina_f);
+
     free(pagina);
     free(json);
     motore_chiudi(m);
@@ -243,6 +394,9 @@ int main(void)
            " il suo peso, non chiama casa e non cambia la stanza.\n");
     return 0;
 
+rotto_pagine:
+    free(pagina_m);
+    free(pagina_f);
 rotto:
     free(pagina);
     free(json);

@@ -2212,6 +2212,147 @@ int main(void)
         mcp_chiudi(sp);
     }
 
+    /* ---- [M19] le metriche dell'arena sul filo (capitolo 19, [U1]).
+     * Il visualizzatore del passo 2 NON apre il file: e' un CLIENTE e
+     * chiede `metriche` al padrone [U5]. Qui il filo si confronta con
+     * una SECONDA fonte — motore_metriche + motore_audit in-process —
+     * e le soglie sono numeri:
+     *   (a) vive.contate == motore_audit (il conto indipendente [I7])
+     *   (b) vive.dichiarate == met.vive, e coerente vero
+     *   (c) tick == 7: l'orologio che abbiamo MOSSO noi [I8]
+     *   (d) arena.capacita_max e slot.totale == la struct del motore
+     *   (e) `metriche` non e' in tools/list (14 elencati, zero
+     *       metriche) ma RISponde: verbo di SERVIZIO [M18]
+     *   (f) non prende ordini: un argomento in piu' non cambia la
+     *       risposta (le due risposte, identiche byte per byte) */
+    printf("[M19] le metriche dell'arena sul filo: il visualizzatore dal"
+           " vivo...\n");
+    {
+        mcp_t *sm = mcp_apri(NULL, 0, NULL);   /* in RAM: nessun padrone */
+        if (!sm) {
+            fprintf(stderr, "memoria\n");
+            return 1;
+        }
+        int ie = 0;
+        for (int i = 0; i < 3; i++) {
+            char args[128], k[32];
+            snprintf(k, sizeof k, "m19/chiave-%d", i);
+            snprintf(args, sizeof args,
+                     "{\"chiave\":\"%s\",\"valore\":\"v%d\"}", k, i);
+            jval_t *p = tool_e(sm, "put", args, &ie);
+            json_libera(p);
+            if (ie) {
+                fprintf(stderr, "GATE [M19] ROTTO: la put di %s\n", k);
+                return 1;
+            }
+        }
+        jval_t *p = tool_e(sm, "del", "{\"chiave\":\"m19/chiave-1\"}", &ie);
+        json_libera(p);
+        if (ie) {
+            fprintf(stderr, "GATE [M19] ROTTO: la del\n");
+            return 1;
+        }
+        p = tool_e(sm, "avanza", "{\"adesso\":7}", &ie);
+        json_libera(p);
+        if (ie) {
+            fprintf(stderr, "GATE [M19] ROTTO: l'avanza al tick 7\n");
+            return 1;
+        }
+
+        /* la seconda fonte: il motore, letto in-process */
+        motore_metriche_t met;
+        motore_metriche(mcp_motore(sm), &met);
+        size_t dichiarate = 0;
+        size_t contate = motore_audit(mcp_motore(sm), &dichiarate);
+
+        jval_t *pm = tool_e(sm, "metriche", "{}", &ie);
+        const jval_t *vive = json_get(pm, "vive");
+        const jval_t *arena = json_get(pm, "arena");
+        const jval_t *slot = json_get(pm, "slot");
+        int okc = 0, okd = 0, okt = 0, okk = 0, oks = 0;
+        double c_contate = json_num(json_get(vive, "contate"), &okc);
+        double c_dich = json_num(json_get(vive, "dichiarate"), &okd);
+        double tick = json_num(json_get(pm, "tick"), &okt);
+        double cap_max = json_num(json_get(arena, "capacita_max"), &okk);
+        double slot_tot = json_num(json_get(slot, "totale"), &oks);
+        if (ie || !vive || !arena || !slot) {
+            fprintf(stderr, "GATE [M19] ROTTO: `metriche` non ha risposto\n");
+            return 1;
+        }
+        if (!okc || (size_t)c_contate != contate || contate != 2) {
+            fprintf(stderr, "GATE [M19] ROTTO: il filo conta %.0f vive, il"
+                            " motore in-process %zu (attese 2: tre put, una"
+                            " del)\n", okc ? c_contate : -1.0, contate);
+            return 1;
+        }
+        if (!okd || (size_t)c_dich != met.vive || !e_vero(vive, "coerente")) {
+            fprintf(stderr, "GATE [M19] ROTTO: dichiarate %.0f contro %zu del"
+                            " motore, coerente %d\n", okd ? c_dich : -1.0,
+                    met.vive, e_vero(vive, "coerente"));
+            return 1;
+        }
+        if (!okt || tick != 7.0) {
+            fprintf(stderr, "GATE [M19] ROTTO: il tick sul filo e' %.0f, non"
+                            " i 7 che abbiamo mosso [I8]\n",
+                    okt ? tick : -1.0);
+            return 1;
+        }
+        if (!okk || (size_t)cap_max != met.capacita_max || !oks ||
+                (size_t)slot_tot != met.slot) {
+            fprintf(stderr, "GATE [M19] ROTTO: tetto %.0f contro %zu, slot"
+                            " %.0f contro %zu\n", okk ? cap_max : -1.0,
+                    met.capacita_max, oks ? slot_tot : -1.0, met.slot);
+            return 1;
+        }
+        printf("     (a)(b)(c)(d) il filo e il motore sono d'accordo: %zu"
+               " vive (contate e dichiarate), tick 7, tetto %zu, slot %zu\n",
+               contate, met.capacita_max, met.slot);
+        json_libera(pm);
+
+        /* (e) servito e non elencato */
+        jval_t *elenco = chiama(sm, "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":"
+                                    "\"tools/list\"}");
+        const jval_t *tl = json_get(json_get(elenco, "result"), "tools");
+        int elencato = 0;
+        for (size_t i = 0; tl && tl->tipo == J_ARR && i < tl->n; i++) {
+            const char *n = json_str(json_get(tl->figli[i], "name"), NULL);
+            if (n && strcmp(n, "metriche") == 0)
+                elencato = 1;
+        }
+        if (!tl || tl->tipo != J_ARR || tl->n != 14 || elencato) {
+            fprintf(stderr, "GATE [M19] ROTTO: tools/list deve elencare 14"
+                            " verbi e nessun `metriche` (elenca %zu, elencato"
+                            " %d)\n", tl ? tl->n : (size_t)0, elencato);
+            return 1;
+        }
+        json_libera(elenco);
+        printf("     (e) verbo di servizio: 14 elencati, `metriche` non c'e'"
+               " e risponde lo stesso [M18]\n");
+
+        /* (f) la misura non prende ordini: due risposte identiche */
+        jval_t *p1 = tool_e(sm, "metriche", "{}", &ie);
+        jval_t *p2 = tool_e(sm, "metriche", "{\"pinolo\":\"inutile\"}", &ie);
+        jbuf_t b1, b2;
+        int id1 = jbuf_init(&b1), id2 = jbuf_init(&b2);
+        int uguali = 0;
+        if (id1 == 0 && id2 == 0 && json_scrivi(&b1, p1) == 0 &&
+                json_scrivi(&b2, p2) == 0 && b1.n == b2.n &&
+                memcmp(b1.p, b2.p, b1.n) == 0)
+            uguali = 1;
+        jbuf_libera(&b1);
+        jbuf_libera(&b2);
+        json_libera(p1);
+        json_libera(p2);
+        if (!uguali) {
+            fprintf(stderr, "GATE [M19] ROTTO: un argomento in piu' cambia la"
+                            " risposta: `metriche` avrebbe preso ordini\n");
+            return 1;
+        }
+        printf("     (f) un argomento in piu' non cambia la risposta: la"
+               " misura non prende ordini\n");
+        mcp_chiudi(sm);
+    }
+
     /* ---- [S7] il modo del db: tre promesse, un interruttore */
     printf("[S7] il modo del db: deterministico | addestrata | small —"
            " tre promesse sullo STESSO db...\n");
