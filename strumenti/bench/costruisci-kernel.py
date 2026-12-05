@@ -36,6 +36,8 @@ FASI = {
               "id": "francescoseragni/ddbb-fase5", "titolo": "ddbb fase5"},
     "fase6": {"copione": "kaggle_fase6.py", "cartella": "kernel-fase6",
               "id": "francescoseragni/ddbb-fase6", "titolo": "ddbb fase6"},
+    "fase7": {"copione": "kaggle_fase7.py", "cartella": "kernel-fase7",
+              "id": "francescoseragni/ddbb-fase7", "titolo": "ddbb fase7"},
 }
 
 

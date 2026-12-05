@@ -180,11 +180,13 @@
  *       cerca (la ricerca permissiva [M16]), apri (il valore esatto, col
  *       tetto di 128 byte deciso dal layer [S9]: get e sbircia FUSI in un
  *       verbo solo) e ricorda (la put) — e
- *       tools/list ne elenca esattamente tre. Gli altri UNDICI
+ *       tools/list ne elenca esattamente tre. Gli altri DIECI
  *       restano compilati e serviti solo in profilo pieno: get,
  *       tutto_di, chiedi, intervallo, presente, del, avanza, audit,
- *       salva, prefetch_stat, prefill (put e sbircia non si perdono:
- *       sono ricorda e apri). Dal capitolo 18 il profilo small e' UNO DEI
+ *       salva, prefetch_stat (put e sbircia non si perdono: sono
+ *       ricorda e apri). `prefill` non sta in nessuna delle due liste:
+ *       e' un verbo di SERVIZIO [M18], servito in ogni modo e mai
+ *       elencato. Dal capitolo 18 il profilo small e' UNO DEI
  *       TRE MODI del db [S7]: la variabile che lo sceglie e'
  *       MOTORE_MCP_MODO=small, e MOTORE_MCP_PROFILO=small resta
  *       l'alias di ieri.
@@ -268,9 +270,12 @@
  *       si paga in contesto; una chiave gia' presente nella traccia e'
  *       dedup [P4] e non entra; sotto la cornice minima (~40 byte) il
  *       budget non e' onorabile e la risposta e' il silenzio troncato
- *       (la cornice non si taglia: senza di lei il JSON non e' JSON);
- *       nel modo small il verbo non e' servito (tre verbi [M17]: il
- *       pacco e' del braccio prefill, non del modello piccolo).
+ *       (la cornice non si taglia: senza di lei il JSON non e' JSON).
+ *       E' un VERBO DI SERVIZIO [M18]: risponde in OGNI modo e non
+ *       compare in tools/list, perche' il catalogo che il modello legge
+ *       resta quello del profilo (tre verbi in small [S7]/[M17]). Senza
+ *       questa riga il braccio prefill in modo small non avrebbe porta,
+ *       e il confronto [C1] si farebbe con due cataloghi diversi.
  *  [I11] IL DB HA UN SOLO PADRONE, E LO DICE. (Numerato nella serie
  *       del motore perche' e' geometria dei processi sul db, ma il
  *       codice vive qui: il motore non conosce i file altrui, il
@@ -2848,6 +2853,30 @@ static int servito(const mcp_t *s, const char *nome)
     return (profili_di(nome) & bit_del_modo(s)) != 0;
 }
 
+/* [M18] I VERBI DI SERVIZIO: rispondono in OGNI modo e non compaiono in
+ * tools/list. `prefill` e' del BANCO, non del modello: il braccio del
+ * prefill lo chiama per costruire il pacco, e in small un quarto verbo
+ * nel catalogo inquinerebbe il lessico che [S7]/[M17] difendono.
+ *
+ * Perche' una tabella e una funzione, e non un ramo nel chiamante: la
+ * stessa regola vale alle DUE porte (tools/list e tools/call) e chi le
+ * apre deve leggerla in un posto solo. Un verbo servito e NON elencato
+ * e' esattamente cio' che [M17] chiama bugia quando il padrone e' il
+ * modello — qui il padrone e' il banco, e il silenzio nella lista e'
+ * dichiarato qui sopra, non scoperto da chi legge il catalogo. */
+static const char *const SERVIZIO[] = { "prefill" };
+#define N_SERVIZIO (sizeof SERVIZIO / sizeof SERVIZIO[0])
+
+static int di_servizio(const char *nome)
+{
+    if (!nome)
+        return 0;
+    for (size_t i = 0; i < N_SERVIZIO; i++)
+        if (strcmp(SERVIZIO[i], nome) == 0)
+            return 1;
+    return 0;
+}
+
 /* [M17] il gemello di un verbo escluso, nel profilo small, e il suo
  * "cosa fa": l'errore che insegna ha bisogno di TUTTE e due le cose */
 typedef struct {
@@ -3294,7 +3323,10 @@ static const tool_t CATALOGO[] = {
   "voci vuote e byte 0, mai un'invenzione. READ-ONLY: non scrive niente, "
   "non muove il tempo, non conta colpi; il valore e' quello del motore AL "
   "MOMENTO DELLA CHIAMATA. Al massimo 4 voci per pacco (si pagano in "
-  "contesto), e una chiave gia' scritta nella traccia non entra (dedup).",
+  "contesto), e una chiave gia' scritta nella traccia non entra (dedup). "
+  "VERBO DI SERVIZIO: risponde in ogni modo e NON compare in tools/list — "
+  "il catalogo che il modello legge resta quello del suo profilo (tre "
+  "verbi in small), e questa porta e' del BANCO.",
   "{\"type\":\"object\",\"properties\":{"
   "\"traccia\":{\"type\":\"string\",\"description\":"
   "\"il testo del turno dell'agente (cio' che sta per pensare o chiedere)\"},"
@@ -3485,7 +3517,9 @@ static const tool_t *trova_tool(const mcp_t *s, const char *nome)
         return NULL;
     for (size_t i = 0; i < N_TOOL; i++)
         if (strcmp(CATALOGO[i].nome, nome) == 0)
-            return servito(s, nome) ? &CATALOGO[i] : NULL;
+            /* [M18] il verbo di servizio risponde in ogni modo */
+            return (servito(s, nome) || di_servizio(nome))
+                   ? &CATALOGO[i] : NULL;
     return NULL;
 }
 
@@ -3497,7 +3531,7 @@ static int escluso_dal_profilo(const mcp_t *s, const char *nome)
         return 0;
     for (size_t i = 0; i < N_TOOL; i++)
         if (strcmp(CATALOGO[i].nome, nome) == 0)
-            return !servito(s, nome);
+            return !servito(s, nome) && !di_servizio(nome);
     return 0;
 }
 
@@ -3520,6 +3554,10 @@ static void scrivi_tools_list(const mcp_t *s, jbuf_t *b)
     JBUF_LIT(b, "{\"tools\":[");
     size_t scritti = 0;
     for (size_t i = 0; i < N_TOOL; i++) {
+        if (di_servizio(CATALOGO[i].nome))
+            continue;                /* [M18] il verbo di servizio non e'
+                                        del modello: fuori dalla lista in
+                                        ogni modo, e servito lo stesso */
         if (!servito(s, CATALOGO[i].nome))
             continue;                /* [M17] il profilo filtra QUI, e
                                         tools/list non mente mai */

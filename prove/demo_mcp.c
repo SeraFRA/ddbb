@@ -477,19 +477,20 @@ int main(void)
     printf("[M8] tools/list: i limiti dichiarati nella description...\n");
     r = chiama(s, "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}");
     const jval_t *tools = json_get(json_get(r, "result"), "tools");
-    /* il numero CABLATO e' il contratto: QUINDICI verbi nel modo
-     * DETERMINISTICO — i dodici del capitolo 11-15, cerca [M16],
-     * dimentica [S2][S5] e prefill [M18]. `giudica` NON c'e' [S7]: dove
-     * l'apprendimento e' spento il verbo che insegna non si serve (nel
-     * modo addestrata sono sedici, e lo pretende il gate [S7]) */
-    if (!tools || tools->tipo != J_ARR || tools->n != 15) {
+    /* il numero CABLATO e' il contratto: QUATTORDICI verbi ELENCATI nel
+     * modo DETERMINISTICO — i dodici del capitolo 11-15, cerca [M16] e
+     * dimentica [S2][S5]. `giudica` NON c'e' [S7]: dove l'apprendimento
+     * e' spento il verbo che insegna non si serve (nel modo addestrata
+     * sono quindici, e lo pretende il gate [S7]). `prefill` non entra
+     * nel conto in NESSUN modo: e' un verbo di SERVIZIO [M18], servito
+     * e mai elencato — la prova sta nel gate [M18] (f). */
+    if (!tools || tools->tipo != J_ARR || tools->n != 14) {
         fprintf(stderr, "GATE ROTTO: attesi 15 tool in modo deterministico,"
                         " trovati %zu\n", tools ? tools->n : (size_t)0);
         return 1;
     }
     int chiedi_visto = 0, presente_visto = 0, sbircia_visto = 0;
     int cerca_visto = 0, giudica_visto = 0, dimentica_visto = 0;
-    int prefill_visto = 0;
     for (size_t i = 0; i < tools->n; i++) {
         const jval_t *t = tools->figli[i];
         const char *nome = json_str(json_get(t, "name"), NULL);
@@ -516,11 +517,6 @@ int main(void)
             giudica_visto = 1;
         if (strcmp(nome, "dimentica") == 0 && strstr(desc, "AZZERA"))
             dimentica_visto = 1;
-        /* [M18]: il pacco del braccio prefill dichiara nel canale che
-         * l'LLM legge che e' una PREDIZIONE, non una certezza */
-        if (strcmp(nome, "prefill") == 0 &&
-                strstr(desc, "PREDIZIONE, NON CERTEZZA"))
-            prefill_visto = 1;
     }
     /* [S7] l'assenza e' un'affermazione come la presenza: in modo
      * deterministico `giudica` non si serve, nemmeno con la description
@@ -531,7 +527,7 @@ int main(void)
         return 1;
     }
     if (!chiedi_visto || !presente_visto || !sbircia_visto || !cerca_visto ||
-            !dimentica_visto || !prefill_visto) {
+            !dimentica_visto) {
         fprintf(stderr, "GATE [M8] ROTTO: i limiti non sono nella"
                         " description\n");
         return 1;
@@ -2158,6 +2154,61 @@ int main(void)
         printf("     (e) una sola chiave viva -> la quota e' 1.000 per"
                " costruzione (il limite e' dichiarato, non scoperto)\n");
         json_libera(pp);
+
+        /* (f) IL VERBO DI SERVIZIO in modo SMALL: `prefill` RISponde e NON
+         * compare in tools/list. E' la porta che serve al braccio prefill
+         * per misurare [C1] a parita' di catalogo piccolo (senza, il
+         * confronto si farebbe con due cataloghi diversi) e il silenzio
+         * nella lista e' cio' che tiene in piedi la promessa [S7]/[M17]
+         * dei tre verbi. Tre numeri, tre asserzioni: 3 elencati, 0 dei
+         * quali `prefill`, 1 pacco che risponde. */
+        {
+            mcp_t *sl = mcp_apri(NULL, 0, NULL);
+            if (!sl || mcp_modo_imposta(sl, MCP_MODO_SMALL) != MCP_MODO_SMALL) {
+                fprintf(stderr, "GATE [M18] ROTTO: la sessione small non"
+                                " nasce\n");
+                return 1;
+            }
+            jval_t *pj = tool(sl, "ricorda",
+                              "{\"chiave\":\"secrets/password-grafana\","
+                              "\"valore\":\"7781\"}");
+            json_libera(pj);
+            jval_t *elenco = chiama(sl, "{\"jsonrpc\":\"2.0\",\"id\":2,"
+                                        "\"method\":\"tools/list\"}");
+            const jval_t *tl = json_get(json_get(elenco, "result"), "tools");
+            int elencato = 0;
+            for (size_t i = 0; tl && tl->tipo == J_ARR && i < tl->n; i++) {
+                const char *n2 = json_str(json_get(tl->figli[i], "name"),
+                                         NULL);
+                if (n2 && strcmp(n2, "prefill") == 0)
+                    elencato = 1;
+            }
+            if (!tl || tl->tipo != J_ARR || tl->n != 3 || elencato) {
+                fprintf(stderr, "GATE [M18] ROTTO: in small tools/list deve"
+                                " elencare 3 verbi e nessun `prefill`"
+                                " (elenca %zu, prefill elencato %d)\n",
+                        tl ? tl->n : (size_t)0, elencato);
+                return 1;
+            }
+            json_libera(elenco);
+            int ie2 = 0;
+            pj = tool_e(sl, "prefill",
+                        "{\"traccia\":\"qual e' la password di"
+                        " grafana?\"}", &ie2);
+            const jval_t *voci2 = json_get(pj, "voci");
+            size_t tot2 = voci2 && voci2->tipo == J_ARR ? voci2->n : 0;
+            if (ie2 || tot2 == 0) {
+                fprintf(stderr, "GATE [M18] ROTTO: in small `prefill` non"
+                                " risponde (errore %d, %zu voci)\n",
+                        ie2, tot2);
+                return 1;
+            }
+            printf("     (f) verbo di servizio: in small 3 verbi elencati,"
+                   " `prefill` NON c'e' e risponde lo stesso (%zu voci)\n",
+                   tot2);
+            json_libera(pj);
+            mcp_chiudi(sl);
+        }
         mcp_chiudi(sp);
     }
 

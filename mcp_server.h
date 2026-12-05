@@ -38,9 +38,9 @@ void mcp_contatori(const mcp_t *s, uint64_t *richieste,
                    uint64_t *byte_payload);
 
 /* [S7] IL MODO DEL DB: la scelta dell'utente, una sola per processo.
- *   DETERMINISTICO  sedici verbi, cerca esatta, NULLA si impara mai
+ *   DETERMINISTICO  quindici verbi, cerca esatta, NULLA si impara mai
  *                   (un _ricerca/log dentro il db resta inerte);
- *   ADDESTRATA      sedici verbi, cerca addestrata di default, giudica
+ *   ADDESTRATA      quindici verbi, cerca addestrata di default, giudica
  *                   e dimentica serviti;
  *   SMALL           tre verbi (cerca, apri, ricorda), nessun giudizio.
  * La verita' e' la variabile d'ambiente MOTORE_MCP_MODO letta da

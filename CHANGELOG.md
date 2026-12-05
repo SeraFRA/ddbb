@@ -14,6 +14,22 @@ mai quella di un LLM.
 
 ## [Unreleased]
 
+- **`prefill` diventa un verbo di SERVIZIO, e la fase 6 si legge per quello
+  che ha misurato** (6-12). La fase 6 ha girato quattro bracci in modo
+  `deterministico` e ha dato `ddbb` a **0,0%** su 0.5B e 1.5B: la causa,
+  misurata nei transcript e non indovinata, e' che in quel profilo `cerca`
+  torna chiave e `valore_byte` ma non il valore, e i due piccoli non hanno
+  chiamato `get` **neanche una volta** (0 su 48; il 3B lo chiama 38 volte e
+  fa 36/48). Il confronto [C1] non era quindi misurabile: si confrontava il
+  pacco con un catalogo handicappato. Da qui `prefill` e' un **verbo di
+  servizio** [M18]: risponde in OGNI modo e non compare in `tools/list` in
+  nessuno — la regola sta in una tabella sola (`SERVIZIO[]`) letta dalle due
+  porte, e il catalogo del modello resta tre verbi in small [S7]. Con quella
+  porta la fase 7 (`strumenti/bench/kaggle_fase7.py`) misura i quattro bracci
+  a parita' di catalogo piccolo: **non ancora corsa**, ma la preflight e'
+  esercitata sul binario vero (3 elencati, `prefill` fuori dalla lista e
+  risponde, estraneo muto, taglio dichiarato).
+
 - **[M18] `prefill`: la memoria davanti alla porta, e i quattro bracci del
   banco** (6-12). Il criterio K5 era verde in-process ma nessun modello l'aveva
   ancora incontrato: il verbo `prefill` porta il pacco del prefetcher al filo
