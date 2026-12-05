@@ -3,11 +3,21 @@
 
 La tesi da misurare (capitolo 15 e oltre): un modello PICCOLO con una memoria
 esterna (ddbb) risolve i compiti di scoperta meglio e a minor costo di contesto
-che tenendo TUTTI i fatti in prompt. Due bracci, STESSI task (accoppiati):
+che tenendo TUTTI i fatti in prompt. QUATTRO bracci, STESSI task (accoppiati):
 
 - "context-full": i fatti (100) dentro il prompt, il modello risponde nudo.
 - "ddbb": i fatti pre-caricati nel motore (via filo MCP, put per put), i tool
   di lettura nel catalogo della richiesta: il modello deve SCOPRIRE.
+- "prefill": il motore sceglie le voci [P1][P12] e le mette nel prompt
+  (tool `prefill` [M18]); NESSUN tool: la permissivita' del pacchetto, nuda.
+- "prefill+tools": lo stesso pacchetto, coi tool del braccio ddbb: misura se
+  il pacchetto aiuta o inquina quando il modello puo' ancora cercare da se'.
+
+Il braccio prefill nasce dalla misura del 30-11 ([C1], didattica/
+preregistrazione.md): sullo 0.5B il collo di bottiglia non era il db ma il
+COSTO della chiamata giusta (43.8% contro il 79.2% del contesto pieno),
+mentre a 1.5B e 3B la chiamata era gia' al livello del contesto pieno.
+Se il collo e' la chiamata, la cura e' non chiamare: mettere davanti.
 
 Il collaudo dell'onestà: il catalogo non è duplicato qui — arriva dal server
 stesso (tools/list); l'anello dei tool-call è quello di casa gBench
@@ -48,6 +58,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import righello  # noqa: E402  (l'ordine e' imposto dalla riga sopra)
 
 PILLAR = "7. DDBB EXTERNAL MEMORY (custom)"
+
+#: i bracci, NELL'ORDINE in cui i campioni entrano nella corsa. L'ordine e'
+#: un contratto per chi ri-punteggia (strumenti/bench/ripunteggia.py ricava
+#: il braccio dal numero del campione: k-esimo di ogni gruppo): cambiarlo
+#: senza toccare quel conto significa punteggi attribuiti al braccio sbagliato.
+BRACCI = ["context-full", "ddbb", "prefill", "prefill+tools"]
 
 #: i tool di LETTURA esposti al modello nel profilo PIENO (il catalogo di
 #: scrittura non serve al compito e affolla la finestra del piccolo — scelta
@@ -119,6 +135,49 @@ def _domanda(domanda: str) -> str:
     """La domanda, col suffisso conciso in coda SOLO se acceso."""
     suffisso = _suffisso()
     return f"{domanda}\n{suffisso}" if suffisso else domanda
+
+
+#: il tetto del pacchetto del braccio prefill [C1]: quanto il motore puo'
+#: spendere per mettersi davanti alla porta. 1024 byte e' il default del tool
+#: [M18]; si alza con DDBB_PREFILL_BYTE_MAX per misurare il muro.
+PREFILL_BYTE_MAX = int(os.environ.get("DDBB_PREFILL_BYTE_MAX", "1024"))
+
+#: le istruzioni dei bracci con prefetch. Il pacchetto porta gia' le chiavi:
+#: nessuna lezione sul layout (a differenza del braccio ddbb) — il braccio
+#: misura la QUALITA' del pacchetto, non l'abilita' di chiamare un tool.
+PREFILL_TESTA = ("Your memory predicted which notes this question needs. "
+                 "They are below.\n")
+
+
+def _pacchetto(filo, traccia: str, byte_max: int = PREFILL_BYTE_MAX) -> str:
+    """Il pacchetto dei bracci 3 e 4: il motore sceglie, il modello legge.
+
+    Passa dal filo VERO (`prefill` [M18]), non da una copia del predittore:
+    se il tool non c'e' o sbaglia, il braccio lo grida invece di misurarne
+    la fantasia. La traccia e' la domanda NUDO (senza il suffisso conciso:
+    sarebbe rumore per il matcher, e il pacchetto deve essere lo stesso
+    comunque giri la corsa).
+    """
+    try:
+        grezzo = filo.tool("prefill", {"traccia": traccia, "byte_max": byte_max})
+    except Exception as e:                        # il filo e' morto: dillo
+        print(f"[ddbb_memory] prefill NON risponde: {e}")
+        return ""
+    try:
+        risposta = json.loads(grezzo)
+    except ValueError:
+        print(f"[ddbb_memory] prefill: payload illeggibile: {grezzo[:120]}")
+        return ""
+    if risposta.get("errore"):
+        print(f"[ddbb_memory] prefill: errore dichiarato: {risposta}")
+        return ""
+    voci = risposta.get("voci") or []
+    if not voci:
+        # il motore non predice niente: nessun pacchetto, e si vede.
+        return ""
+    righe = "\n".join(f"- {v.get('chiave')}: {v.get('valore')}" for v in voci)
+    coda = " (truncated)\n\n" if risposta.get("troncato") else "\n\n"
+    return f"{PREFILL_TESTA}{righe}{coda}"
 
 
 # ------------------------------------------------------------ i fatti
@@ -279,13 +338,14 @@ def run_ddbb_memory(model_name: str, base_url: str, concurrency: int,
     rng = random.Random(SEME)
     task = _genera_task(fatti, rng)
 
-    # il limite si sparte sui TASK, non sui campioni: i due bracci restano
-    # accoppiati (metà limit per braccio, stessa domanda da entrambe le parti)
+    # il limite si sparte sui TASK, non sui campioni: i bracci restano
+    # accoppiati (limit/bracci per braccio, stessa domanda da tutte le parti)
     limit = kwargs.get("limit")
     if limit is not None:
-        task = task[:max(1, int(limit) // 2)]
-    print(f"[ddbb_memory] {len(task)} task(s) x 2 bracci (context-full, ddbb) "
-          f"= {2 * len(task)} generations; {len(fatti)} fatti nel motore")
+        task = task[:max(1, int(limit) // len(BRACCI))]
+    print(f"[ddbb_memory] {len(task)} task(s) x {len(BRACCI)} bracci "
+          f"({', '.join(BRACCI)}) = {len(BRACCI) * len(task)} generations; "
+          f"{len(fatti)} fatti nel motore")
 
     dir_tmp = tempfile.mkdtemp(prefix="ddbb_memory_")
     del dir_tmp  # il motore e' in RAM: la tmp resta per i giorni in cui servira' un file
@@ -332,6 +392,23 @@ def run_ddbb_memory(model_name: str, base_url: str, concurrency: int,
                   "spelling. "
                   + _domanda(t["q"])}],
                 t["gold"], {"category": "ddbb", "tools": tools}))
+            # bracci 3 e 4: IL PREFILL, la cura dell'altro collo di bottiglia
+            # ([C1] in preregistrazione). Il 30-11 la misura ha detto che
+            # sullo 0.5B il muro non era il db ma il COSTO della chiamata
+            # giusta (43.8% contro il 79.2% del contesto pieno): qui il
+            # motore sceglie le voci con gl'istessi pesi del prefetch vero
+            # [P1][P12] e il modello le trova davanti alla porta. Il terzo
+            # braccio e' SENZA tool (la permissivita' del pacchetto, nuda);
+            # il quarto ha gli stessi tool del braccio 2, e misura se il
+            # pacchetto aiuta o INQUINA quando il modello puo' ancora
+            # cercare da se'.
+            pacchetto = _pacchetto(filo, t["q"])
+            campioni.append((
+                [{"role": "user", "content": pacchetto + _domanda(t["q"])}],
+                t["gold"], {"category": "prefill"}))
+            campioni.append((
+                [{"role": "user", "content": pacchetto + _domanda(t["q"])}],
+                t["gold"], {"category": "prefill+tools", "tools": tools}))
     finally:
         pass  # il filo si chiude DOPO la corsa (l'executor lo usa)
 
@@ -367,9 +444,9 @@ def run_ddbb_memory(model_name: str, base_url: str, concurrency: int,
     risultato["ddbb_memory"] = {
         "task": len(task),
         "fatti_nel_motore": len(fatti),
-        "bracci": ["context-full", "ddbb"],
+        "bracci": list(BRACCI),
         "tool_esposti": [t["function"]["name"] for t in tools],
-        "tool_chiamate": filo.chiamate - len(fatti),  # le put del carico non contano
+        "tool_chiamate": filo.chiamate - len(fatti) - len(task),  # put del carico e prefill non sono chiamate del MODELLO
         "tool_errori": filo.errori,
         # dichiarato nel risultato: senza questo, un numero sui tool-call non
         # si sa a quale prompt appartiene (vedi SUFFISSO_CONCISO)

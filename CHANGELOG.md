@@ -14,6 +14,24 @@ mai quella di un LLM.
 
 ## [Unreleased]
 
+- **[M18] `prefill`: la memoria davanti alla porta, e i quattro bracci del
+  banco** (6-12). Il criterio K5 era verde in-process ma nessun modello l'aveva
+  ancora incontrato: il verbo `prefill` porta il pacco del prefetcher al filo
+  (`{"voci":[{"chiave","valore","confidenza"}],"byte","troncato"}`, `traccia`
+  obbligatoria, `byte_max` 0..4096 di default 1024), decide con la stessa
+  funzione del turno [P12] — nessuna seconda soglia nel layer — e non scrive,
+  non muove il tick e non conta il colpo: la misura [P8] non mangia se stessa.
+  Vive nei profili PIENI, non in small: il profilo a tre verbi resta a tre
+  ([S7]). Il plugin del banco passa da due a quattro bracci accoppiati
+  (`context-full`, `ddbb`, `prefill`, `prefill+tools`) e l'accoppiamento lo
+  deriva `strumenti/bench/bracci.py` [B1]..[B5], fonte sola per `consumo.py` e
+  `ripunteggia.py`: i due strumenti avevano la convenzione "2i/2i+1" in due
+  copie, e la fase che cambia il numero di bracci ne rompeva una sola. La fase
+  6 (`strumenti/bench/kaggle_fase6.py`) misura [C1]/[C2]: **non ancora corsa**,
+  e la preflight che la precede e' stata esercitata sul binario vero — chiave
+  giusta nel pacco, turno estraneo muto, taglio dichiarato, errore che nomina
+  `traccia`.
+
 - **[P1] esteso e [P12]: il segnale impara cosa guardare, e decide in modo
   relativo** (4-12). I due cancelli del braccio prefill erano rossi: 5 turni
   estranei su 20 ricevevano iniezione, a confidenze (0,128..0,158)

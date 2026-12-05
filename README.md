@@ -4,7 +4,7 @@
 
 **Working memory for AI agents, in C11 you can read.** An in-memory key-value
 store where TTL is a contract, a write-ahead log inks every put, one owner
-holds the db, and an MCP layer turns it into tools an agent calls: fifteen
+holds the db, and an MCP layer turns it into tools an agent calls: sixteen
 verbs, or **three** when the model is small. Zero dependencies — C11 and
 libc, one binary.
 
@@ -184,7 +184,7 @@ two hops** (0/60) — which is why the composite verb exists.
 ## Three verbs when the model is small
 
 `MOTORE_MCP_MODO=small` serves exactly `cerca`, `apri`, `ricorda`. The other
-twelve stay compiled; `tools/list` lists three and never lies; an excluded verb
+thirteen stay compiled; `tools/list` lists three and never lies; an excluded verb
 answers an **error that teaches** its twin (`get` → `apri`, `chiedi` → `cerca`,
 `put` → `ricorda`). An environment variable, not a build flag: the mode belongs
 to the client.
@@ -264,7 +264,7 @@ recompiles is a blob that rots.
 motore.h/.c          the engine: opaque handle, written contract
 wal.h/.c             the write-ahead log: [W1]..[W6], exact replay
 json.h/.c            the minimal JSON parser: one source of truth for the wire
-mcp_server.h/.c      the MCP core: 15 tools, [M1]..[M17] + [S1]..[S8]
+mcp_server.h/.c      the MCP core: 16 tools, [M1]..[M18] + [S1]..[S8]
 prefetch.h/.c        the speculative prefetcher: [P1]..[P11]
 prefetch_hook.c      the pre_agent hook: predicts, stages, declares
 gateway.h/.c         one custode [I11], N clients, [L1]..[L6]
