@@ -20,8 +20,11 @@ motore_demo: motore.c prove/demo_motore.c motore.h
 # il visualizzatore (capitolo 19): il rapporto statico. Nessun socket e
 # nessuna libreria in piu' del binario che l'utente scarica gia': HTML e
 # JSON li scrive il C, il browser e' del desktop di chi guarda.
-ddbb_ui: ddbb_ui.c ui.c ui.h mcp_server.c json.c motore.c prefetch.c wal.c motore.h mcp_server.h json.h prefetch.h wal.h
-	$(CC) $(CFLAGS) -o $@ ddbb_ui.c ui.c mcp_server.c json.c motore.c prefetch.c wal.c $(LDLIBS)
+# dal passo 2 il visualizzatore sa parlare al custode [U5]: gateway_cliente.c
+# e' il lato cliente della lavagna (non porta con se' il custode), e la
+# porta si paga solo su Windows come per l'hook.
+ddbb_ui: ddbb_ui.c ui.c ui.h mcp_server.c json.c motore.c prefetch.c wal.c gateway_cliente.c motore.h mcp_server.h json.h prefetch.h wal.h gateway.h
+	$(CC) $(CFLAGS) -o $@ ddbb_ui.c ui.c mcp_server.c json.c motore.c prefetch.c wal.c gateway_cliente.c $(LDLIBS) $(LIBS_PORTA)
 
 # il gate del visualizzatore: la fixture, le cifre e le promesse [U1]..[U4]
 demo_ui: prove/demo_ui.c ui.c ui.h json.c json.h motore.c motore.h

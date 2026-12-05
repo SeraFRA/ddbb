@@ -1835,6 +1835,72 @@ static int tool_salva(mcp_t *s, const jval_t *arg, jbuf_t *out)
  * dell'agente che legge: hit_rate basso = la speculazione inquina
  * piu' di quanto risparmia, e il dato e' onesto anche quando
  * smentisce l'idea. */
+/* [M19] LE METRICHE: l'arena che si guarda, per chi non puo' aprirla.
+ * Il visualizzatore (ui.c) e' il primo cliente: vive FUORI dal processo che
+ * possiede il db, quindi non puo' chiamare motore_metriche() e non deve
+ * prenderne il lucchetto [I11]. Questa porta gli da' gli stessi numeri con
+ * la stessa derivazione — e siccome e' la porta di tutti, un domani vale
+ * anche per un cruscotto, un test, un allarme.
+ *
+ * READ-ONLY: non scrive, non muove il tick [I8], non butta spazzatura.
+ * Il CONTEGGIO indipendente [I7] viaggia accanto al contatore dichiarato:
+ * e' l'unico modo perche' chi guarda veda la divergenza invece di
+ * ereditarne una delle due meta'. */
+static int tool_metriche(mcp_t *s, const jval_t *arg, jbuf_t *out)
+{
+    (void)arg;                            /* nessun ordine: solo lettura */
+    motore_metriche_t v;
+    motore_metriche(s->mo, &v);
+    size_t dichiarate = 0;
+    size_t contate = motore_audit(s->mo, &dichiarate);
+    JBUF_LIT(out, "{\"arena\":{\"usato\":");
+    jbuf_num(out, (double)v.usato);
+    JBUF_LIT(out, ",\"capacita\":");
+    jbuf_num(out, (double)v.capacita);
+    JBUF_LIT(out, ",\"capacita_max\":");
+    jbuf_num(out, (double)v.capacita_max);
+    JBUF_LIT(out, ",\"spazzatura\":");
+    jbuf_num(out, (double)v.spazzatura);
+    JBUF_LIT(out, "},\"vive\":{\"contate\":");
+    jbuf_num(out, (double)contate);
+    JBUF_LIT(out, ",\"dichiarate\":");
+    jbuf_num(out, (double)dichiarate);
+    JBUF_LIT(out, ",\"coerente\":");
+    if (contate == dichiarate)
+        JBUF_LIT(out, "true");
+    else
+        JBUF_LIT(out, "false");
+    JBUF_LIT(out, "},\"voci\":");
+    jbuf_num(out, (double)v.voci);
+    JBUF_LIT(out, ",\"slot\":{\"totale\":");
+    jbuf_num(out, (double)v.slot);
+    JBUF_LIT(out, ",\"entry\":");
+    jbuf_num(out, (double)v.entry);
+    JBUF_LIT(out, ",\"tomb\":");
+    jbuf_num(out, (double)v.tomb);
+    JBUF_LIT(out, ",\"load_factor_x10\":");
+    jbuf_num(out, (double)v.load_factor_x10);
+    JBUF_LIT(out, "},\"bloom\":{\"bit\":");
+    jbuf_num(out, (double)v.bloom_m);
+    JBUF_LIT(out, ",\"sonde_risparmiate\":");
+    jbuf_num(out, (double)v.sonde_risparmiate);
+    JBUF_LIT(out, "},\"tempo\":{\"scadute_batch\":");
+    jbuf_num(out, (double)v.scadute_batch);
+    JBUF_LIT(out, "},\"ordine\":{\"fino\":");
+    jbuf_num(out, (double)v.ordinato_fino);
+    JBUF_LIT(out, ",\"recinto\":");
+    jbuf_num(out, (double)v.recinto);
+    JBUF_LIT(out, "},\"tick\":");
+    jbuf_num(out, (double)v.tick);
+    JBUF_LIT(out, ",\"guasto\":");
+    if (v.guasto)
+        JBUF_LIT(out, "true");
+    else
+        JBUF_LIT(out, "false");
+    JBUF_LIT(out, "}");
+    return 0;
+}
+
 static int tool_prefetch_stat(mcp_t *s, const jval_t *arg, jbuf_t *out)
 {
     (void)arg;                            /* la misura non prende ordini */
@@ -2869,7 +2935,7 @@ static int servito(const mcp_t *s, const char *nome)
  * e' esattamente cio' che [M17] chiama bugia quando il padrone e' il
  * modello — qui il padrone e' il banco, e il silenzio nella lista e'
  * dichiarato qui sopra, non scoperto da chi legge il catalogo. */
-static const char *const SERVIZIO[] = { "prefill" };
+static const char *const SERVIZIO[] = { "prefill", "metriche" };
 #define N_SERVIZIO (sizeof SERVIZIO / sizeof SERVIZIO[0])
 
 static int di_servizio(const char *nome)
@@ -3309,6 +3375,20 @@ static const tool_t CATALOGO[] = {
   "risparmia: il dato e' onesto anche quando smentisce.",
   "{\"type\":\"object\",\"properties\":{}}",
   tool_prefetch_stat },
+
+{ "metriche",
+  "LE METRICHE DELL'ARENA, per chi guarda da fuori: arena (usato, capacita, "
+  "capacita_max, spazzatura), vive CONTATE e DICHIARATE col verdetto di "
+  "coerenza [I7], voci, slot (entry, tomb, fattore di carico DICHIARATO "
+  "x10), bloom (bit, sonde risparmiate), tempo (scadute in blocco), ordine "
+  "(confine, passi del recinto), tick e guasto dichiarato. READ-ONLY: non "
+  "scrive, non muove l'orologio [I8], non compatta. LIMITI: sono CIFRE, non "
+  "chiavi — i nomi si chiedono a `intervallo`, e i valori a `apri`/`get`; "
+  "il conteggio [I7] costa una passeggiata dell'arena, quindi si chiama per "
+  "GUARDARE, non in un ciclo stretto. Verbo di SERVIZIO: risponde in ogni "
+  "modo e non compare in tools/list (non e' un verbo del modello).",
+  "{\"type\":\"object\",\"properties\":{}}",
+  tool_metriche },
 
 { "prefill",
   "Il PACCO del braccio prefill: le chiavi che ti serviranno in questo "

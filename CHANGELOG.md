@@ -14,6 +14,26 @@ mai quella di un LLM.
 
 ## [Unreleased]
 
+- **[U5][U6][M19] il visualizzatore, passo 2: il db vivo, e la pagina che si
+  ricarica da sola** (6-12). `ddbb_ui --gateway PORTA --html rapporto.html
+  --ogni 2` non apre il file: e' un CLIENTE della lavagna [L2], e i numeri li
+  chiede al padrone col verbo nuovo `metriche` [M19] piu' `intervallo`. Il
+  padrone resta uno [I11], il lucchetto non si tocca, il WAL non si apre. Lo
+  schermo e' un file riscritto ogni N secondi con `<meta refresh>`: nessun
+  server HTTP, nessuna porta in ascolto, nessuna dipendenza in piu' — la
+  cadenza e' di chi lancia [U6]. Sul filo la dimensione del valore NON si
+  chiede (sarebbe scaricare il magazzino per disegnare una tabella): la
+  colonna dice "ignoto", perche' "ignoto" e' un dato e "0 byte" una bugia.
+  Due feeder (motore in-process, filo) e UN renderer: il gate [U2''] prova
+  che disegnano la stessa pagina byte per byte. `metriche` e' un verbo di
+  SERVIZIO [M18]: risponde in ogni modo e non compare in `tools/list` (14
+  elencati, conto invariato). Gate nuovo [M19] in `demo_mcp` (contate ==
+  audit, dichiarate == motore, tick mosso da noi, tetto e slot uguali alla
+  struct, non elencato, e la misura che non prende ordini), [U2''], [U5] e
+  [U2b] in `demo_ui`. Misurato dal vivo su una lavagna vera: 3 vive, una put
+  da un altro cliente durante il giro, e la pagina passa a 4 al rifresco
+  dopo — la lavagna si vede viva, non fotografata.
+
 - **[U1]..[U4] il visualizzatore, passo 1: il rapporto statico** (6-12).
   `ddbb_ui --db memoria.db --html rapporto.html` scrive UNA pagina
   autocontenuta — HTML, CSS, SVG se serve, zero risorse remote — con le cifre

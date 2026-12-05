@@ -39,6 +39,9 @@ make mcp_server && ./mcp_server     # the MCP server on stdio, one JSON object p
 make motore_demo && ./motore_demo   # engine + bench: EXIT != 0 if a contract breaks
 make demo_mcp && ./demo_mcp         # the layer bench: every gate, every measurement
 make ddbb_ui && ./ddbb_ui --prova --html prova.html   # the viewer: one page, no deps
+# the live db, rewritten every 2 s, the page reloads itself — no HTTP server:
+make mcp_gateway && ./mcp_gateway memoria.db       # prints 127.0.0.1:PORT
+./ddbb_ui --gateway PORT --html rapporto.html --ogni 2
 ```
 
 The C path needs `gcc` and `make` (Windows: MinGW + `mingw32-make`); the
@@ -270,11 +273,11 @@ recompiles is a blob that rots.
 motore.h/.c          the engine: opaque handle, written contract
 wal.h/.c             the write-ahead log: [W1]..[W6], exact replay
 json.h/.c            the minimal JSON parser: one source of truth for the wire
-mcp_server.h/.c      the MCP core: 15 tools, [M1]..[M18] + [S1]..[S8]
+mcp_server.h/.c      the MCP core: 15 tools + 2 service verbs, [M1]..[M19] + [S1]..[S8]
 prefetch.h/.c        the speculative prefetcher: [P1]..[P11]
 prefetch_hook.c      the pre_agent hook: predicts, stages, declares
 gateway.h/.c         one custode [I11], N clients, [L1]..[L6]
-ui.h/.c + ddbb_ui.c  the viewer: reads motore_metriche, writes one page, [U1]..[U4]
+ui.h/.c + ddbb_ui.c  the viewer: static or live (gateway client), [U1]..[U6]
 mcp_stdio.c          shell 1: stdin/stdout
 mcp_gateway.c        shell 2: the TCP door on 127.0.0.1
 python/              the wire client (no deps) + smoke test
