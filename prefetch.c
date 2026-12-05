@@ -260,9 +260,17 @@ static int stesso_token(const char *a, const char *b, size_t n)
  * 6 casi su 6, mentre password ed email passano. Non e' un lessico e non
  * si impara: sono TRE tipi con le loro grafie, scritti qui perche' il
  * ponte e' una decisione, e come tale si legge. */
-static const char *PONTE_TIPI[][6] = {
+#define PONTE_VARIANTI 10   /* le grafie dichiarate per tipo, NULL compreso */
+
+static const char *PONTE_TIPI[][PONTE_VARIANTI] = {
     {"password", NULL},
-    {"renewal", "rinnovo", "rinnova", "rinnovano", "abbonamento", "scadenza"},
+    /* le grafie INGLESI sono entrate il 5 dicembre: il ponte era nato per le
+     * domande in italiano, e il banco chiede in inglese ("when does my asana
+     * subscription renew?"). Misurato sui 48 task della fase 7: la famiglia
+     * dei rinnovi faceva 0/16 col pacco VUOTO — la parola che discrimina
+     * ("renew" contro la chiave "renewal") non si incontrava mai. */
+    {"renewal", "renew", "renews", "renewed", "rinnovo", "rinnova",
+     "rinnovano", "abbonamento", "scadenza", NULL},
     {"email", "indirizzo", "mail", NULL},
 };
 
@@ -280,7 +288,7 @@ static int parola_presente(const char *parola, size_t n,
         if (strlen(PONTE_TIPI[v][0]) != n
             || !stesso_token(parola, PONTE_TIPI[v][0], n))
             continue;
-        for (size_t k = 1; k < 6 && PONTE_TIPI[v][k]; k++) {
+        for (size_t k = 1; k < PONTE_VARIANTI && PONTE_TIPI[v][k]; k++) {
             size_t vl = strlen(PONTE_TIPI[v][k]);
             for (size_t t = 0; t < n_tok; t++) {
                 size_t tl = tfi[t] - tin[t];
