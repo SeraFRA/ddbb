@@ -14,6 +14,21 @@ mai quella di un LLM.
 
 ## [Unreleased]
 
+- **[P1] esteso e [P12]: il segnale impara cosa guardare, e decide in modo
+  relativo** (4-12). I due cancelli del braccio prefill erano rossi: 5 turni
+  estranei su 20 ricevevano iniezione, a confidenze (0,128..0,158)
+  indistinguibili dai colpi veri (0,155). Un modello lineare addestrato sui
+  quaranta casi ha detto dove stava il buco: la **copertura delle parole**
+  della chiave pesa 3,26 contro 1,28 dell'idf-Jaccard e 0,45 del Jaccard
+  nudo — e nessuno la usava. Aggiunta, con un **ponte dichiarato** per i tre
+  tipi di chiave (le chiavi sono in inglese, le domande no: senza ponte la
+  famiglia `renewal` perde 6 casi su 6); e la decisione e' diventata
+  **relativa al turno** — il turno deve staccare la prima chiave, non
+  superare una barra assoluta. Misurato dopo: **K5 20/20** (confidenza minima
+  0,78), **C3 20/20** silenziosi con **0 byte** iniettati, e sull'insieme
+  held-out che non ha scelto i pesi **10/10 e 10/10**. I pesi sono quattro
+  costanti dichiarate: impararli dai contatori e' la prossima tessera.
+
 - **L'economia, misurata (B1/K3)**: la previsione B4 della preregistrazione e'
   letta. La moneta sono i byte di contesto letto (prompt piu' ogni giro di tool,
   rispedito come lo fattura un'API), contati dai messaggi registrati —

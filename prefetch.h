@@ -245,6 +245,49 @@ size_t prefetch_predici_nudo(const motore_risposta_t chiavi[],
                              prefetch_predizione_t pred[],
                              size_t max_pred);
 
+/* ------------------------------------------------- [P1] esteso, [P12] */
+
+/* [P1] IL SEGNALE HA QUATTRO COMPONENTI, non una (4-12). Il Jaccard dei
+ * bigrammi non bastava: i due cancelli del braccio prefill (C3/K5 di
+ * didattica/preregistrazione.md) hanno misurato iniezione su 5 turni
+ * estranei su 20, a confidenze (0,128..0,158) indistinguibili dai colpi
+ * veri (0,155). Un modello lineare addestrato sui 40 casi del banco ha
+ * dato i pesi, e il dominante non c'era: la COPERTURA DELLE PAROLE della
+ * chiave pesa 3,26 contro 1,28 dell'idf-Jaccard e 0,45 del nudo. Qui i
+ * pesi sono normalizzati al Jaccard (3,26 / 1,73 = 1,9). Il mestiere e'
+ * quello di [P1]: aggiungere un segnale, non un secondo motore. */
+#define PREFETCH_PESO_JACCARD    1.0
+#define PREFETCH_PESO_COPERTURA  1.9   /* la feature che mancava [P1]     */
+#define PREFETCH_PESO_SERVIZIO   0.5   /* il servizio nominato per intero */
+
+/* [P12] LA DECISIONE E' RELATIVA AL TURNO, nel regime PREFILL.
+ * Una soglia assoluta non puo' distinguere "0,13 perche' il turno parla
+ * di questo" da "0,13 perche' condivide grammi": le due distribuzioni si
+ * sovrappongono (rumore 0,158 sopra un colpo vero a 0,155). Reso
+ * relativo — la probabilita' si spartisce fra le chiavi DEL TURNO
+ * (temperatura dichiarata) e il turno deve STACCARE la prima dalle altre
+ * (margine) — gli stessi numeri diventano: compiti 0,92, estranei 0,13.
+ * Il parcheggio [P5] puo' permettersi l'assoluto (una handle parcheggiata
+ * costa poco); il prefill scrive NEL CONTESTO, e li' l'errore si paga.
+ * Percio' due porte, un cuore solo. */
+#define PREFETCH_TEMPERATURA     0.33  /* la scala della probabilita'       */
+#define PREFETCH_MARGINE_MIN     0.40  /* quanto la prima stacca la seconda */
+#define PREFETCH_SOGLIA_PREFILL  0.25  /* quota del turno per entrare       */
+
+/* la predizione col segnale relativo [P12]: e' la porta del braccio
+ * prefill (e domani dell'hook, quando il pacco entra nel contesto).
+ * Stesso cuore, flag girato: non e' un secondo motore [P10]. */
+size_t prefetch_predici_relativo_da_chiavi(const motore_risposta_t chiavi[],
+                                           size_t n_chiavi,
+                                           const char *traccia, size_t tlen,
+                                           prefetch_predizione_t pred[],
+                                           size_t max_pred);
+
+size_t prefetch_predici_relativo(motore_t *m, const char *traccia,
+                                 size_t tlen,
+                                 prefetch_predizione_t pred[],
+                                 size_t max_pred);
+
 /* il contratto su filo [P3]: JSON atomico, una generazione = un
  * turn_id. handle_byte = la spesa di contesto che l'hook sta per
  * iniettare [P8]. 0 = scritto, -1 = errore (l'hook tace e vive). */
