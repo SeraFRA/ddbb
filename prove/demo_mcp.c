@@ -23,7 +23,7 @@
  *              coerente == true
  *   GATE [M8]  le description dichiarano i limiti (SINTATTICA,
  *              "certamente", il forse del bloom); il catalogo del
- *              modo di casa (deterministico) e' di QUATTORDICI verbi,
+ *              modo di casa (deterministico) e' di QUINDICI verbi,
  *              e l'assenza di giudica e' un'affermazione come la
  *              presenza [S7]
  *   GATE [M9]  la put che il motore rifiuta non risorge: la
@@ -68,6 +68,18 @@
  *              chiedi -> cerca, put -> ricorda, salva -> profilo
  *              pieno); ricorda/apri/cerca funzionano davvero nel
  *              profilo
+ *   GATE [M18] il pacco del braccio prefill (capitolo 12, la
+ *              decisione relativa [P12]): sul turno che nomina il
+ *              servizio la chiave giusta e' fra le voci col suo
+ *              valore e la confidenza DICHIARATA (0 < c < 1, mai
+ *              1.0); sul turno estraneo voci VUOTE e byte 0 (il
+ *              silenzio e' il risultato); byte_max piccolo -> il
+ *              payload intero sta nel budget col troncato SEMPRE
+ *              scritto e il taglio per voce dichiarato (troncato +
+ *              byte_totali); traccia mancante -> l'errore che la
+ *              nomina, byte_max fuori range -> l'errore che rimanda
+ *              il valore; con UNA sola chiave viva la quota vale
+ *              1.000 per costruzione, e il limite e' provato
  *   GATE [S7]  il MODO del db (capitolo 18), tre promesse su un
  *              interruttore solo: alla nascita deterministico
  *              (quattordici verbi, initialize lo dichiara); in
@@ -465,18 +477,19 @@ int main(void)
     printf("[M8] tools/list: i limiti dichiarati nella description...\n");
     r = chiama(s, "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}");
     const jval_t *tools = json_get(json_get(r, "result"), "tools");
-    /* il numero CABLATO e' il contratto: QUATTORDICI verbi nel modo
-     * DETERMINISTICO — i dodici del capitolo 11-15, cerca [M16] e
-     * dimentica [S2][S5]. `giudica` NON c'e' [S7]: dove l'apprendimento
-     * e' spento il verbo che insegna non si serve (nel modo addestrata
-     * sono quindici, e lo pretende il gate [S7]) */
-    if (!tools || tools->tipo != J_ARR || tools->n != 14) {
-        fprintf(stderr, "GATE ROTTO: attesi 14 tool in modo deterministico,"
+    /* il numero CABLATO e' il contratto: QUINDICI verbi nel modo
+     * DETERMINISTICO — i dodici del capitolo 11-15, cerca [M16],
+     * dimentica [S2][S5] e prefill [M18]. `giudica` NON c'e' [S7]: dove
+     * l'apprendimento e' spento il verbo che insegna non si serve (nel
+     * modo addestrata sono sedici, e lo pretende il gate [S7]) */
+    if (!tools || tools->tipo != J_ARR || tools->n != 15) {
+        fprintf(stderr, "GATE ROTTO: attesi 15 tool in modo deterministico,"
                         " trovati %zu\n", tools ? tools->n : (size_t)0);
         return 1;
     }
     int chiedi_visto = 0, presente_visto = 0, sbircia_visto = 0;
     int cerca_visto = 0, giudica_visto = 0, dimentica_visto = 0;
+    int prefill_visto = 0;
     for (size_t i = 0; i < tools->n; i++) {
         const jval_t *t = tools->figli[i];
         const char *nome = json_str(json_get(t, "name"), NULL);
@@ -503,6 +516,11 @@ int main(void)
             giudica_visto = 1;
         if (strcmp(nome, "dimentica") == 0 && strstr(desc, "AZZERA"))
             dimentica_visto = 1;
+        /* [M18]: il pacco del braccio prefill dichiara nel canale che
+         * l'LLM legge che e' una PREDIZIONE, non una certezza */
+        if (strcmp(nome, "prefill") == 0 &&
+                strstr(desc, "PREDIZIONE, NON CERTEZZA"))
+            prefill_visto = 1;
     }
     /* [S7] l'assenza e' un'affermazione come la presenza: in modo
      * deterministico `giudica` non si serve, nemmeno con la description
@@ -513,7 +531,7 @@ int main(void)
         return 1;
     }
     if (!chiedi_visto || !presente_visto || !sbircia_visto || !cerca_visto ||
-            !dimentica_visto) {
+            !dimentica_visto || !prefill_visto) {
         fprintf(stderr, "GATE [M8] ROTTO: i limiti non sono nella"
                         " description\n");
         return 1;
@@ -1854,6 +1872,293 @@ int main(void)
         json_libera(p);
 
         mcp_chiudi(sm);
+    }
+
+    /* ---- [M18] il pacco del braccio prefill (capitolo 12, [P12]).
+     * Il turno si serve da solo: le chiavi le sceglie il prefetcher, e
+     * il layer non ha una soglia sua. Le soglie di questo gate sono
+     * numeri: 1 voci al minimo e 4 al massimo (PREFETCH_PREDIZIONI_MAX),
+     * confidenza strettamente dentro (0,1), payload intero <= byte_max,
+     * e sul turno estraneo ZERO voci e ZERO byte — il silenzio e' il
+     * risultato, non l'assenza di risultato [M4]. */
+    printf("[M18] il pacco del braccio prefill: predizione, silenzio,"
+           " budget...\n");
+    {
+        /* in RAM e con la SOLA fixture del banco: la predizione e'
+         * relativa al turno e si spartisce fra TUTTE le chiavi vive,
+         * quindi le 2000 chiavi del riempimento sarebbero rumore che
+         * cambia la quota (non un caso piu' difficile: un caso falso) */
+        mcp_t *sp = mcp_apri(NULL, 0, NULL);
+        if (!sp) {
+            fprintf(stderr, "memoria\n");
+            return 1;
+        }
+        int ie = 0;
+        /* la fixture del banco (demo_prefetch, [K5]/[C3]): venti chiavi
+         * nella forma di banco/ddbb_memory.py — password, rinnovi,
+         * contatti. Un valore LUNGO (300 byte) sul bersaglio del primo
+         * gate: e' quello che il budget deve saper tagliare, e il taglio
+         * deve dichiararsi (byte_totali) */
+        char lungo[301];
+        memset(lungo, 'k', 300);
+        lungo[300] = '\0';
+        const struct { const char *chiave; const char *valore; } fix[] = {
+            { "secrets/password-github",     lungo },
+            { "secrets/password-aws",        "aws-9931" },
+            { "secrets/password-gitlab",     "gl-7712" },
+            { "secrets/password-heroku",     "hk-3320" },
+            { "secrets/password-netlify",    "nf-8842" },
+            { "secrets/password-shopify",    "sh-5590" },
+            { "secrets/password-twilio",     "tw-2201" },
+            { "secrets/password-sentry",     "sn-6614" },
+            { "subscriptions/github-renewal",  "2027-03-14" },
+            { "subscriptions/aws-renewal",     "2027-01-09" },
+            { "subscriptions/gitlab-renewal",  "2026-11-30" },
+            { "subscriptions/heroku-renewal",  "2027-05-02" },
+            { "subscriptions/netlify-renewal", "2026-12-18" },
+            { "subscriptions/shopify-renewal", "2027-02-27" },
+            { "contacts/john-smith-email",     "john@example.com" },
+            { "contacts/maria-garcia-email",   "maria@example.com" },
+            { "contacts/li-wei-email",         "li@example.com" },
+            { "contacts/anna-mueller-email",   "anna@example.com" },
+            { "contacts/yuki-tanaka-email",    "yuki@example.com" },
+            { "contacts/omar-hassan-email",    "omar@example.com" },
+        };
+        enum { N_FIX = sizeof fix / sizeof fix[0] };   /* venti [M18] */
+        for (size_t i = 0; i < N_FIX; i++) {
+            char argf[512];
+            snprintf(argf, sizeof argf,
+                     "{\"chiave\":\"%s\",\"valore\":\"%s\"}",
+                     fix[i].chiave, fix[i].valore);
+            jval_t *pf = tool_e(sp, "put", argf, &ie);
+            json_libera(pf);
+            if (ie) {
+                fprintf(stderr, "GATE [M18] ROTTO: la put di %s\n",
+                        fix[i].chiave);
+                return 1;
+            }
+        }
+
+        /* (a) IL RECALL: il turno che nomina il servizio porta la
+         * chiave giusta, col valore del motore e la confidenza
+         * dichiarata — che qui non e' mai 1.0 (quello e' l'esatto) */
+        jval_t *pp = tool_e(sp, "prefill",
+                            "{\"traccia\":\"qual e' la password del mio"
+                            " account github\"}", &ie);
+        const jval_t *voci = json_get(pp, "voci");
+        int okp = 0;
+        double byte_a = json_num(json_get(pp, "byte"), &okp);
+        int pos = 0;
+        double conf = 0.0;
+        size_t vlen = 0;
+        if (!ie && voci && voci->tipo == J_ARR) {
+            for (size_t i = 0; i < voci->n; i++) {
+                const char *k = json_str(
+                    json_get(voci->figli[i], "chiave"), NULL);
+                if (k && strcmp(k, "secrets/password-github") == 0) {
+                    pos = (int)i + 1;
+                    int okc = 0;
+                    conf = json_num(json_get(voci->figli[i], "confidenza"),
+                                    &okc);
+                    if (!okc)
+                        conf = 0.0;
+                    const char *v = json_str(
+                        json_get(voci->figli[i], "valore"), &vlen);
+                    if (!v)
+                        vlen = 0;
+                    break;
+                }
+            }
+        }
+        if (ie || !voci || voci->tipo != J_ARR || voci->n < 1 ||
+                voci->n > 4 || pos < 1 || pos > 4) {
+            fprintf(stderr, "GATE [M18] ROTTO: la chiave giusta non e' fra"
+                            " le voci del pacco (posizione %d, %zu voci,"
+                            " errore %d)\n",
+                    pos, voci && voci->tipo == J_ARR ? voci->n : (size_t)0,
+                    ie);
+            return 1;
+        }
+        if (!(conf > 0.0 && conf < 1.0)) {
+            fprintf(stderr, "GATE [M18] ROTTO: la confidenza dichiarata e'"
+                            " %.3f, non un \"forse\" dentro (0,1)\n", conf);
+            return 1;
+        }
+        if (vlen != 300) {
+            fprintf(stderr, "GATE [M18] ROTTO: il valore nel pacco e' %zu"
+                            " byte, non i 300 del motore\n", vlen);
+            return 1;
+        }
+        if (!okp || byte_a <= 0.0 || e_vero(pp, "troncato")) {
+            fprintf(stderr, "GATE [M18] ROTTO: il pacco senza budget non"
+                            " dichiara il suo peso (byte %s, troncato %d)\n",
+                    okp ? "letto" : "assente", e_vero(pp, "troncato"));
+            return 1;
+        }
+        printf("     (a) \"...password del mio account github\" -> %d. %s,"
+               " confidenza %.3f, valore 300 byte, pacco %.0f byte\n",
+               pos, "secrets/password-github", conf, byte_a);
+        json_libera(pp);
+
+        /* (b) IL SILENZIO: il turno estraneo non riceve niente. La
+         * distribuzione piatta non stacca la prima chiave [P12] e il
+         * pacco vuoto e' il risultato — mai un'invenzione [M4] */
+        pp = tool_e(sp, "prefill",
+                    "{\"traccia\":\"quanto fa diciassette per ventitre\"}",
+                    &ie);
+        voci = json_get(pp, "voci");
+        int okb = 0;
+        double byte_b = json_num(json_get(pp, "byte"), &okb);
+        if (ie || !voci || voci->tipo != J_ARR || voci->n != 0 ||
+                !okb || byte_b != 0.0 || e_vero(pp, "troncato")) {
+            fprintf(stderr, "GATE [M18] ROTTO: il turno estraneo ha ricevuto"
+                            " un pacco (%zu voci, %.0f byte, troncato %d)\n",
+                    voci && voci->tipo == J_ARR ? voci->n : (size_t)1,
+                    okb ? byte_b : -1.0, e_vero(pp, "troncato"));
+            return 1;
+        }
+        printf("     (b) turno estraneo -> 0 voci, 0 byte: il silenzio e'"
+               " il risultato\n");
+        json_libera(pp);
+
+        /* (c1) IL BUDGET STRETTO: 80 byte. Nella cornice non entra
+         * nessuna voce intera, e il pacco del silenzio troncato e' la
+         * risposta onesta: payload <= 80, troncato SEMPRE scritto */
+        size_t bp1 = 0;
+        pp = tool_misurato(sp, "prefill",
+                           "{\"traccia\":\"qual e' la password del mio"
+                           " account github\",\"byte_max\":80}", &ie, &bp1);
+        voci = json_get(pp, "voci");
+        int ok1 = 0;
+        double byte1 = json_num(json_get(pp, "byte"), &ok1);
+        int voci_intere = 0;
+        for (size_t i = 0; voci && voci->tipo == J_ARR && i < voci->n; i++)
+            if (!e_vero(voci->figli[i], "troncato"))
+                voci_intere++;
+        if (ie || bp1 > 80 || !ok1 || byte1 > 80.0 ||
+                !e_vero(pp, "troncato") || voci_intere != 0) {
+            fprintf(stderr, "GATE [M18] ROTTO: con byte_max 80 il payload e'"
+                            " %zu byte, byte %.0f, troncato %d, voci intere"
+                            " %d\n", bp1, ok1 ? byte1 : -1.0,
+                    e_vero(pp, "troncato"), voci_intere);
+            return 1;
+        }
+        printf("     (c1) byte_max 80 -> payload %zu byte <= 80, byte %.0f,"
+               " troncato vero (%zu voci, nessuna intera)\n",
+               bp1, byte1, voci && voci->tipo == J_ARR ? voci->n : (size_t)0);
+        json_libera(pp);
+
+        /* (c2) IL TAGLIO PER VOCE: 250 byte per una voce che ne pesa
+         * ~370 intera. Entra tagliata e lo DICHIARA — troncato vero e
+         * byte_totali 300, la dimensione vera del valore nel motore */
+        size_t bp2 = 0;
+        pp = tool_misurato(sp, "prefill",
+                           "{\"traccia\":\"qual e' la password del mio"
+                           " account github\",\"byte_max\":250}", &ie, &bp2);
+        voci = json_get(pp, "voci");
+        int ok2 = 0;
+        double byte2 = json_num(json_get(pp, "byte"), &ok2);
+        int tagliata = 0, bt_ok = 0;
+        size_t vlen2 = 0;
+        for (size_t i = 0; voci && voci->tipo == J_ARR && i < voci->n; i++) {
+            const char *k = json_str(json_get(voci->figli[i], "chiave"),
+                                     NULL);
+            if (!k || strcmp(k, "secrets/password-github") != 0)
+                continue;
+            int okbt = 0;
+            double bt = json_num(json_get(voci->figli[i], "byte_totali"),
+                                 &okbt);
+            const char *v = json_str(json_get(voci->figli[i], "valore"),
+                                     &vlen2);
+            if (e_vero(voci->figli[i], "troncato") && okbt && bt == 300.0 &&
+                    v && vlen2 < 300)
+                tagliata = 1;
+            if (okbt)
+                bt_ok = 1;
+        }
+        if (ie || bp2 > 250 || !ok2 || byte2 > 250.0 || !tagliata ||
+                !e_vero(pp, "troncato")) {
+            fprintf(stderr, "GATE [M18] ROTTO: con byte_max 250 il payload e'"
+                            " %zu byte, byte %.0f, la voce da 300 byte"
+                            " tagliata %d (byte_totali dichiarati %d),"
+                            " troncato %d\n", bp2, ok2 ? byte2 : -1.0,
+                    tagliata, bt_ok, e_vero(pp, "troncato"));
+            return 1;
+        }
+        printf("     (c2) byte_max 250 -> payload %zu byte <= 250, byte %.0f,"
+               " la voce da 300 byte entra tagliata (%zu mostrati) e lo"
+               " dichiara: byte_totali 300\n", bp2, byte2, vlen2);
+        json_libera(pp);
+
+        /* (d) L'ERRORE CHE INSEGNA [M14]: la traccia mancante si nomina,
+         * e un byte_max fuori range RIMANDA il valore ricevuto */
+        pp = tool_e(sp, "prefill", "{}", &ie);
+        size_t el = 0;
+        const char *err = json_str(json_get(pp, "errore"), &el);
+        if (!ie || !err || !strstr(err, "traccia")) {
+            fprintf(stderr, "GATE [M18] ROTTO: la traccia mancante non e'"
+                            " un errore che la nomina\n");
+            return 1;
+        }
+        printf("     (d) traccia mancante -> l'errore la nomina\n");
+        json_libera(pp);
+        pp = tool_e(sp, "prefill",
+                    "{\"traccia\":\"ciao\",\"byte_max\":5000}", &ie);
+        err = json_str(json_get(pp, "errore"), &el);
+        if (!ie || !err || !strstr(err, "byte_max") ||
+                !strstr(err, "5000")) {
+            fprintf(stderr, "GATE [M18] ROTTO: byte_max 5000 non insegna"
+                            " (l'errore deve nominarlo e rimandare il"
+                            " valore)\n");
+            return 1;
+        }
+        printf("     (d) byte_max 5000 -> l'errore lo nomina e rimanda"
+               " 5000\n");
+        json_libera(pp);
+
+        /* (e) IL LIMITE DICHIARATO della confidenza: la quota si
+         * spartisce fra le chiavi DEL TURNO, quindi con UNA sola chiave
+         * viva vale 1.000 per costruzione — e non e' la certezza
+         * dell'esatto. Il contratto lo scrive; il banco lo prova,
+         * perche' un limite non provato e' un limite scoperto in
+         * produzione. */
+        for (size_t i = 1; i < N_FIX; i++) {
+            char argd[128];
+            snprintf(argd, sizeof argd, "{\"chiave\":\"%s\"}",
+                     fix[i].chiave);
+            pp = tool_e(sp, "del", argd, &ie);
+            json_libera(pp);
+            if (ie) {
+                fprintf(stderr, "GATE [M18] ROTTO: la del di %s\n",
+                        fix[i].chiave);
+                return 1;
+            }
+        }
+        pp = tool_e(sp, "prefill",
+                    "{\"traccia\":\"qual e' la password del mio"
+                    " account github\"}", &ie);
+        voci = json_get(pp, "voci");
+        pos = 0;
+        conf = 0.0;
+        if (!ie && voci && voci->tipo == J_ARR && voci->n == 1) {
+            const char *k = json_str(json_get(voci->figli[0], "chiave"),
+                                     NULL);
+            int okc = 0;
+            conf = json_num(json_get(voci->figli[0], "confidenza"), &okc);
+            if (k && strcmp(k, "secrets/password-github") == 0 && okc)
+                pos = 1;
+        }
+        if (pos != 1 || conf != 1.0) {
+            fprintf(stderr, "GATE [M18] ROTTO: con una sola chiave viva la"
+                            " quota deve valere 1.000 (e' la quota, non la"
+                            " certezza): %d voce, confidenza %.3f\n",
+                    pos, conf);
+            return 1;
+        }
+        printf("     (e) una sola chiave viva -> la quota e' 1.000 per"
+               " costruzione (il limite e' dichiarato, non scoperto)\n");
+        json_libera(pp);
+        mcp_chiudi(sp);
     }
 
     /* ---- [S7] il modo del db: tre promesse, un interruttore */

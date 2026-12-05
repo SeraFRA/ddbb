@@ -11,7 +11,7 @@
  * (costo: ~zero). L'economia del layer detta TUTTO il design:
  *
  * =====================================================================
- * IL CONTRATTO [M1]..[M17] (invariants-first: scritto prima del codice)
+ * IL CONTRATTO [M1]..[M18] (invariants-first: scritto prima del codice)
  * =====================================================================
  *  [M1] IL FILO E' UN CONTRATTO. Spec MCP 2025-06-18 pinnata nella
  *       risposta initialize; JSON-RPC 2.0, un oggetto per riga su
@@ -180,11 +180,11 @@
  *       cerca (la ricerca permissiva [M16]), apri (il valore esatto, col
  *       tetto di 128 byte deciso dal layer [S9]: get e sbircia FUSI in un
  *       verbo solo) e ricorda (la put) — e
- *       tools/list ne elenca esattamente tre. Gli altri DIECI
+ *       tools/list ne elenca esattamente tre. Gli altri UNDICI
  *       restano compilati e serviti solo in profilo pieno: get,
  *       tutto_di, chiedi, intervallo, presente, del, avanza, audit,
- *       salva, prefetch_stat (put e sbircia non si perdono: sono
- *       ricorda e apri). Dal capitolo 18 il profilo small e' UNO DEI
+ *       salva, prefetch_stat, prefill (put e sbircia non si perdono:
+ *       sono ricorda e apri). Dal capitolo 18 il profilo small e' UNO DEI
  *       TRE MODI del db [S7]: la variabile che lo sceglie e'
  *       MOTORE_MCP_MODO=small, e MOTORE_MCP_PROFILO=small resta
  *       l'alias di ieri.
@@ -210,6 +210,67 @@
  *       cerca) o, se gemello non c'e' (del, avanza, audit, salva,
  *       prefetch_stat), che serve il profilo pieno. Un modello
  *       piccolo si corregge a UN giro, non a tre.
+ *  [M18] IL PACCO DEL BRACCIO PREFILL: LA MEMORIA CHE SI OFFRE
+ *       (capitolo 12, la decisione relativa [P12]). `prefill` e' la
+ *       porta che serve al braccio prefill il PACCO del turno: dato il
+ *       testo che l'agente sta per pensare, risponde con le chiavi che
+ *       gli serviranno — e coi loro VALORI, perche' il pacco scrive
+ *       NEL CONTESTO e un secondo giro per leggere il valore sarebbe
+ *       la spesa che il pacco esiste per evitare [M2].
+ *       ARGOMENTI: `traccia` (stringa, REQUIRED: il testo del turno
+ *       dell'agente) e `byte_max` (intero 0..4096, default 1024;
+ *       0 = nessun limite dichiarato).
+ *       RISPOSTA: {"voci":[{"chiave":"...","valore":"...",
+ *       "confidenza":0.923}],"byte":N,"troncato":true|false}.
+ *       LE CHIAVI LE SCEGLIE IL PREFETCHER, NON IL MODELLO: la
+ *       decisione RELATIVA del turno [P12], cioe' la porta
+ *       prefetch_predici_relativo di prefetch.h — lo STESSO cuore dei
+ *       due cancelli del braccio gia' misurati sul banco ([K5] recall
+ *       20/20 sui compiti, [C3] silenzio 20/20 sui turni estranei).
+ *       Nessun secondo motore e nessuna soglia nuova qui dentro: il
+ *       layer serve, il prefetcher decide.
+ *       VUOTO = SILENZIO ONESTO [M4]: pacco di 0 voci, "byte":0,
+ *       "troncato":false. Il turno che non parla di niente non riceve
+ *       un'invenzione: la distribuzione piatta non stacca la prima
+ *       chiave [P12] e la risposta e' il silenzio.
+ *       E' UNA PREDIZIONE, NON UNA CERTEZZA (il "forse" del filtro
+ *       [P5]): la confidenza si dichiara per voce [M3] ed e' la QUOTA
+ *       del turno (0..1 in tre decimali), non una probabilita'
+ *       calibrata. NON e' la confidenza dell'esatto: 1.000 e' la firma
+ *       di get/chiedi/apri/tutto_di, e qui vale 1.000 solo nel caso
+ *       DEGENERE della memoria con UNA chiave viva — la quota di una
+ *       sola chiave e' 1 per costruzione, non per certezza (limite
+ *       dichiarato, e il banco [M18] lo prova: 0.937 su venti chiavi,
+ *       1.000 su una).
+ *       IL VALORE e' quello del motore AL MOMENTO DELLA CHIAMATA: se
+ *       cambia dopo, la risposta e' vecchia, e il tempo non e' nostro
+ *       [M6].
+ *       IL BUDGET e' il patto di [M13], non uno nuovo: `byte_max`
+ *       limita il PAYLOAD INTERO (cornice compresa); le voci intere
+ *       entrano finche' ci stanno, la voce che non ci sta entra col
+ *       valore TAGLIATO e lo DICHIARA (troncato + byte_totali), quelle
+ *       che non stanno nemmeno tagliate si OMETTONO e il pacco si
+ *       dichiara troncato. Il peso si MISURA sul buffer, non si stima
+ *       (l'escape gonfia e la stima mentirebbe) e le due funzioni di
+ *       taglio sono quelle di [M12]/[M13]: `taglia` e `scrivi_item`.
+ *       "byte" e' la dimensione della sezione `voci` (il pacco vero,
+ *       cornice esclusa) misurata sul buffer: e' il numero che dice
+ *       quanto costa in contesto, e resta <= byte_max per costruzione.
+ *       READ-ONLY: il verbo non scrive, non muove l'orologio, non
+ *       consuma il parcheggio e NON conta il colpo [P7] — il colpo e'
+ *       la lettura dell'agente (get/apri/sbircia/tutto_di); contarlo
+ *       qui sarebbe il prefetcher che si attribuisce i meriti da solo
+ *       (la MISURA [P8] mangerebbe se stessa).
+ *       LIMITI DICHIARATI nella description, dove l'LLM legge [M8]:
+ *       PREDIZIONE, NON CERTEZZA; la similarita' e' SINTATTICA, non
+ *       semantica (i sinonimi restano fuori, come in [M16]); le voci
+ *       sono al massimo PREFETCH_PREDIZIONI_MAX (4) perche' il pacco
+ *       si paga in contesto; una chiave gia' presente nella traccia e'
+ *       dedup [P4] e non entra; sotto la cornice minima (~40 byte) il
+ *       budget non e' onorabile e la risposta e' il silenzio troncato
+ *       (la cornice non si taglia: senza di lei il JSON non e' JSON);
+ *       nel modo small il verbo non e' servito (tre verbi [M17]: il
+ *       pacco e' del braccio prefill, non del modello piccolo).
  *  [I11] IL DB HA UN SOLO PADRONE, E LO DICE. (Numerato nella serie
  *       del motore perche' e' geometria dei processi sul db, ma il
  *       codice vive qui: il motore non conosce i file altrui, il
@@ -1196,11 +1257,21 @@ static void scrivi_item(jbuf_t *out, const motore_risposta_t *r,
  * campo omessi. Il peso si MISURA sul buffer, non si stima: l'escape
  * puo' gonfiare fino a 6 volte e la stima mentirebbe; per questo la
  * ricerca del mostra piu' lungo che sta e' BINARIA (il peso cresce
- * col mostra: un confronto per bit, non un byte per byte). */
-static void scrivi_lista_budget(jbuf_t *out, const motore_risposta_t *risp,
-                                size_t n, size_t byte_max, size_t *omessi)
+ * col mostra: un confronto per bit, non un byte per byte).
+ * `coda` e' quanto il chiamante deve ancora scrivere DOPO la lista
+ * (es. "],\"omessi\":N}"): il budget la riserva prima, o la coda stessa
+ * romperebbe il patto. `troncate` (se non NULL) conta le voci entrate
+ * col valore TAGLIATO: e' il numero che il pacco del prefill [M18] deve
+ * dichiarare, e si CONTA dove il taglio accade — dedurlo dal peso
+ * sarebbe una bugia possibile (un item troncato porta byte_totali e
+ * troncato, quindi puo' pesare piu' di quello intero). */
+static void lista_budget(jbuf_t *out, const motore_risposta_t *risp,
+                         size_t n, size_t byte_max, size_t coda,
+                         size_t *omessi, size_t *troncate)
 {
     *omessi = 0;
+    if (troncate)
+        *troncate = 0;
     jbuf_t tmp;
     if (jbuf_init(&tmp) != 0) {
         /* niente bilancia, niente pesi: tutto dichiarato omesso, la
@@ -1209,8 +1280,8 @@ static void scrivi_lista_budget(jbuf_t *out, const motore_risposta_t *risp,
         return;
     }
     size_t rimasto = 0;
-    if (byte_max > out->n + BUDGET_CODA)
-        rimasto = byte_max - out->n - BUDGET_CODA;
+    if (byte_max > out->n + coda)
+        rimasto = byte_max - out->n - coda;
     size_t scritti = 0;      /* la virgola fra le voci pesa UN byte e
                               * PAGA come le voci: anche lei nel budget,
                               * o il patto si rompe di una virgola */
@@ -1250,12 +1321,23 @@ static void scrivi_lista_budget(jbuf_t *out, const motore_risposta_t *risp,
          * implicita */
         scrivi_item_taglio(&tmp, &risp[i], lo,
                            lo < risp[i].valore_len);
+        if (lo < risp[i].valore_len && troncate)
+            (*troncate)++;       /* il taglio si conta DOVE accade */
         if (scritti++)
             JBUF_LIT(out, ",");
         jbuf_add(out, tmp.p, tmp.n);
         rimasto -= tmp.n;
     }
     jbuf_libera(&tmp);
+}
+
+/* il chiamante di sempre: la coda che scrive dopo la lista e' quella
+ * dichiarata da BUDGET_CODA, e i troncamenti non gli servono (li
+ * scrive gia' `scrivi_item_taglio` dentro ogni voce) */
+static void scrivi_lista_budget(jbuf_t *out, const motore_risposta_t *risp,
+                                size_t n, size_t byte_max, size_t *omessi)
+{
+    lista_budget(out, risp, n, byte_max, BUDGET_CODA, omessi, NULL);
 }
 
 static int tool_put(mcp_t *s, const jval_t *arg, jbuf_t *out)
@@ -1788,6 +1870,91 @@ static int tool_prefetch_stat(mcp_t *s, const jval_t *arg, jbuf_t *out)
      * numero deve dirlo (risparmio - spesa tra uint64_t faceva
      * il giro di 2^64: 1.8e19 invece di -108 — post mortem) */
     jbuf_num(out, (double)((int64_t)risparmio - (int64_t)spesa));
+    JBUF_LIT(out, "}");
+    return 0;
+}
+
+/* [M18] il PACCO del braccio prefill: le chiavi che servira' — e i
+ * loro valori — per il turno che l'agente sta per pensare. Le sceglie
+ * il PREFETCHER con la decisione relativa [P12]; qui non si predice
+ * niente, si serve. Read-only: nessuna scrittura, nessun tick [M6],
+ * nessun colpo contato nel parcheggio [P7] (il merito e' della lettura
+ * dell'agente, o la MISURA [P8] mangerebbe se stessa).
+ * Il budget e' il patto [M13], cornice compresa; "byte" e' il pacco
+ * vero misurato sul buffer, cornice esclusa. */
+#define PREFILL_BYTE_MAX   4096   /* il tetto dichiarato dell'argomento  */
+#define PREFILL_BYTE_DEF   1024   /* il default della description        */
+#define PREFILL_CODA         40   /* la coda che il pacco scrive DOPO la
+                                   * lista — ],"byte":NNNN,"troncato":true}
+                                   * — riservata PRIMA [M13]: il conto
+                                   * peggiore sono 37 byte              */
+
+static int tool_prefill(mcp_t *s, const jval_t *arg, jbuf_t *out)
+{
+    size_t tl = 0;
+    const char *traccia = arg_stringa(out, arg, "traccia", &tl);
+    if (!traccia)
+        return 1;
+    double bd = 0;
+    if (arg_intero(out, arg, "byte_max",
+                   "un intero 0..4096 (0 = nessun limite)",
+                   0.0, (double)PREFILL_BYTE_MAX, 0,
+                   (double)PREFILL_BYTE_DEF, &bd) != 0)
+        return 1;
+
+    /* la decisione e' del prefetcher [P12]: il layer non ha una soglia
+     * propria, e non ne vuole una — due soglie sarebbero due bug */
+    prefetch_predizione_t pred[PREFETCH_PREDIZIONI_MAX];
+    size_t n = prefetch_predici_relativo(s->mo, traccia, tl, pred,
+                                         PREFETCH_PREDIZIONI_MAX);
+    /* il ponte verso le funzioni di taglio di [M12]/[M13]: la voce del
+     * pacco ha la STESSA forma dell'item (chiave, valore, confidenza),
+     * quindi la stessa derivazione — mai una seconda copia */
+    motore_risposta_t voci[PREFETCH_PREDIZIONI_MAX];
+    size_t nv = 0;
+    for (size_t i = 0; i < n; i++) {
+        uint32_t vl = 0;
+        const uint8_t *v = motore_get(s->mo, pred[i].chiave,
+                                      pred[i].chiave_len, &vl);
+        if (!v)
+            continue;          /* la viva e' sparita fra predizione e
+                                * lettura: la voce tace [M4] — in-process
+                                * non puo' accadere, e se accade non si
+                                * inventa */
+        voci[nv].chiave = (const uint8_t *)pred[i].chiave;
+        voci[nv].chiave_len = (uint32_t)pred[i].chiave_len;
+        voci[nv].valore = v;
+        voci[nv].valore_len = vl;
+        voci[nv].confidenza = pred[i].confidenza;
+        nv++;
+    }
+
+    JBUF_LIT(out, "{\"voci\":[");
+    size_t inizio = out->n;      /* il pacco comincia qui: "byte" e' la
+                                  * sua dimensione MISURATA sul buffer */
+    size_t omessi = 0, troncate = 0;
+    if (bd == 0) {
+        /* 0 = nessun limite dichiarato [M13]: le voci intere, sempre */
+        for (size_t i = 0; i < nv; i++) {
+            if (i)
+                JBUF_LIT(out, ",");
+            scrivi_item(out, &voci[i], 0);
+        }
+    } else {
+        lista_budget(out, voci, nv, (size_t)bd, PREFILL_CODA,
+                     &omessi, &troncate);
+    }
+    size_t byte = out->n - inizio;
+    JBUF_LIT(out, "],\"byte\":");
+    jbuf_num(out, (double)byte);
+    JBUF_LIT(out, ",\"troncato\":");
+    /* il troncato e' SEMPRE dichiarato [M13]: una voce tagliata o una
+     * voce omessa sono due tagli, e il pacco lo dice in un campo solo
+     * perche' al chiamante serve una risposta sola: e' completo? */
+    if (omessi > 0 || troncate > 0)
+        JBUF_LIT(out, "true");
+    else
+        JBUF_LIT(out, "false");
     JBUF_LIT(out, "}");
     return 0;
 }
@@ -3108,6 +3275,34 @@ static const tool_t CATALOGO[] = {
   "risparmia: il dato e' onesto anche quando smentisce.",
   "{\"type\":\"object\",\"properties\":{}}",
   tool_prefetch_stat },
+
+{ "prefill",
+  "Il PACCO del braccio prefill: le chiavi che ti serviranno in questo "
+  "turno, coi loro VALORI, pronte da usare senza un secondo giro. E' una "
+  "PREDIZIONE, NON CERTEZZA: le chiavi le sceglie il prefetcher dalla "
+  "similarita' SINTATTICA della traccia (non semantica: i sinonimi restano "
+  "fuori), e la confidenza per voce e' la QUOTA del turno (0..1, tre "
+  "decimali): non e' la confidenza dell'esatto (1.000 e' la firma di "
+  "get/apri), e vale 1.000 solo nel caso degenere di UNA sola chiave "
+  "viva, dove la quota e' 1 per costruzione. "
+  "traccia (required) e' il testo del turno; byte_max (intero 0..4096, "
+  "default 1024) e' il budget del payload INTERO: le voci intere entrano "
+  "finche' ci stanno, la prima che non ci sta entra col valore TAGLIATO e "
+  "lo dichiara (troncato, byte_totali), le altre si omettono — e troncato "
+  "e' SEMPRE scritto. \"byte\" e' quanto pesa il pacco (le voci). "
+  "0 = nessun limite dichiarato. NESSUN RISULTATO = silenzio onesto: "
+  "voci vuote e byte 0, mai un'invenzione. READ-ONLY: non scrive niente, "
+  "non muove il tempo, non conta colpi; il valore e' quello del motore AL "
+  "MOMENTO DELLA CHIAMATA. Al massimo 4 voci per pacco (si pagano in "
+  "contesto), e una chiave gia' scritta nella traccia non entra (dedup).",
+  "{\"type\":\"object\",\"properties\":{"
+  "\"traccia\":{\"type\":\"string\",\"description\":"
+  "\"il testo del turno dell'agente (cio' che sta per pensare o chiedere)\"},"
+  "\"byte_max\":{\"type\":\"integer\",\"description\":"
+  "\"budget del payload in byte (0..4096; default 1024; 0 = nessun "
+  "limite)\"}"
+  "},\"required\":[\"traccia\"]}",
+  tool_prefill },
 
 { "cerca",
   "La ricerca PERMISSIVA: dati pochi token, trova le chiavi che li "

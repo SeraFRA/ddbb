@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""consumo.py — B1/K3: quanti byte di contesto costa un task, nei due bracci.
+"""consumo.py — B1/K3: quanti byte di contesto costa un task, nei bracci.
 
 La domanda della preregistrazione (B4, "non ancora letta" fino a oggi) e' una
 sola: **ddbb consuma meno contesto del braccio pieno, a parita' di cosa?** La
@@ -9,10 +9,19 @@ seconda e' quella che conta.
 
   (1) BYTE PER TASK — quanto contesto il modello deve leggere per un task.
   (2) BYTE PER TASK RISOLTO — quanto costa un successo (costo / vittorie).
-  (3) A PARITA' DI TASK — sui SOLI task che ddbb risolve, quanto spendono i due
-      bracci. Il contesto pieno paga lo stesso prezzo anche quando sbaglia,
-      quindi questo e' l'unico confronto onesto: la stessa domanda, gli stessi
-      successi, il prezzo di ciascuno.
+  (3) A PARITA' DI TASK — sui SOLI task che un braccio risolve, quanto spendono
+      quel braccio e il contesto pieno. Il contesto pieno paga lo stesso prezzo
+      anche quando sbaglia, quindi questo e' l'unico confronto onesto: la
+      stessa domanda, gli stessi successi, il prezzo di ciascuno. La riga si
+      stampa per OGNI braccio non-context-full (ddbb in fase 4 e 5, piu'
+      prefill e prefill+tools in fase 6).
+
+QUANTI BRACCI. Non si dichiara: si deriva dai dati (strumenti/bench/bracci.py,
+contratto [B1]-[B4]). G = le categorie distinte presenti nei sample_traces
+nell'ordine in cui compaiono; il task k occupa i campioni da k*G a (k+1)*G - 1;
+un gruppo le categorie devono essere tutte diverse, altrimenti e' un errore
+dichiarato ed EXIT != 0. Con G=2 questo e' esattamente l'accoppiamento "2i =
+contesto pieno, 2i+1 = ddbb" di sempre.
 
 Cosa si conta, esattamente. Nei result di gBench ogni campione porta i
 `messages` spediti e il `tool_loop_transcript` (i giri del loop, coi risultati
@@ -53,7 +62,11 @@ import sys
 RADICE = os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(RADICE, "banco"))
+# l'accoppiamento campione -> braccio vive in un posto solo (bracci.py), come il
+# righello vive in banco/righello.py: due lettori, una regola.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from righello import corretto_con_date  # noqa: E402
+from bracci import RIFERIMENTO, AccoppiamentoRotto, accoppia, posto  # noqa: E402
 
 
 def byte_di(testo) -> int:
@@ -111,13 +124,16 @@ def raccogli(percorso):
     return dato, righe
 
 
-def mostra(nome, dato, righe):
+def mostra(nome, dato, righe, bracci, gruppi):
     modello = dato.get("model_name") or os.path.basename(nome)
     print(f"\n{nome} / {modello}")
+    # [B1] da dove vengono i numeri di braccio: derivati, non dichiarati.
+    print(f"  bracci derivati: {', '.join(bracci)} "
+          f"(G={len(bracci)}, {len(gruppi)} task)")
     print(f"  {'braccio':14s} {'n':>3s} {'risolti':>7s} {'media':>9s} "
           f"{'cumulati':>9s} {'picco':>8s} {'per task':>9s} {'per risolto':>11s}")
     tabella = {}
-    for braccio in ("context-full", "ddbb"):
+    for braccio in bracci:
         gruppo = [r for r in righe if r["braccio"] == braccio]
         if not gruppo:
             continue
@@ -134,33 +150,48 @@ def mostra(nome, dato, righe):
               f"{sum(r['cum'] for r in gruppo):9,d} {picco:8,d} "
               f"{per_task:9,d} {per_risolto:11,d}")
 
-    # (3) a parita' di task: i soli task che il braccio ddbb risolve.
-    # Le coppie sono adiacenti (2i = contesto pieno, 2i+1 = ddbb) e il gold
-    # deve coincidere: senza il controllo sul gold, un accoppiamento per
+    # (3) a parita' di task: per OGNI braccio non-context-full, i soli task che
+    # quel braccio risolve, confrontati col contesto pieno degli stessi task.
+    # I gruppi sono di G campioni adiacenti [B2] e il gold deve coincidere
+    # dentro il gruppo [B5]: senza il controllo sul gold, un accoppiamento per
     # indice sbagliato confronterebbe due task diversi e nessuno se ne
     # accorgerebbe — la prima versione di questo script lo faceva, e la riga
     # semplicemente non compariva.
-    if "ddbb" in tabella and "context-full" in tabella:
-        cont = {r["idx"]: r for r in tabella["context-full"]["righe"]}
-        coppie = []
-        for r in tabella["ddbb"]["righe"]:
-            gemello = cont.get(r["idx"] - 1)
-            if gemello is not None and gemello["gold"] == r["gold"]:
-                coppie.append((gemello, r))
-        print(f"  coppie accoppiate (gold identico): {len(coppie)}/48")
-        risolti_ddbb = [(a, b) for a, b in coppie if b["risolto"]]
-        if risolti_ddbb:
-            a = sum(b["cum"] for _, b in risolti_ddbb)
-            b = sum(g["cum"] for g, _ in risolti_ddbb)
+    if RIFERIMENTO not in tabella:
+        print(f"  il braccio di riferimento '{RIFERIMENTO}' non c'e': il "
+              f"confronto a parita' di task non si fa (manca il metro)")
+        return
+    categorie = [r["braccio"] for r in righe]
+    accoppiati = 0
+    per_braccio = {b: [] for b in bracci if b != RIFERIMENTO}
+    for gruppo in gruppi:
+        rif = righe[posto(categorie, gruppo, RIFERIMENTO)]
+        gemelli = {b: righe[posto(categorie, gruppo, b)] for b in bracci}
+        if any(g["gold"] != rif["gold"] for g in gemelli.values()):
+            continue
+        accoppiati += 1
+        for braccio in per_braccio:
+            per_braccio[braccio].append((rif, gemelli[braccio]))
+    print(f"  gruppi accoppiati (gold identico su tutti i bracci): "
+          f"{accoppiati}/{len(gruppi)}")
+
+    for braccio, coppie in per_braccio.items():
+        risolti = [(a, b) for a, b in coppie if b["risolto"]]
+        if risolti:
+            a = sum(b["cum"] for _, b in risolti)
+            b = sum(g["cum"] for g, _ in risolti)
             risparmio = 100.0 * (b - a) / b if b else 0.0
-            print(f"  a parita' di compito ({len(risolti_ddbb)} task risolti da "
-                  f"ddbb): ddbb {a:,d} byte | contesto {b:,d} byte | risparmio "
-                  f"{risparmio:+.1f}%")
-        perditempo = [r for r in tabella["ddbb"]["righe"]
-                      if not r["risolto"] and r["cum"]]
+            print(f"  a parita' di compito ({len(risolti)} task risolti da "
+                  f"{braccio}): {braccio} {a:,d} byte | contesto {b:,d} byte "
+                  f"| risparmio {risparmio:+.1f}%")
+        else:
+            print(f"  a parita' di compito: {braccio} non risolve nessuno dei "
+                  f"{len(coppie)} task accoppiati, niente da confrontare")
+        perditempo = [r for _, r in coppie if not r["risolto"] and r["cum"]]
         if perditempo:
-            print(f"  sui {len(perditempo)} task che ddbb NON risolve butta "
-                  f"comunque {sum(r['cum'] for r in perditempo):,d} byte")
+            print(f"  sui {len(perditempo)} task che {braccio} NON risolve "
+                  f"butta comunque "
+                  f"{sum(r['cum'] for r in perditempo):,d} byte")
 
 
 def main(argv) -> int:
@@ -175,7 +206,15 @@ def main(argv) -> int:
             dato, righe = raccogli(percorso)
             if not righe:
                 continue
-            mostra(f"{os.path.basename(cartella)}", dato, righe)
+            # [B1]-[B4] quanti bracci: lo dice il dato. Se non si accoppia,
+            # questo strumento non ha niente di onesto da stampare, e lo dice
+            # uscendo != 0 invece di indovinare.
+            try:
+                bracci, gruppi = accoppia([r["braccio"] for r in righe])
+            except AccoppiamentoRotto as e:
+                print(f"\nROSSO: {percorso}\n  {e}")
+                return 1
+            mostra(f"{os.path.basename(cartella)}", dato, righe, bracci, gruppi)
             trovati += 1
     if not trovati:
         print("nessun result trovato: le cartelle non contengono "
