@@ -123,7 +123,8 @@ confrontano qui, aggiungendo: la storia sopra non si tocca.
 | B3 | **confermata**: gli errori sono di composizione (chiave `aws` invece di `secrets/password-aws`, namespace omesso, `byte_max: 1`), non di sintassi |
 | B4 | **letta il 3 dicembre**: `ddbb` consuma meno contesto a parità di task risolto — **+62% / +54% / +48%** in fase 5 (byte del contesto letto, non token; `strumenti/bench/consumo.py`). Con due riserve misurate: in fase 4, prima di `[S9]`, il 3B consumava il **64% in più** (126 chiamate); e il picco peggiore (3,4 KB) sta appena il 20% sotto il tetto del contesto pieno |
 | C3, K5 | **corse il 4 dicembre, in-process e senza GPU**. Prima del contratto nuovo: C3 **rosso** (15/20 turni estranei col pacco non vuoto) e K5 19/20. Dopo `[P1]` esteso e `[P12]`: **20/20 e 20/20**, e sull'insieme held-out **10/10 e 10/10**. C1 e C2 restano del modello |
-| C1, C2 | non corse: sono del modello, e la GPU si spende solo dopo i due cancelli qui sopra |
+| C1 | **falsificata il 5 dicembre** (fase 7, modo small): `prefill` 62,50% contro `ddbb` 75,00% sullo 0.5B, e 54,17 / 64,58 contro 95,83 / 87,50 sulle altre due. Il pacco non compra task dove il tool funziona già |
+| C2 | **confermata a metà**: a 3B `tools` (87,50) sta sopra `prefill` (64,58) — il pacco non domina; `prefill+tools` (66,67) batte `prefill` ma non `tools`, quindi la seconda metà ("≥ entrambi") **cade** |
 
 **Su K3** (l'economia): il criterio chiedeva se `ddbb` consuma meno contesto,
 pena la parola "comodo ma non economico" in faccia. La risposta, misurata il 3
@@ -150,3 +151,91 @@ risponde 0/1 e non serve a niente); l'1.5B tace 28 volte su 48; il 3B usa
 `chiedi`, quello indulgente, e segna 25/48. La chiave cercata conteneva già
 la parola cercata: il collo di bottiglia è la **permissività**, non la
 semantica. È per questo che il capitolo 16 non è un tool in più.
+
+---
+
+## Il secondo verdetto — 5 dicembre 2026
+
+C1 e C2 sono state corse, e il verdetto ha richiesto **due** giri: il primo
+ha misurato un artefatto, e vale la pena scrivere come ce ne siamo accorti.
+
+### Il primo giro (fase 6) ha misurato il catalogo, non il pacco
+
+Quattro bracci in modo `deterministico`, 48 task accoppiati, tre taglie
+(`strumenti/bench/kaggle_fase6.py`, risultati in
+`gbench-study/colab-risultati/fase6/`):
+
+| modello | context-full | ddbb | prefill | prefill+tools |
+|---|---|---|---|---|
+| 0.5B | 79,17 | **0,00** | 62,50 | 47,92 |
+| 1.5B | 83,33 | **0,00** | 54,17 | 10,42 |
+| 3B | 91,67 | 75,00 | 64,58 | 16,67 |
+
+Due zeri esatti non sono un risultato dei modelli: sono un sospetto. Nei
+transcript la causa sta scritta — in quel profilo `cerca` torna la chiave e
+`valore_byte` ma **non** il valore, quindi serve il secondo salto `get`; lo
+0.5B e l'1.5B non lo hanno chiamato **neanche una volta** (0 su 48), il 3B
+lo chiama 38 volte e fa 36/48. Era il fallimento del secondo salto, già
+documentato, rimisurato su un catalogo che quel salto lo pretende. Nel
+profilo `small` — quello costruito apposta da `[S8]` — `cerca` porta il
+valore e `apri` risolve il namespace.
+
+C1 non era quindi misurabile: si confrontava il pacco con un catalogo
+handicappato. Da quella lettura è nato un contratto nuovo: `prefill` è un
+**verbo di servizio** (`[M18]`) — risponde in ogni modo e non compare in
+`tools/list` in nessuno, così il braccio del prefill gira anche in `small`
+senza aggiungere un quarto verbo al lessico del modello piccolo.
+
+### Il secondo giro (fase 7): a parità di catalogo
+
+Stessi 48 task, stesso seme, modo `small`, `prefill` chiamato dal banco
+(`strumenti/bench/kaggle_fase7.py`, risultati in
+`gbench-study/colab-risultati/fase7/`). 192 campioni per modello,
+`failed_requests` 0, **errori-tool 0** su tutte e tre le taglie:
+
+| modello | context-full | ddbb | prefill | prefill+tools |
+|---|---|---|---|---|
+| 0.5B | 79,17 | **75,00** | 62,50 | 54,17 |
+| 1.5B | 83,33 | **95,83** | 54,17 | 66,67 |
+| 3B | 91,67 | 87,50 | 64,58 | 66,67 |
+
+Il braccio `ddbb` torna i numeri della fase 5 entro **due task** (36/48 ·
+46/48 · 42/48 contro 34 · 45 · 45): il catalogo era la differenza, non il
+motore. E l'1.5B batte il contesto pieno di **sei task** (95,83 contro
+83,33).
+
+### Cosa dicono i criteri
+
+- **C1 falsificata.** Sullo 0.5B `prefill` 62,50 contro `ddbb` 75,00: il
+  pacco non batte il tool a parità di catalogo. L'ipotesi era che il collo
+  fosse il **costo della chiamata**; con tre verbi e il valore già nella
+  risposta di `cerca`, quella chiamata non è più cara.
+- **C2 mezza.** A 3B `tools` (87,50) sta sopra `prefill` (64,58), quindi
+  `prefill` **non** domina: la prima metà regge. La seconda (`prefill+tools`
+  ≥ entrambi) **cade**: 66,67 contro 87,50.
+- **K5 resta verde**: il silenzio sui turni estranei tiene anche nel modo
+  small (la preflight della fase 7 lo prova prima di ogni corsa).
+- **K3 misura la cosa che vale**: byte di contesto per task risolto,
+  `strumenti/bench/consumo.py` — `prefill` **187**, `prefill+tools` 760,
+  `ddbb` 2.121, `context-full` 5.338. Il pacco costa **117 byte medi** di
+  prompt: il −96% non è un dettaglio, è la sola cosa che il prefill vince.
+
+### Il verdetto, in una riga
+
+**Il prefill non è una cura per l'accuracy dei modelli piccoli: è una cura
+di contesto.** Serve dove il modello non può chiamare — nessun tool
+disponibile, finestra corta, agente che deve partire sapendo — non dove un
+tool progettato bene funziona già. La frase con cui lo mettiamo in faccia:
+*la memoria davanti alla porta costa 187 byte e ti fa perdere 12 punti; la
+memoria dietro la porta costa 2.121 byte e ti fa guadagnare 8.* Chi ha la
+finestra stretta sceglie la prima; chi può chiamare sceglie la seconda.
+
+### Il fatto che non avevamo previsto
+
+`prefill+tools` in fase 6 sembrava **veleno** (10,42 e 16,67 sull'1.5B e sul
+3B). In fase 7, stesso braccio, stessi modelli, stesso pacchetto: 66,67 e
+66,67. Il veleno era il catalogo deterministico, dove il giro dei tool
+andava alla deriva (`chiedi` quarantuno volte, risposte in italiano su un
+task in inglese). **Un braccio che sembra rotto va guardato nel transcript
+prima di essere dichiarato**: un artefatto del catalogo si traveste da
+risultato del modello, e somiglia molto a una smentita.
