@@ -115,6 +115,36 @@ size_t motore_intervallo(motore_t *m, const char *da, size_t da_len,
  * guasto irrisanabile torna (size_t)-1 su TUTTE le uscite. */
 size_t motore_audit(motore_t *m, size_t *dichiarate);
 
+/* [U1] LE METRICHE: l'arena che si guarda. UNA fonte sola per il testo
+ * (motore_statistiche) e per il visualizzatore (ui.c): se i due potessero
+ * divergere, il numero sullo schermo sarebbe una SECONDA derivazione, e in
+ * questo repo le seconde derivazioni sono bug che aspettano. Tutti i campi
+ * sono letture dell'arena viva; nessuna muove l'orologio [I8] e nessuna
+ * prende il lucchetto [I11]. */
+typedef struct {
+    size_t   usato;             /* byte vivi nell'arena                  */
+    size_t   capacita;          /* byte allocati adesso                  */
+    size_t   capacita_max;      /* il tetto: oltre, MOTORE_ERR_PIENO     */
+    size_t   spazzatura;        /* byte morti, non ancora compattati     */
+    size_t   voci;              /* voci del derivato semantico           */
+    size_t   vive;              /* il contatore interno delle vive [I7]  */
+    size_t   entry;             /* slot che portano una voce             */
+    size_t   tomb;              /* tombstone                             */
+    size_t   slot;              /* slot totali                           */
+    size_t   load_factor_x10;   /* il fattore DICHIARATO (x10: 7 = 70%)  */
+    size_t   ordinato_fino;     /* [I7] il confine dell'ordine           */
+    size_t   recinto;           /* [I7] i passi spesi dal recinto        */
+    size_t   bloom_m;           /* bit del bloom [I9]                    */
+    uint64_t sonde_risparmiate; /* [I9] i negativi evitati               */
+    uint64_t scadute_batch;     /* [I8] quante morti in un colpo solo    */
+    uint32_t tick;              /* l'orologio del CHIAMANTE [I8]         */
+    int      guasto;            /* derivati stantii: l'arena e' integra  */
+} motore_metriche_t;
+
+/* riempie *out leggendo l'arena. Non alloca, non scrive, non butta
+ * spazzatura: e' un'occhiata, e un'occhiata non cambia la stanza. */
+void motore_metriche(const motore_t *m, motore_metriche_t *out);
+
 void motore_statistiche(const motore_t *m, const char *etichetta);
 
 #ifdef MOTORE_COLLAUDO

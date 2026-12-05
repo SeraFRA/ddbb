@@ -27,6 +27,7 @@ jobs:
           database_ring database_quotient database_persist_semantic
           motore_demo mcp_server demo_mcp prefetch_hook demo_prefetch
           demo_wal misura_fsync demo_multiagente mcp_gateway demo_gateway
+          ddbb_ui demo_ui
 
       - name: il banco nudo gira (le soglie oneste vivono qui)
         run: |
@@ -34,6 +35,7 @@ jobs:
           ./demo_wal
           ./demo_mcp
           ./demo_prefetch
+          ./demo_ui
 
       - name: il Python che spediamo non ha nomi indefiniti (pyflakes)
         run: |
@@ -59,6 +61,13 @@ jobs:
               -fsanitize=address,undefined -fno-sanitize-recover=all -I. \
               -o motore_asan motore.c prove/demo_motore.c -lm
           ./motore_asan
+
+      - name: collaudo del visualizzatore (ASan + UBSan)
+        run: |
+          gcc -Wall -Wextra -Wpedantic -std=c11 -D_POSIX_C_SOURCE=199309L -O1 -g \
+              -fsanitize=address,undefined -fno-sanitize-recover=all -I. \
+              -o ui_asan prove/demo_ui.c ui.c json.c motore.c -lm
+          ./ui_asan
 
       - name: collaudo del layer MCP (ASan + UBSan, con la put rifiutata iniettata)
         run: |
@@ -156,7 +165,7 @@ jobs:
                    database_ring database_quotient \
                    database_persist_semantic motore_demo demo_mcp \
                    demo_prefetch demo_wal misura_fsync demo_multiagente \
-                   demo_gateway; do
+                   demo_gateway demo_ui; do
             echo "=== $b ==="
             if ./$b; then
               echo "--- $b: verde"

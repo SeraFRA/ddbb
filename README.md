@@ -38,6 +38,7 @@ Prefer C? Same thing, one binary, no dependencies:
 make mcp_server && ./mcp_server     # the MCP server on stdio, one JSON object per line
 make motore_demo && ./motore_demo   # engine + bench: EXIT != 0 if a contract breaks
 make demo_mcp && ./demo_mcp         # the layer bench: every gate, every measurement
+make ddbb_ui && ./ddbb_ui --prova --html prova.html   # the viewer: one page, no deps
 ```
 
 The C path needs `gcc` and `make` (Windows: MinGW + `mingw32-make`); the
@@ -273,6 +274,7 @@ mcp_server.h/.c      the MCP core: 15 tools, [M1]..[M18] + [S1]..[S8]
 prefetch.h/.c        the speculative prefetcher: [P1]..[P11]
 prefetch_hook.c      the pre_agent hook: predicts, stages, declares
 gateway.h/.c         one custode [I11], N clients, [L1]..[L6]
+ui.h/.c + ddbb_ui.c  the viewer: reads motore_metriche, writes one page, [U1]..[U4]
 mcp_stdio.c          shell 1: stdin/stdout
 mcp_gateway.c        shell 2: the TCP door on 127.0.0.1
 python/              the wire client (no deps) + smoke test

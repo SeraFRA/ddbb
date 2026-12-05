@@ -14,6 +14,27 @@ mai quella di un LLM.
 
 ## [Unreleased]
 
+- **[U1]..[U4] il visualizzatore, passo 1: il rapporto statico** (6-12).
+  `ddbb_ui --db memoria.db --html rapporto.html` scrive UNA pagina
+  autocontenuta — HTML, CSS, SVG se serve, zero risorse remote — con le cifre
+  del motore: arena contro il tetto di 2^28 byte, vive contate e dichiarate
+  con la coerenza [I7], spazzatura, slot e fattore di carico dichiarato,
+  bloom, passi del recinto, sonde risparmiate, scadute in blocco, e una
+  FINESTRA dichiarata di chiavi. Nessuna libreria in piu' del binario che
+  l'utente scarica gia' (il browser e' del desktop, non del build) e nessun
+  socket. Le metriche sono una fonte sola: `motore_metriche()` alimenta sia
+  `motore_statistiche()` sia la pagina, perche' un numero sullo schermo che
+  non torna col testo sarebbe una seconda derivazione. Il visualizzatore
+  **non e' un padrone** [I11]: su un db posseduto esce con EXIT 3 e lo dice,
+  invece di prendere il lucchetto a un processo vivo. Gate `demo_ui` [U1a..f]
+  piu' [U3]: cifre uguali al motore, tetto scritto, zero risorse remote, peso
+  dichiarato con troncato che torna 0 invece di mentire, JSON ri-analizzato
+  col parser di casa, nessuna data di sistema in pagina, e l'invariante che
+  disegnare due volte non cambia la stanza. `prova-leggerezza.py` ora
+  controlla TUTTI i binari del prodotto, non solo `mcp_server`: la promessa
+  non scappa dalla porta di servizio del binario nuovo. Passo 2 (il db vivo
+  dal gateway, come CLIENTE) e' la tessera dopo.
+
 - **`prefill` diventa un verbo di SERVIZIO, e la fase 6 si legge per quello
   che ha misurato** (6-12). La fase 6 ha girato quattro bracci in modo
   `deterministico` e ha dato `ddbb` a **0,0%** su 0.5B e 1.5B: la causa,
