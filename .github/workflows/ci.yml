@@ -13,7 +13,12 @@ jobs:
   banchi-di-prova:
     runs-on: ubuntu-latest
     steps:
+      # fetch-depth: 0 perche' il gate dei segreti cammina la HISTORY intera:
+      # con lo shallow clone di default vedrebbe un commit solo e direbbe
+      # VERDE per cecita'.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: il fossile deve solo compilare
         run: gcc -Wall -Wextra -Wpedantic -std=c11 -D_POSIX_C_SOURCE=199309L -O2 -fsyntax-only didattica/database.c
@@ -41,6 +46,12 @@ jobs:
         run: |
           python -m pip install --quiet pyflakes
           python -m pyflakes banco/*.py strumenti/*.py strumenti/bench/*.py
+
+      # Un segreto committato una volta e' pubblico per sempre: il gate guarda i
+      # file tracciati E ogni blob della history, e non deve crescere il conto
+      # dei commit firmati con un indirizzo personale.
+      - name: igiene del repo (chiavi, token, password, email)
+        run: python strumenti/cerca-segreti.py
 
       # Il righello e' lo strumento che giudica: se sbaglia, sbagliano tutti i
       # numeri in faccia. Ha il suo gate, 16 casi con esito atteso dichiarato,

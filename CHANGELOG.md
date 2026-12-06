@@ -14,6 +14,18 @@ mai quella di un LLM.
 
 ## [Unreleased]
 
+- **Il gate dell'igiene: chiavi, token, password, email** (6-12).
+  `strumenti/cerca-segreti.py` guarda i file tracciati **e ogni blob della
+  history** (una volta sola: 417 blob per 122 commit, meno di due secondi) e
+  chiude in CI con la soglia dichiarata: zero chiavi, token, password o chiavi
+  private; email solo sui domini finti dichiarati (`example.*`, `.example`) e
+  sugli indirizzi pubblici; e il conto dei commit firmati con un indirizzo
+  personale **non deve crescere** (36 al 6-12, tutti anteriori al 21 novembre,
+  dove si e' passati al `noreply` di GitHub). Un segreto gia' in history non si
+  cancella togliendolo dal file: per questo il gate dice REVOCA, non "cancella".
+  La CI ora fa `fetch-depth: 0`: con lo shallow clone il gate avrebbe visto un
+  commit solo e sarebbe stato verde per cecita'.
+
 - **Il rilascio copre tre piattaforme invece di due** (6-12).
   `.github/workflows/rilascio.yml` compila `mcp_server`, `mcp_gateway` e
   `prefetch_hook` su `ubuntu-latest`, `windows-latest` e **`macos-14`**, con
