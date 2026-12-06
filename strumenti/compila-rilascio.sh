@@ -148,7 +148,7 @@ fi
 
 verbo "macOS arm64"
 echo "   SALTATO qui: nessuna macchina Apple. Il binario lo compila il job"
-echo "   `rilascio` di .github/workflows/rilascio.yml sul runner macos-14,"
+echo "   `rilascio` di .github/workflows/rilascio.yml sul runner macos-latest,"
 echo "   a ogni tag — stessa verifica sul filo, stesso SHA256."
 
 # ------------------------------------------------------------ le impronte
