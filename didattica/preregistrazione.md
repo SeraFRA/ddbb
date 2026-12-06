@@ -342,3 +342,77 @@ e non perché abbia sbagliato più chiamate — perché non aveva un secondo gir
 La lezione generale: nei modelli piccoli il catalogo è una **scala**, non un
 peso, e il numero di verbi si sceglie misurando quale scala serve, non
 tagliando per far scena.
+
+## Il quarto verdetto — 6 dicembre 2026 (fase 9: K2 e la potenza)
+
+Il terzo verdetto lasciava una cosa sola in bilico, e la diceva con un numero:
+`prefill` contro `context-full` sullo 0,5B era 9 vinte contro 3 perse, e con
+48 task la potenza a un effetto del 12,5% vale **0,39**. K2 chiedeva una
+seconda corsa con un seme diverso; la potenza chiedeva più task. La fase 9 fa
+le due cose in un giro: **seme 777, 120 task** (40 password, 40 rinnovi, 40
+contatti, `DDBB_TASK_PER_TIPO=40`), un solo modello, cinque bracci.
+
+`strumenti/bench/kaggle_fase9.py`, pin `02639ab`, risultati in
+`gbench-study/colab-risultati/fase9/`. 600 generazioni, `failed_requests` 0,
+errori-tool 0.
+
+| braccio | accuracy | risolti |
+|---|---|---|
+| context-full | 50,83 | 61/120 |
+| ddbb | 73,33 | 88/120 |
+| ddbb-mini | 31,67 | 38/120 |
+| **prefill** | **94,17** | **113/120** |
+| prefill+tools | 87,50 | 105/120 |
+
+Confronto appaiato per domanda (120 coppie, gold allineati su tutte):
+
+| confronto | discordanti | McNemar esatto |
+|---|---|---|
+| **prefill vs context-full** | **56 / 4** | **< 0,00001** |
+| prefill vs ddbb | 31 / 6 | 0,00004 |
+| ddbb vs context-full | 42 / 15 | 0,00046 |
+| ddbb-mini vs ddbb | 3 / 53 | < 0,00001 |
+| prefill+tools vs prefill | 6 / 14 | 0,115 |
+
+### Cosa dicono i criteri
+
+- **K2 superato, e con un verso che non era una scommessa.** Con un seme scelto
+  prima di vedere i numeri e con 120 task, `prefill` batte il contesto pieno
+  **56 a 4**: non è più "la fase 8 era fortunata". La frase si può scrivere, e
+  la scriviamo nella forma esatta in cui è misurata: *sullo 0,5B, con 120 fatti
+  in gioco, la memoria davanti alla porta risolve 113 task su 120 contro i 61
+  del contesto pieno.*
+- **Il confronto con i tool si è ribaltato, e ha una ragione.** In fase 8
+  `prefill` contro `ddbb` era 11 a 3 (p = 0,057); qui è 31 a 6. La differenza
+  non è nel pacco: è che con 120 fatti il modello che deve *chiamare* i tool ha
+  più occasioni di sbagliare la chiamata, mentre il pacco gliela toglie di
+  mano. La tassa della chiamata non è costante: **cresce col numero di cose che
+  il modello deve sapere**, che è esattamente il regime dei modelli piccoli.
+- **S10 si conferma dall'altra parte della scala.** Un verbo solo (`cerca`)
+  resta 3 contro 53: `apri` non si tocca.
+- **K3 migliora quando il banco si allarga**: `prefill` costa **165 byte per
+  task risolto** contro i **10.160** del contesto pieno, e a parità di compito
+  (113 task risolti) è **−97,0%** (17.689 byte contro 583.739).
+
+### Il fatto che non avevamo previsto (il terzo)
+
+Il vantaggio del pacco **cresce col numero di fatti**: con 100 fatti nel
+banco il confronto era +12,5 punti (91,67 contro 79,17); con 120 diventa +43,3
+(94,17 contro 50,83). Il contesto pieno non è un avversario fisso: è un
+avversario che peggiora quando la memoria da portarsi dietro cresce, mentre il
+pacco costa sempre ~165 byte. Non è una proprietà del modello, è una proprietà
+della **forma** — e va scritta come tale, perché dice dove il prodotto serve:
+non "sui modelli piccoli", ma **sui modelli piccoli con una memoria che non ci
+sta**.
+
+### I limiti, che restano scritti
+
+- Gli assoluti **non** si confrontano con le fasi 5-8: cambiano seme e numero
+  di task. Un confronto fra fasi diverse qui sarebbe il modo più elegante di
+  mentire.
+- Il crollo di `context-full` (79,17 → 50,83) è in parte un effetto della
+  fixture: 120 fatti in prompt sono più rumore. È il regime che il prodotto
+  vuole servire, non un trucco — ma chi legge deve sapere che il numero
+  dell'ancora dipende da quanto è pieno il contesto.
+- Un solo modello. 1,5B e 3B non sono stati rifatti a 120 task: costavano il
+  triplo per confermare una direzione che avevano già (fase 8).

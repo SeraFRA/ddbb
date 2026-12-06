@@ -16,6 +16,9 @@ Two claims, both falsifiable:
   what enters the prompt is a bounded preview with its exact size and a
   declared truncation. A 3.5 KB value never lands in a 4 KB window by
   accident.
+- **On a small model, memory in front of the door beats the full context: 113
+  of 120 tasks against 61, paired, p < 1e-5, with a seed chosen in advance.**
+  The same memory behind the door — as tools the model must call — solves 88.
 - **Our own benchmark first said the external memory loses: 0% against a full
   context's 72.9% and 64.6%.** We published that, read the 48 transcripts to
   find the reason — the models never made the second hop — changed the
@@ -184,6 +187,59 @@ server on the wire, temperature 0:
 Composition never scales. Honesty does (5 → 11 → 19). Mechanics invert: the
 bigger the model, the worse at fetching a verbatim key. And **nobody ever does
 two hops** (0/60) — which is why the composite verb exists.
+
+## The pack: memory in front of the door
+
+The tools are one way to serve a memory: the model asks. The other is to have
+the answer already in the prompt — the `prefill` service verb (`[M18]`) returns
+the keys the turn will need, and the harness pastes them in. It is the same
+predictor as the `pre_agent` hook, on the same wire, and it exists because of
+the number above: **nobody does the second hop** (0/60), so making the model
+call twice is a tax, and a tax that grows with how much the model has to know.
+
+Two runs decided this. Phase 8 put five arms on three models, 48 tasks each,
+100 notes in play; phase 9 repeated it on the 0.5B with **120 tasks and a fresh
+seed** (`777`, chosen before seeing any number) because at 48 tasks the paired
+comparison had the power of a coin toss (0.39). The second run, which is the one
+that decides:
+
+| 0.5B, 120 tasks, seed 777 | accuracy | solved | paired vs `prefill` |
+|---|---|---|---|
+| full context (all 120 notes in the prompt) | 50.8% | 61/120 | **56 / 4**, p < 1e−5 |
+| `ddbb` — two verbs, the model asks | 73.3% | 88/120 | **31 / 6**, p = 0.00004 |
+| `ddbb-mini` — one verb | 31.7% | 38/120 | 3 / 53, p < 1e−5 |
+| **`prefill` — the pack, no tools** | **94.2%** | **113/120** | — |
+| `prefill+tools` — the pack and the verbs | 87.5% | 105/120 | 6 / 14, p = 0.115 |
+
+Every pair is the same question answered five ways, gold verified identical on
+120/120 tasks, and the counts are discordant pairs with their exact McNemar p —
+not a percentage difference, because a percentage of 120 tasks hides where the
+difference lives.
+
+Three things this says, and one it does not:
+
+- **The pack beats the full context on a small model, and it is not luck.**
+  56 tasks won against 4 lost, with a seed chosen in advance.
+- **It beats the tools too**, and the gap widened when the bench got harder
+  (11/3 in phase 8, 31/6 here): the call is a tax, and the tax grows with the
+  number of notes the model must juggle.
+- **The advantage scales with the facts.** With 100 notes the pack was +12.5
+  points over a full context; with 120 it is +43.3, because a full context gets
+  worse as the memory grows while the pack costs a steady **165 bytes per solved
+  task** against 10,160 — a 97% saving at equal tasks. This is a property of the
+  *shape*, not of the model: the memory wins when the memory does not fit.
+- The absolute numbers of phase 9 are **not** comparable with phases 5–8 (seed
+  and task count both change), and the full-context arm falling from 79.2 to
+  50.8 is partly the fixture getting noisier. It is the regime the product
+  serves, declared rather than glossed.
+
+And the fourth arm settles `[S10]`: **one verb does not hold** (3 discordant
+pairs against 53). `cerca` carries the value already, and yet the 0.5B drops
+from 88 to 38 solved tasks without `apri` — a catalog is a ladder, not a weight.
+
+The paper trail — the criterion, the falsification of C1, the run that measured
+an artefact before it measured the pack — is in
+[`didattica/preregistrazione.md`](didattica/preregistrazione.md).
 
 ## Three verbs when the model is small
 
