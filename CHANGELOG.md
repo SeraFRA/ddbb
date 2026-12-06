@@ -19,9 +19,9 @@ mai quella di un LLM.
   history** (una volta sola: 417 blob per 122 commit, meno di due secondi) e
   chiude in CI con la soglia dichiarata: zero chiavi, token, password o chiavi
   private; email solo sui domini finti dichiarati (`example.*`, `.example`) e
-  sugli indirizzi pubblici; e il conto dei commit firmati con un indirizzo
-  personale **non deve crescere** (36 al 6-12, tutti anteriori al 21 novembre,
-  dove si e' passati al `noreply` di GitHub). Un segreto gia' in history non si
+  sugli indirizzi pubblici; e nessun autore personale NUOVO nei commit (la
+  history anteriore al passaggio al `noreply` resta un'eccezione dichiarata
+  dentro lo strumento, non una soglia da leggere qui). Un segreto gia' in history non si
   cancella togliendolo dal file: per questo il gate dice REVOCA, non "cancella".
   La CI ora fa `fetch-depth: 0`: con lo shallow clone il gate avrebbe visto un
   commit solo e sarebbe stato verde per cecita'.
