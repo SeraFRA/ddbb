@@ -239,3 +239,106 @@ andava alla deriva (`chiedi` quarantuno volte, risposte in italiano su un
 task in inglese). **Un braccio che sembra rotto va guardato nel transcript
 prima di essere dichiarato**: un artefatto del catalogo si traveste da
 risultato del modello, e somiglia molto a una smentita.
+
+## Il terzo verdetto — 5 dicembre 2026 (fase 8)
+
+Il secondo verdetto lasciava due cose sul tavolo: `prefill` perdeva contro i
+tool, e il record del pacco sui rinnovi era **zero su sedici**. La causa era
+isolata e piccola — la parola-tipo del ponte dei tipi non si incontrava
+(`renew` contro la chiave `renewal`, e il ponte aveva solo le grafie
+italiane). La fase 8 misura due manopole nello stesso giro: il ponte che parla
+**inglese**, e un quinto braccio `ddbb-mini` con **un verbo solo** (`cerca`,
+che porta già il valore), per rispondere a [S10].
+
+`strumenti/bench/kaggle_fase8.py`, pin `73fbf7b`, risultati in
+`gbench-study/colab-risultati/fase8/`. 240 campioni per modello, modo `small`,
+`failed_requests` 0, errori-tool 0 (144 / 143 / 186 chiamate al motore).
+
+| modello | context-full | ddbb | ddbb-mini | prefill | prefill+tools |
+|---|---|---|---|---|---|
+| 0.5B | 79,17 | 75,00 | **33,33** | **91,67** | 85,42 |
+| 1.5B | 83,33 | 95,83 | 95,83 | 87,50 | **97,92** |
+| 3B | 91,67 | 87,50 | 70,83 | **97,92** | **97,92** |
+
+Il braccio `context-full` torna la fase 5 e la fase 7 **esatto** (79,17 /
+83,33 / 91,67): il righello non si è mosso, quindi i confronti si possono
+fare.
+
+### Il ponte: quarantasei task guadagnati, zero persi
+
+Qui non serve la statistica per escludere il caso, serve l'ordine dei fatti.
+Stesso seme, temperatura 0: il braccio `ddbb` — che il ponte non lo tocca —
+ha riprodotto la fase 7 **identico, task per task** (0 coppie discordanti su
+48, su tutti e tre i modelli). Se il resto è fermo, l'unica cosa cambiata nel
+`prefill` è il pacco. E il pacco, sulle stesse 48 domande:
+
+| modello | task guadagnati | task persi | McNemar esatto |
+|---|---|---|---|
+| 0.5B | **+14** | 0 | 0,00012 |
+| 1.5B | **+16** | 0 | 0,00003 |
+| 3B | **+16** | 0 | 0,00003 |
+
+Zero persi non è un dettaglio: un ponte largo che allarga il rumore avrebbe
+portato anche perdite. Quarantasei task in tre modelli, tutti da un lato.
+
+### C1b: il pacco batte la chiamata, e il contesto pieno è in bilico
+
+Confronto appaiato per domanda, dentro la fase 8:
+
+- `prefill` contro `ddbb`: 0.5B **11 contro 3** (p = 0,057), 3B **6 contro 1**
+  (p = 0,125), 1.5B 2 contro 6 (il pacco perde). La prima metà di [C1] —
+  il collo era il **costo della chiamata** — regge sullo 0,5B, che è il
+  modello dove la chiamata costa di più.
+- `prefill` contro `context-full`: 0.5B **9 contro 3** (p = 0,146), 1.5B 8
+  contro 6, 3B 4 contro 1. La direzione è coerente su tutte e tre le taglie,
+  ma **nessuna è significativa da sola**: con 48 task la potenza a un effetto
+  del 12,5% è **0,39**, cioè quasi un lancio di moneta. Il che vuol dire una
+  cosa sola, e la scriviamo invece di aggirarla: il confronto che conta non
+  è ancora deciso.
+
+### S10: un verbo solo non regge
+
+| modello | ddbb-mini | ddbb | discordanti | McNemar |
+|---|---|---|---|---|
+| 0.5B | 33,33 | 75,00 | **1 / 21** | < 0,00001 |
+| 1.5B | 95,83 | 95,83 | 2 / 2 | 1,00 |
+| 3B | 70,83 | 87,50 | 5 / 13 | 0,096 |
+
+Il catalogo `small` resta **due** verbi di lettura: `apri` guadagna 21 task
+sullo 0,5B e 8 sul 3B, e il crollo a un verbo solo (16/48) dice che non è il
+modello a saper cercare da solo. Cade anche l'ipotesi comoda "un verbo in
+meno, meno errori": il verbo in meno ha fatto *più* danni dei suoi errori.
+
+### K3: il pacco costa 170 byte per task risolto
+
+`strumenti/bench/consumo.py` (byte UTF-8 del contesto spedito, non token):
+
+| modello | context-full | ddbb | prefill | prefill+tools |
+|---|---|---|---|---|
+| 0.5B | 5.338 | 2.121 | **170** | 694 |
+| 1.5B | 5.071 | 1.914 | **178** | 900 |
+| 3B | 4.610 | 5.835 | **159** | 594 |
+
+E a parità di compito — sui soli task che il braccio risolve, quindi il
+confronto onesto — il pacco costa il **96,3% in meno** del contesto pieno su
+tutte e tre le taglie. Non è un risparmio di byte: è la ragione per cui un
+agente con una finestra corta può permettersi cinquanta task invece di dieci.
+
+### Il verdetto, in una riga
+
+**Il secondo verdetto va corretto: con il ponte riparato il pacco non è più
+solo una cura di contesto, è anche una cura di accuracy.** Costa 170 byte per
+task risolto invece di 5.338 e, sulle tre taglie, fa 91,67 / 87,50 / 97,92
+contro i 79,17 / 83,33 / 91,67 del contesto pieno. Il confronto appaiato però
+non ha ancora la potenza per dichiararlo: quella si compra con più task, ed è
+quello che fa la fase 9 (seme 777, 120 task, solo 0,5B — la potenza passa da
+0,39 a circa 0,80).
+
+### Il fatto che non avevamo previsto (il secondo)
+
+Un verbo in meno in catalogo non riduce gli errori: riduce le **possibilità**.
+Lo 0,5B con `cerca` da solo ha fatto 16/48 contro 36/48 con `cerca` + `apri`,
+e non perché abbia sbagliato più chiamate — perché non aveva un secondo giro.
+La lezione generale: nei modelli piccoli il catalogo è una **scala**, non un
+peso, e il numero di verbi si sceglie misurando quale scala serve, non
+tagliando per far scena.
