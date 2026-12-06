@@ -14,6 +14,16 @@ mai quella di un LLM.
 
 ## [Unreleased]
 
+- **La facciata si separa dai numeri: `README.md` + `BENCHMARK.md`** (7-12).
+  Il README scende da 395 a 164 righe e resta la porta d'ingresso in inglese:
+  cos'e', tre affermazioni falsificabili, i due cataloghi, i contratti, come si
+  installa. Tutto cio' che e' misura --- i microsecondi del motore, gBench su
+  tre modelli con i due righelli, l'economia in byte per task risolto, il pacco
+  in testa alla porta, il censimento del nostro uso, e la sezione "cosa questo
+  non dimostra" --- vive in `BENCHMARK.md`, con ogni riga legata al file che la
+  produce e il comando per rifarla. Nessun numero e' stato perso nel taglio:
+  spostato, coi suoi caveat.
+
 ## [0.1.1] - 2026-12-07
 
 - **macOS non e' piu' tollerato: e' un gate** (7-12). Cade
