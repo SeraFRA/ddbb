@@ -6,7 +6,16 @@ CC      = gcc
 # (e la struct timespec resta pratica ideale); il define lo riporta alla
 # luce su Linux senza cambiare niente su MinGW, dove l'orologio passa
 # da windows.h.
-CFLAGS  = -Wall -Wextra -Wpedantic -std=c11 -O2 -D_POSIX_C_SOURCE=199309L -I.
+#
+# 200809 e non 199309: il codice usa anche snprintf (C99), fsync e
+# ftruncate (POSIX.1-2001), che a livello 1993 NON sono dichiarati. Su
+# glibc passavano lo stesso e il difetto e' rimasto invisibile fino al
+# primo giro su Darwin (rilascio macOS: sei "implicit function
+# declaration" con clang -Werror). Il livello dichiarato deve essere
+# quello che il codice usa davvero: 1993 era una bugia comoda.
+#   Storia completa: didattica/post-mortem.md, "Il livello POSIX
+#   dichiarato piu' vecchio del codice".
+CFLAGS  = -Wall -Wextra -Wpedantic -std=c11 -O2 -D_POSIX_C_SOURCE=200809L -I.
 # -I.: i banchi sono in prove/ e includono le teste del prodotto in radice
 # LDLIBS: su Linux pow/exp vivono in libm, che MinGW piega dentro il
 # runtime (per questo in locale linkava anche senza: la scoperta della
