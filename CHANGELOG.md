@@ -14,6 +14,8 @@ mai quella di un LLM.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-07
+
 - **macOS non e' piu' tollerato: e' un gate** (7-12). Cade
   `continue-on-error: macos` dal job `compila` di `.github/workflows/rilascio.yml`:
   sotto quella tolleranza vivevano due difetti veri (livello POSIX dichiarato
