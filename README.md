@@ -33,12 +33,18 @@ arithmetic we had to redo.
 ## Try it
 
 ```bash
+git clone https://github.com/SeraFRA/ddbb && cd ddbb
 # the Python client has no dependencies: it finds the binary, or downloads it
 pip install ./python
 python -m ddbb validate                 # the binary answers: ping + verb list
 python -m ddbb --modo small tools       # what a small model actually sees: 3 verbs
+# the small profile's two verbs: write a note, read it back
+python -m ddbb --modo small --db memoria.db call ricorda chiave=nota/prova valore="prima nota"
 python -m ddbb --modo small --db memoria.db call apri chiave=nota/prova
 ```
+
+The first `--db memoria.db` creates the file: an absent path is a new database,
+an existing one that cannot be read is refused (never overwritten).
 
 Prefer C? Same thing, one binary, no dependencies:
 

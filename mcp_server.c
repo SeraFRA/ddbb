@@ -945,6 +945,36 @@ mcp_t *mcp_apri(const char *percorso_db, uint32_t adesso, size_t *scartate)
         }
         snprintf(s->percorso_db, sizeof s->percorso_db, "%s", percorso_db);
         s->mo = motore_apri_da(percorso_db, adesso, scartate);
+        if (!s->mo) {
+            /* IL PRIMO PADRONE CREA IL DB (6-12). `motore_apri_da` legge un
+             * file che c'e': su un percorso NUOVO torna NULL, e fino a oggi
+             * il server moriva con "file non leggibile" su ogni db appena
+             * battezzato — cioe' al primo comando di chiunque provi il
+             * quickstart. La distinzione che conta e' questa:
+             *   file assente  -> si nasce vuoti e si scrive SUBITO il file
+             *                    (un secondo padrone trova un db valido);
+             *   file presente -> non si sovrascrive niente: se e'
+             *                    illeggibile si fallisce ad alta voce, perche'
+             *                    potrebbe contenere dati veri e non e' nostro
+             *                    diritto decidere di perderli. */
+            FILE *prova = fopen(percorso_db, "rb");
+            int esiste = (prova != NULL);
+            if (prova)
+                fclose(prova);
+            if (!esiste) {
+                s->mo = motore_apri();
+                if (s->mo) {
+                    motore_avanza(s->mo, adesso);
+                    if (motore_salva(s->mo, percorso_db) != 0) {
+                        fprintf(stderr, "[I11] \"%s\": non riesco a creare il"
+                                        " file, e un padrone senza disco non"
+                                        " serve a niente\n", percorso_db);
+                        motore_chiudi(s->mo);
+                        s->mo = NULL;
+                    }
+                }
+            }
+        }
         if (s->mo) {
             /* [S3] la tabella dei giudizi viaggia come chiave riservata */
             uint32_t vl = 0;

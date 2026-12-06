@@ -3809,6 +3809,100 @@ int main(void)
     remove("banco_mcp.db.wal");
     remove("banco_mcp.db.lock");
 
+    /* ---- [M20] il db appena battezzato: il primo padrone lo CREA, e un
+     * file che c'e' ma non si legge NON si sovrascrive.
+     *
+     * Il difetto (6-12): `motore_apri_da` sa leggere un file che esiste, e
+     * su un percorso NUOVO tornava NULL, quindi il server moriva con "file
+     * non leggibile" su ogni db appena creato — cioe' al primo comando di
+     * chiunque provi il quickstart (`mcp_server memoria.db`, `python -m
+     * ddbb --db memoria.db call ricorda ...`). Le due meta' di questo gate
+     * sono la stessa scelta vista dai due lati: assente = si crea; presente
+     * e illeggibile = si tace niente e si esce, perche' potrebbe contenere
+     * dati veri e non e' nostro diritto decidere di perderli. */
+    printf("[M20] il db nuovo: il primo padrone lo crea, e un file che"
+           " non legge non lo sovrascrive...\n");
+    {
+        remove("nuovo_mcp.db");
+        remove("nuovo_mcp.db.wal");
+        remove("nuovo_mcp.db.lock");
+        mcp_t *s2 = mcp_apri("nuovo_mcp.db", 0, NULL);
+        if (!s2) {
+            fprintf(stderr, "GATE [M20] ROTTO: su un percorso nuovo il"
+                            " server non e' partito\n");
+            return 1;
+        }
+        FILE *f2 = fopen("nuovo_mcp.db", "rb");
+        long dim2 = -1;
+        if (f2) {
+            if (fseek(f2, 0, SEEK_END) == 0)
+                dim2 = ftell(f2);
+            fclose(f2);
+        }
+        if (dim2 < 12) {
+            fprintf(stderr, "GATE [M20] ROTTO: il file creato non e' un"
+                            " PDB1 (dimensione %ld byte)\n", dim2);
+            mcp_chiudi(s2);
+            return 1;
+        }
+        jval_t *p2 = tool(s2, "put",
+                          "{\"chiave\":\"primo/giro\",\"valore\":\"1\"}");
+        json_libera(p2);
+        mcp_chiudi(s2);
+        mcp_t *s3 = mcp_apri("nuovo_mcp.db", 0, NULL);
+        if (!s3) {
+            fprintf(stderr, "GATE [M20] ROTTO: il db appena creato non si"
+                            " riapre\n");
+            return 1;
+        }
+        size_t vl2 = 0;
+        jval_t *g3 = tool(s3, "get", "{\"chiave\":\"primo/giro\"}");
+        const char *v3 = json_str(json_get(g3, "valore"), &vl2);
+        if (!v3 || strcmp(v3, "1") != 0) {
+            fprintf(stderr, "GATE [M20] ROTTO: la put sul db nuovo non e'"
+                            " sopravvissuta alla riapertura\n");
+            json_libera(g3);
+            mcp_chiudi(s3);
+            return 1;
+        }
+        json_libera(g3);
+        mcp_chiudi(s3);
+        printf("     percorso nuovo: creato, scritto, riaperto e riletto\n");
+
+        /* l'altra meta': un file che c'e' e non si legge non si tocca */
+        FILE *r2 = fopen("rotto_mcp.db", "wb");
+        if (!r2) {
+            fprintf(stderr, "GATE [M20] ROTTO: non riesco a preparare il"
+                            " file rotto\n");
+            return 1;
+        }
+        fwrite("XXXX", 1, 4, r2);
+        fclose(r2);
+        mcp_t *s4 = mcp_apri("rotto_mcp.db", 0, NULL);
+        if (s4) {
+            fprintf(stderr, "GATE [M20] ROTTO: un file illeggibile e' stato"
+                            " accettato (e forse sovrascritto)\n");
+            mcp_chiudi(s4);
+            return 1;
+        }
+        FILE *r3 = fopen("rotto_mcp.db", "rb");
+        char quattro[5] = {0};
+        size_t letti = r3 ? fread(quattro, 1, 4, r3) : 0;
+        if (r3)
+            fclose(r3);
+        if (letti != 4 || memcmp(quattro, "XXXX", 4) != 0) {
+            fprintf(stderr, "GATE [M20] ROTTO: il file illeggibile e' stato"
+                            " modificato invece di lasciato stare\n");
+            return 1;
+        }
+        printf("     file illeggibile: rifiutato, e intatto com'era\n");
+        remove("nuovo_mcp.db");
+        remove("nuovo_mcp.db.wal");
+        remove("nuovo_mcp.db.lock");
+        remove("rotto_mcp.db");
+        remove("rotto_mcp.db.lock");
+    }
+
     printf("\nTUTTI I GATE VERDI: il motore e' uno strumento onesto.\n");
     return 0;
 }
