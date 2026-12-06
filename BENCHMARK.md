@@ -1,0 +1,327 @@
+# The numbers, and the rulers that produced them
+
+Every figure in this file comes from something you can run or read in this
+repository: a bench under `prove/`, a preregistered run under
+`strumenti/bench/` with its result files, or an instrument that walks real
+logs. Where a number is theory and not measurement, it says so.
+
+The reason this file exists separately: a facade should be short, and a
+measurement should be long enough to be checkable. Nothing here is decoration.
+
+Contents
+
+1. [The engine](#1-the-engine)
+2. [gBench: the first result hurt](#2-gbench-the-first-result-hurt)
+3. [The other axis: what it costs to read](#3-the-other-axis-what-it-costs-to-read)
+4. [Why it failed: nobody makes the second hop](#4-why-it-failed-nobody-makes-the-second-hop)
+5. [The skill ladder](#5-the-skill-ladder)
+6. [The pack: memory in front of the door](#6-the-pack-memory-in-front-of-the-door)
+7. [One verb, three verbs](#7-one-verb-three-verbs)
+8. [The prefetcher, and its noise floor](#8-the-prefetcher-and-its-noise-floor)
+9. [How we use it ourselves](#9-how-we-use-it-ourselves)
+10. [What none of this proves](#10-what-none-of-this-proves)
+11. [How to reproduce](#11-how-to-reproduce)
+
+---
+
+## 1. The engine
+
+Microseconds, same machine, one process unless stated. Every row is a gate in
+CI, not a marketing sample.
+
+| what | the number | proven by |
+|---|---|---|
+| exact get | p50 2.1 µs / p99 2.3 µs over the MCP wire (0.10 µs in-process) | `demo_mcp` |
+| fuzzy query, one-digit typos | p50 9.5 µs, truth in the top-8 at 88% | `demo_mcp` |
+| TTL death | 20,000 expiries in one tick in 0.1 ms, **without reading a key** | `motore_demo` |
+| durable put (WAL) | p50 216 µs vs 0.90 µs naked — a 236× ratio, declared not hidden | `prove/misura_fsync.c` |
+| crash replay | 212/212 records exact, rotten tail truncated and counted | `demo_wal` |
+| across the gateway door | 4.27 µs in-process → p50 12.46 µs over TCP | `demo_gateway` |
+| prefetcher noise floor | common prose: 4 handles with plain Jaccard, **0 weighted** — rare grams count, common ones die | `demo_prefetch` [P1b] |
+| compaction | 50,000 live keys (2.46 MB) compacted in 64 ms, sort included | `motore_demo` |
+| rebuild after reopen | same 50,000 keys, semantic indices and expiry ring rebuilt in 64 ms, 0 wrong on 60,000 disk reads | `motore_demo` |
+| Bloom filter | false positives measured 0.777% against 0.82% of theory | `database_quotient` |
+
+An LLM round costs 10²..10³ ms; the engine answers under a millisecond at p99.
+So the cost of any task is **the round**, and the layer exists to pay as few as
+possible: one call returns key *and* value *and* confidence.
+
+---
+
+## 2. gBench: the first result hurt
+
+gBench: 48 tasks per arm, three Qwen2.5 models on a T4, both arms on the same
+tasks (48/48 pairs verified by the gold answer). The first run did not say what
+we wanted:
+
+| accuracy | 0.5B | 1.5B | 3B |
+|---|---|---|---|
+| full context (the notes in the prompt) | 72.9% | 64.6% | 66.7% |
+| ddbb, before the fix | 0.0% | 0.0% | 50.0% |
+| **ddbb, after the fix** | **35.4%** | **64.6%** | **85.4%** |
+
+Two rulers, both published, because the difference *is* the finding. The bench
+scores with a literal match (`gold in answer`); a date, though, has many
+spellings, and a model that answers "January 14, 2027" has answered
+`2027-01-14` correctly. The same runs, rescored with dates read in any format
+([`strumenti/bench/ripunteggia.py`](strumenti/bench/ripunteggia.py)):
+
+| accuracy | 0.5B | 1.5B | 3B |
+|---|---|---|---|
+| full context, literal | 72.9% | 64.6% | 66.7% |
+| full context, dates read | 79.2% | 83.3% | 91.7% |
+| **ddbb, literal** | 35.4% | 64.6% | 85.4% |
+| **ddbb, dates read** | **45.8%** | **89.6%** | **91.7%** |
+
+With the literal ruler the story was "the memory beats a full context at 3B,
+p = 0.006". With a ruler that accepts a date in prose that win is a **tie**
+(44/48 both), and the 1.5B goes from a tie to a nominal lead (43/48 vs 40/48,
+p = 0.27, not significant). Both numbers stay here, because we cannot publish
+the one that flatters us and hide the ruler that produced it. Three verbs, no
+notes in the prompt, no fine-tuning.
+
+*(The "dates read" row changed on 3 December, upward: the ruler itself had a
+bug — abbreviated month names were shifted by one, so `may` was read as June.
+Fixed at the source in [`banco/righello.py`](banco/righello.py), guarded by
+[`strumenti/prova-righello.py`](strumenti/prova-righello.py). The story is in
+[`didattica/post-mortem.md`](didattica/post-mortem.md).)*
+
+---
+
+## 3. The other axis: what it costs to read
+
+Accuracy is half the claim. The other half is how much context an arm burns to
+get there — the question a machine with a 4k window actually asks. Same runs,
+the bytes the model really read: the prompt plus every tool round, re-sent at
+each round the way an API bills it, counted from the recorded messages by
+[`strumenti/bench/consumo.py`](strumenti/bench/consumo.py). The currency is
+**bytes, not tokens** (the bench does not record prompt tokens per sample; same
+text, same model, so it is a fair proxy and not an invoice).
+
+| phase 5, bytes per **solved** task | 0.5B | 1.5B | 3B |
+|---|---|---|---|
+| full context | 5,338 | 5,071 | 4,610 |
+| **ddbb** | **2,250** | **2,084** | **2,345** |
+| saving on the same tasks ddbb solves | **+62%** | **+54%** | **+48%** |
+| worst single task (the window you need) | 994 | 1,523 | 3,400 |
+
+Two reserves, both measured rather than argued. **In phase 4 — before `[S9]`
+took the knobs out of the small face — the 3B spent 64% MORE than a full
+context** (6,761 bytes per task, 126 tool calls): an arm that chatters is not an
+economical arm, and that is the second reason `[S9]` exists. And the peak is not
+the median: on the 3B the worst task still needs 3,400 bytes, only 20% below the
+full-context ceiling. The count excludes the tool schemas, which travel with
+every request but are not in the records: the real saving is slightly smaller
+than the one printed.
+
+---
+
+## 4. Why it failed: nobody makes the second hop
+
+The transcripts named the cause, and it was not "semantics": the models never
+made the **second hop**. The 1.5B searched 57 times and opened the found key
+**zero** times (it answered from the key name); the 0.5B opened a
+namespace-less key 31 times and got 31 `null`s.
+
+So the search now carries the value of its first hits, and opening resolves the
+forgotten namespace by itself, declaring it (`risolto_da`, `confidenza`) and
+staying `null` below threshold — silence rather than invention. Contract `[S8]`.
+
+The counterfactual was measured before the fix and called it: the right answer
+already sat in the **first** search hit in 13/48 runs (0.5B), 38/48 (1.5B),
+47/48 (3B) — and after the fix the value arrived in 30/48, 45/48, 48/48 of the
+samples.
+
+One thing the fix did not cure: the 3B still passes an argument the small
+profile does not accept (`modo: "addestrata"`), 49 times out of 126 calls. The
+teaching error names the reason and it retried — it scores 85.4% while doing
+it. A model fighting the catalog is a real cost, and it is in the numbers.
+
+---
+
+## 5. The skill ladder
+
+20 tasks per rung, real MCP server on the wire, temperature 0:
+
+| Qwen2.5 Q4, CPU | call<br>(key given) | compose<br>(key from layout) | honesty<br>(absent key) | budget<br>(3.5 KB) | two hops | total |
+|---|---|---|---|---|---|---|
+| 0.5B | **17**/20 | 0/20 | 5/20 | 20/20 | 0/20 | 42/100 |
+| 1.5B | 7/20 | 5/20 | 11/20 | 3/20 | 0/20 | 26/100 |
+| 3B | 3/20 | 6/20 | **19**/20 | 20/20 | 0/20 | 48/100 |
+
+Composition never scales. Honesty does (5 → 11 → 19). Mechanics invert: the
+bigger the model, the worse at fetching a verbatim key. And **nobody ever does
+two hops** (0/60) — which is why the composite verb exists.
+
+---
+
+## 6. The pack: memory in front of the door
+
+The tools are one way to serve a memory: the model asks. The other is to have
+the answer already in the prompt — the `prefill` service verb (`[M18]`) returns
+the keys the turn will need, and the harness pastes them in. It is the same
+predictor as the `pre_agent` hook, on the same wire, and it exists because of
+the number above: **nobody does the second hop** (0/60), so making the model
+call twice is a tax, and a tax that grows with how much the model has to know.
+
+Two runs decided this. Phase 8 put five arms on three models, 48 tasks each,
+100 notes in play; phase 9 repeated it on the 0.5B with **120 tasks and a fresh
+seed** (`777`, chosen before seeing any number) because at 48 tasks the paired
+comparison had the power of a coin toss (0.39). The second run, which is the one
+that decides:
+
+| 0.5B, 120 tasks, seed 777 | accuracy | solved | paired vs `prefill` |
+|---|---|---|---|
+| full context (all 120 notes in the prompt) | 50.8% | 61/120 | **56 / 4**, p < 1e−5 |
+| `ddbb` — two verbs, the model asks | 73.3% | 88/120 | **31 / 6**, p = 0.00004 |
+| `ddbb-mini` — one verb | 31.7% | 38/120 | 3 / 53, p < 1e−5 |
+| **`prefill` — the pack, no tools** | **94.2%** | **113/120** | — |
+| `prefill+tools` — the pack and the verbs | 87.5% | 105/120 | 6 / 14, p = 0.115 |
+
+Every pair is the same question answered five ways, gold verified identical on
+120/120 tasks, and the counts are discordant pairs with their exact McNemar p —
+not a percentage difference, because a percentage of 120 tasks hides where the
+difference lives.
+
+Three things this says, and one it does not:
+
+- **The pack beats the full context on a small model, and it is not luck.**
+  56 tasks won against 4 lost, with a seed chosen in advance.
+- **It beats the tools too**, and the gap widened when the bench got harder
+  (11/3 in phase 8, 31/6 here): the call is a tax, and the tax grows with the
+  number of notes the model must juggle.
+- **The advantage scales with the facts.** With 100 notes the pack was +12.5
+  points over a full context; with 120 it is +43.3, because a full context gets
+  worse as the memory grows while the pack costs a steady **165 bytes per solved
+  task** against 10,160 — a 97% saving at equal tasks. This is a property of the
+  *shape*, not of the model: the memory wins when the memory does not fit.
+- The absolute numbers of phase 9 are **not** comparable with phases 5–8 (seed
+  and task count both change), and the full-context arm falling from 79.2 to
+  50.8 is partly the fixture getting noisier. It is the regime the product
+  serves, declared rather than glossed.
+
+Phase 8, for the record (48 tasks per model, so wider error bars):
+
+| phase 8, 48 tasks, 100 notes | 0.5B | 1.5B | 3B |
+|---|---|---|---|
+| full context | 79.2% | 83.3% | 91.7% |
+| `ddbb` | 75.0% | 95.8% | 87.5% |
+| `ddbb-mini` | 33.3% | 95.8% | 70.8% |
+| **`prefill`** | **91.7%** | 87.5% | **97.9%** |
+| `prefill+tools` | 85.4% | **97.9%** | **97.9%** |
+
+The paper trail — the criterion, the falsification of C1, the run that measured
+an artefact before it measured the pack — is in
+[`didattica/preregistrazione.md`](didattica/preregistrazione.md).
+
+---
+
+## 7. One verb, three verbs
+
+The pack is not the only lesson from the same runs. Two more, both about the
+catalogue:
+
+- **One verb does not hold `[S10]`.** `cerca` carries the value already, and yet
+  the 0.5B drops from 88 to 38 solved tasks without `apri`: a catalog is a
+  ladder, not a weight.
+- **A profile must not advertise what it does not have `[S9]`.** In phase 4 the
+  3B asked for `modo: "addestrata"` **49 times out of 126 calls** while the
+  schema advertised it. After `[S9]` removed the argument from the small face,
+  the wasted requests fell from 49 to 0 and its calls from 126 to 60.
+
+The budget knobs follow the same rule: `valore_max: 0` means "no value" while
+`byte_max: 0` means "no limit" — two opposite polarities in one schema are a
+footgun, not a knob, and a model did send that `0`. In `small` the budget is the
+layer's decision: a fixed **128-byte ceiling**, always declared (`byte_totali`
+and `troncato` are never omitted).
+
+---
+
+## 8. The prefetcher, and its noise floor
+
+The `pre_agent` hook predicts keys and stages them with a short TTL. Built-in
+honesty, three ways: wrong predictions die on their own; the balance is measured
+**in bytes** (savings minus the cost of the injected handles, with a numbered
+threshold below which speculation pollutes more than it saves); and the
+disproof is published.
+
+The gain is a **cold-start hump**, not a law: hit-rate 1.00 with 3 talking keys,
+a tie at 40, noise at 200. In the live bench (real agents on the whiteboard) the
+margin was 70.9% on short sessions against 38.4% on long ones.
+
+The noise floor is a gate of its own `[P1b]`: on common prose, plain Jaccard
+proposes 4 handles and the weighted version proposes **0** — rare grams count,
+common ones die. A prefetcher that injects the word "the" is not a prefetcher.
+
+---
+
+## 9. How we use it ourselves
+
+This repository was built in one continuous session of a coding agent whose
+working memory is ddbb: 17.9 days, 193 human turns, 3,307 tool calls. Numbers
+from the client's session journal and the engine's own `audit` /
+`prefetch_stat`, through
+[`strumenti/censimento-uso.py`](strumenti/censimento-uso.py) — run it
+yourself.
+
+| measured | the number |
+|---|---|
+| tool calls | 3,307, of which **331 are memory calls (10.0%)**: `put` 115, `salva` 83, `get` 74, `del` 21 |
+| the whiteboard at the end | **30 live entries, 51,287 bytes**; median 1,759 B, largest 3,038 B |
+| two sources agreeing | the log counts 50 keys written, 20 deleted, 30 alive; `audit` says 30 alive, 30 declared, coherent |
+| **the dominant use case** | **one key rewritten 32 times**: `in-corso/prossima-sessione`, the "where I left off" note, 1,177 bytes |
+| across a context reset | the note is what rebuilt the state; the conversation it summarises is 473,859 characters, and the note outlives the session — the compaction summary does not |
+
+The most frequent use of ddbb is not a knowledge base. It is **the handover
+note**: one short entry kept current and read at every re-entry, plus findings
+that are read once and **killed explicitly** when they enter the repo (20 of 50
+keys died that way — that is why `del` is in the contract).
+
+Two contracts came out of that loop, each with its gate: `[S8]` (the search
+answers with the value, the open resolves the key) and `[S9]` (the small
+profile does not advertise an argument it does not have — after `[S9]` the 3B's
+wasted requests fell from 49 to 0 and its calls from 126 to 60).
+
+---
+
+## 10. What none of this proves
+
+Written down, because a number without its boundary is an advertisement.
+
+- **These are small models.** 0.5B–3B, quantised Q4, mostly on CPU or a T4. On
+  a frontier model the full context is already strong, and the pack is a
+  convenience, not a rescue.
+- **These are small memories.** 100–120 notes in play. We have not measured a
+  pack over thousands of keys, where predicting the right handful gets harder.
+- **Accuracy is not productivity.** There is no control arm measuring whether
+  the human ships faster; section 9 is a census of use, not an effect size.
+- **The seeds are chosen, not exhaustive.** Two preregistered runs, seeds 13
+  and 777. A third would be better.
+- **Bytes are a proxy for tokens** (section 3), and tool schemas are excluded
+  from the count, so every saving printed here is slightly optimistic.
+
+---
+
+## 11. How to reproduce
+
+```bash
+# the engine's numbers: every row of section 1 is a gate in one of these
+make motore_demo && ./motore_demo
+make demo_mcp    && ./demo_mcp
+make demo_wal    && ./demo_wal
+make demo_gateway && ./demo_gateway
+make demo_prefetch && ./demo_prefetch
+
+# the on-model numbers: the benches live in strumenti/bench/
+#   kaggle_fase9.py   the pack, 120 tasks, seed 777
+#   consumo.py        bytes per solved task, from the recorded messages
+#   ripunteggia.py    the same runs under a date-aware ruler
+ls strumenti/bench/
+
+# the census of our own use
+python strumenti/censimento-uso.py --aiuto
+```
+
+The result files of the on-model runs are committed under
+`gbench-study/colab-risultati/faseN/`, with the pin of the commit that produced
+them, so a number in this file can be traced to a JSON and a commit.
