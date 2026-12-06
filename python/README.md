@@ -38,8 +38,12 @@ blob che nessuno ricompila. Senza rete e senza `DDBB_BIN` la funzione
 fallisce e lo dice, con la via d'uscita (`make mcp_server`, una riga di
 gcc).
 
-I rilasci coprono **windows-x86_64** e **linux-x86_64**. macOS non c'e':
-non abbiamo la macchina, e fingerne uno sarebbe una bugia.
+I rilasci coprono **windows-x86_64**, **linux-x86_64** e **macos-arm64**
+(Apple Silicon). Il binario macOS lo compila la CI su un runner `macos-14`
+(`.github/workflows/rilascio.yml`): non abbiamo la macchina, quindi non lo
+compiliamo noi a mano — lo compila chi ce l'ha, e lo verifica sul filo prima
+di allegarlo. Un macOS Intel resta fuori, dichiarato: si compila dai
+sorgenti.
 
 ## I limiti, dichiarati qui come nel resto del progetto
 

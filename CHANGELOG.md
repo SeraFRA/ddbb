@@ -14,6 +14,16 @@ mai quella di un LLM.
 
 ## [Unreleased]
 
+- **Il rilascio copre tre piattaforme invece di due** (6-12).
+  `.github/workflows/rilascio.yml` compila `mcp_server`, `mcp_gateway` e
+  `prefetch_hook` su `ubuntu-latest`, `windows-latest` e **`macos-14`**, con
+  `-Werror`, e prima di allegare ognuno fa parlare il binario sul filo vero
+  (`ping` + `tools/list`, almeno 14 verbi) e controlla che il gateway resti
+  vivo. Gli allegati hanno i nomi che `python -m ddbb scarica` cerca
+  (`mcp_server-<ver>-macos-arm64` compreso) piu' `SHA256SUMS-<ver>.txt`. Il
+  tag deve dire la stessa versione di `VERSION`: un rilascio v0.1.1 col
+  VERSION 0.1.0 non si pubblica. Il macOS Intel resta fuori, dichiarato.
+
 - **[U5][U6][M19] il visualizzatore, passo 2: il db vivo, e la pagina che si
   ricarica da sola** (6-12). `ddbb_ui --gateway PORTA --html rapporto.html
   --ogni 2` non apre il file: e' un CLIENTE della lavagna [L2], e i numeri li
