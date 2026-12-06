@@ -27,6 +27,11 @@ Anything else is `-32601 method sconosciuto`. A request without an `id` is a
 **notification**: it is accepted and answered with *silence*, which is the
 correct answer, not a dropped message.
 
+`tools/call` accepts an English alias for every verb (`search` for `cerca`,
+`open` for `apri`, `write` for `put`); the table is in
+[verbs.md](verbs.md#english-aliases). The alias is resolved before anything
+else, so it *is* the verb: same payload, same limits, same teaching error.
+
 ### The greeting carries the promise
 
 ```json

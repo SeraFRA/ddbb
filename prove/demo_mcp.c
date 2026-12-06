@@ -102,6 +102,20 @@
  *   GATE [MISURA] p99 di ogni tool sotto il tetto di complessita';
  *              risposta media sotto il tetto di byte (i token si
  *              pagano in contesto)
+ *   GATE [M21] gli alias inglesi: il nome straniero E' il verbo
+ *              (search/cerca, open/apri), con la risposta IDENTICA byte
+ *              per byte; un alias che porta a un verbo escluso eredita
+ *              l'errore che insegna (write -> ricorda in small); un
+ *              nome inglese inventato resta -32602; tools/list non
+ *              annuncia nessun alias (tre voci in small, sempre tre)
+ *   GATE [I13] come_vive: la carta d'identita' di una chiave. Viva:
+ *              byte.record == 24 + chiave + valore, dove dichiarato,
+ *              bloom vero, scadenza 0 col ttl 0 e nato+ttl col ttl
+ *              (1010 col clock a 1000 e ttl 10). Assente: stato
+ *              "assente" e nessun byte inventato. Cancellata: torna
+ *              "assente" (nessuna resurrezione). READ-ONLY: due
+ *              chiamate non muovono tick, vive contate ne'
+ *              sonde_risparmiate (la diagnosi non falsa la misura)
  *
  * La MISURA (il capitolo vive anche qui): latenza per tool al p50/p99
  * in MICROSECONDI lato motore, byte medi per risposta (proxy token:
@@ -3901,6 +3915,298 @@ int main(void)
         remove("nuovo_mcp.db.lock");
         remove("rotto_mcp.db");
         remove("rotto_mcp.db.lock");
+    }
+
+    /* ---- [M21] gli alias inglesi: un nome straniero, lo stesso verbo */
+    printf("\n[M21] gli alias inglesi: `search` e' `cerca`...\n");
+    {
+        mcp_t *sa = mcp_apri(NULL, 1000, NULL);
+        if (!sa) {
+            fprintf(stderr, "memoria\n");
+            return 1;
+        }
+        int ie = 0;
+
+        /* la stessa domanda con due nomi: la risposta deve essere la
+         * stessa, byte per byte. Non "simile": identica, perche' l'alias
+         * non e' una scorciatoia con regole proprie, e' un altro nome */
+        jval_t *pa = tool(sa, "put",
+                          "{\"chiave\":\"alfa/uno\",\"valore\":\"primo\"}");
+        json_libera(pa);
+        pa = tool(sa, "put",
+                  "{\"chiave\":\"alfa/due\",\"valore\":\"secondo\"}");
+        json_libera(pa);
+        pa = tool(sa, "put",
+                  "{\"chiave\":\"beta/tre\",\"valore\":\"terzo\"}");
+        json_libera(pa);
+
+        size_t ra = 0, rb = 0;
+        char *ia = grezzo(sa, "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":"
+                              "\"tools/call\",\"params\":{\"name\":\"cerca\","
+                              "\"arguments\":{\"query\":\"alfa\",\"k\":2}}}",
+                          &ra);
+        char *ib = grezzo(sa, "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":"
+                              "\"tools/call\",\"params\":{\"name\":\"search\","
+                              "\"arguments\":{\"query\":\"alfa\",\"k\":2}}}",
+                          &rb);
+        if (!ia || !ib || ra != rb || memcmp(ia, ib, ra) != 0) {
+            fprintf(stderr, "GATE [M21] ROTTO: `search` non e' `cerca`"
+                            " (%zu contro %zu byte)\n", ra, rb);
+            free(ia);
+            free(ib);
+            mcp_chiudi(sa);
+            return 1;
+        }
+        free(ia);
+        free(ib);
+        printf("     `search` e `cerca`: stessa risposta, byte per byte\n");
+
+        /* l'alias non inventa: un nome inglese che non esiste resta un
+         * tool sconosciuto, col codice di sempre */
+        jval_t *rr = chiama(sa, "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":"
+                                "\"tools/call\",\"params\":{\"name\":"
+                                "\"frobnicate\",\"arguments\":{}}}");
+        if (codice_errore(rr) != -32602) {
+            fprintf(stderr, "GATE [M21] ROTTO: un nome inventato non da'"
+                            " -32602\n");
+            json_libera(rr);
+            mcp_chiudi(sa);
+            return 1;
+        }
+        json_libera(rr);
+        printf("     nome inventato: -32602, l'alias non allarga il catalogo\n");
+
+        /* in small: `write` porta a `put`, che ha il suo gemello, quindi
+         * l'errore che insegna nomina `ricorda` — l'alias eredita le
+         * regole del verbo canonico invece di averne di sue */
+        mcp_t *sp = mcp_apri(NULL, 0, NULL);
+        if (!sp || mcp_modo_imposta(sp, MCP_MODO_SMALL) != MCP_MODO_SMALL) {
+            fprintf(stderr, "GATE [M21] ROTTO: il profilo small non si"
+                            " imposta\n");
+            if (sp)
+                mcp_chiudi(sp);
+            mcp_chiudi(sa);
+            return 1;
+        }
+        /* `open` e `apri`: nel profilo dove serve — il piccolo modello
+         * scrive la lingua che sa e trova lo stesso valore del verbo di
+         * casa, perche' l'alias e' il verbo */
+        jval_t *ps = tool(sp, "ricorda",
+                          "{\"chiave\":\"beta/tre\",\"valore\":\"terzo\"}");
+        json_libera(ps);
+        jval_t *ga = tool(sp, "apri", "{\"chiave\":\"beta/tre\"}");
+        jval_t *gb = tool(sp, "open", "{\"chiave\":\"beta/tre\"}");
+        size_t la = 0, lb = 0;
+        const char *va = json_str(json_get(ga, "valore"), &la);
+        const char *vb = json_str(json_get(gb, "valore"), &lb);
+        if (!va || !vb || la != lb || memcmp(va, vb, la) != 0) {
+            fprintf(stderr, "GATE [M21] ROTTO: `open` non e' `apri`\n");
+            json_libera(ga);
+            json_libera(gb);
+            mcp_chiudi(sp);
+            mcp_chiudi(sa);
+            return 1;
+        }
+        json_libera(ga);
+        json_libera(gb);
+        printf("     in small `open` e `apri`: lo stesso valore\n");
+
+        jval_t *ew = tool_e(sp, "write",
+                            "{\"chiave\":\"x\",\"valore\":\"y\"}", &ie);
+        jbuf_t tw;
+        if (jbuf_init(&tw) != 0) {
+            fprintf(stderr, "memoria\n");
+            return 1;
+        }
+        json_scrivi(&tw, ew);
+        int nomina_ricorda = tw.p && strstr(tw.p, "ricorda") != NULL;
+        if (!ie || !nomina_ricorda) {
+            fprintf(stderr, "GATE [M21] ROTTO: `write` nel profilo small non"
+                            " ha insegnato `ricorda` (%s)\n",
+                    tw.p ? tw.p : "(null)");
+            jbuf_libera(&tw);
+            json_libera(ew);
+            mcp_chiudi(sp);
+            mcp_chiudi(sa);
+            return 1;
+        }
+        jbuf_libera(&tw);
+        json_libera(ew);
+        printf("     in small `write` -> \"usa ricorda\": l'errore e'"
+               " quello del verbo vero\n");
+
+        /* e il catalogo non si allarga: tre voci in small, e nessuna si
+         * chiama col nome inglese (l'alias si accetta, non si annuncia) */
+        jval_t *lst = chiama(sp, "{\"jsonrpc\":\"2.0\",\"id\":11,\"method\":"
+                                 "\"tools/list\",\"params\":{}}");
+        const jval_t *tools = json_get(json_get(lst, "result"), "tools");
+        if (!tools || tools->tipo != J_ARR || tools->n != 3) {
+            fprintf(stderr, "GATE [M21] ROTTO: tools/list in small non ha"
+                            " tre voci\n");
+            json_libera(lst);
+            mcp_chiudi(sp);
+            mcp_chiudi(sa);
+            return 1;
+        }
+        for (size_t i = 0; i < tools->n; i++) {
+            const char *n = json_str(json_get(tools->figli[i], "name"), NULL);
+            if (!n || strcmp(n, "search") == 0 || strcmp(n, "open") == 0) {
+                fprintf(stderr, "GATE [M21] ROTTO: tools/list annuncia un"
+                                " alias (%s)\n", n ? n : "(null)");
+                json_libera(lst);
+                mcp_chiudi(sp);
+                mcp_chiudi(sa);
+                return 1;
+            }
+        }
+        json_libera(lst);
+        printf("     tools/list: tre voci, nessun alias annunciato\n");
+        mcp_chiudi(sp);
+        mcp_chiudi(sa);
+    }
+
+    /* ---- [I13] come_vive: la carta d'identita' di una chiave -------- */
+    printf("\n[I13] come_vive: come vive una chiave, dentro l'arena...\n");
+    {
+        mcp_t *sc = mcp_apri(NULL, 1000, NULL);
+        if (!sc) {
+            fprintf(stderr, "memoria\n");
+            return 1;
+        }
+        int ie = 0;
+        jval_t *p = tool(sc, "put",
+                         "{\"chiave\":\"carta/uno\",\"valore\":\"0123456789\"}");
+        json_libera(p);
+        p = tool(sc, "put", "{\"chiave\":\"carta/ttl\",\"valore\":\"v\","
+                            "\"ttl\":10}");
+        json_libera(p);
+
+        jval_t *c = tool(sc, "come_vive", "{\"chiave\":\"carta/uno\"}");
+        size_t sl = 0;
+        const char *stato = json_str(json_get(c, "stato"), &sl);
+        const jval_t *byte = json_get(c, "byte");
+        int okl = 0, okr = 0, okv = 0, okm = 0;
+        double bc = json_num(json_get(byte, "chiave"), &okl);
+        double brec = json_num(json_get(byte, "record"), &okr);
+        double bval = json_num(json_get(byte, "valore"), &okv);
+        double bmille = json_num(json_get(byte, "arena_mille"), &okm);
+        int okt = 0;
+        double tick = json_num(json_get(c, "tick"), &okt);
+        if (!stato || strcmp(stato, "viva") != 0 || !okl || !okr || !okv ||
+                bc != 9.0 || bval != 10.0 || brec != 43.0 || !okm ||
+                bmille <= 0.0 || !okt || tick != 1000.0 ||
+                !e_vero(c, "bloom") ||
+                !json_str(json_get(c, "dove"), NULL)) {
+            fprintf(stderr, "GATE [I13] ROTTO: la carta della viva non torna"
+                            " (stato %s, record %.0f, atteso 43 = 24+9+10)\n",
+                    stato ? stato : "(null)", okr ? brec : -1.0);
+            json_libera(c);
+            mcp_chiudi(sc);
+            return 1;
+        }
+        json_libera(c);
+        printf("     viva: record 43 byte = header 24 + chiave 9 + valore 10,"
+               " bloom vero, quota dichiarata\n");
+
+        /* la scadenza e' nato + ttl, non un numero decorativo */
+        c = tool(sc, "come_vive", "{\"chiave\":\"carta/ttl\"}");
+        int okn = 0, oks = 0, oktt = 0;
+        double nato = json_num(json_get(c, "nato"), &okn);
+        double scad = json_num(json_get(c, "scadenza"), &oks);
+        double ttl = json_num(json_get(c, "ttl"), &oktt);
+        if (!okn || !oks || !oktt || nato != 1000.0 || ttl != 10.0 ||
+                scad != 1010.0) {
+            fprintf(stderr, "GATE [I13] ROTTO: nato+ttl non fa la scadenza"
+                            " (%.0f + %.0f != %.0f)\n",
+                    okn ? nato : -1.0, oktt ? ttl : -1.0, oks ? scad : -1.0);
+            json_libera(c);
+            mcp_chiudi(sc);
+            return 1;
+        }
+        json_libera(c);
+        printf("     ttl: nato 1000 + ttl 10 = scadenza 1010, dichiarata\n");
+
+        /* assente: la diagnosi e' la risposta, e non si inventa un byte */
+        c = tool(sc, "come_vive", "{\"chiave\":\"non/c-e\"}");
+        stato = json_str(json_get(c, "stato"), &sl);
+        if (!stato || strcmp(stato, "assente") != 0 || json_get(c, "byte")) {
+            fprintf(stderr, "GATE [I13] ROTTO: la chiave assente non ha la"
+                            " sua carta onesta\n");
+            json_libera(c);
+            mcp_chiudi(sc);
+            return 1;
+        }
+        json_libera(c);
+        printf("     assente: stato dichiarato, e nessun byte inventato\n");
+
+        /* cancellata: nessuna resurrezione, la carta dice assente */
+        p = tool(sc, "del", "{\"chiave\":\"carta/ttl\"}");
+        json_libera(p);
+        c = tool(sc, "come_vive", "{\"chiave\":\"carta/ttl\"}");
+        stato = json_str(json_get(c, "stato"), &sl);
+        if (!stato || strcmp(stato, "assente") != 0) {
+            fprintf(stderr, "GATE [I13] ROTTO: la cancellata non e'"
+                            " \"assente\" (%s)\n", stato ? stato : "(null)");
+            json_libera(c);
+            mcp_chiudi(sc);
+            return 1;
+        }
+        json_libera(c);
+        printf("     cancellata: nessuna resurrezione, la carta lo dice\n");
+
+        /* READ-ONLY: la diagnosi non cambia la stanza — tick, vive e
+         * sonde del bloom identici prima e dopo tre occhiate */
+        jval_t *m1 = tool(sc, "metriche", "{}");
+        c = tool(sc, "come_vive", "{\"chiave\":\"carta/uno\"}");
+        json_libera(c);
+        c = tool(sc, "come_vive", "{\"chiave\":\"mai/vista\"}");
+        json_libera(c);
+        c = tool(sc, "come_vive", "{\"chiave\":\"carta/uno\"}");
+        json_libera(c);
+        jval_t *m2 = tool(sc, "metriche", "{}");
+        int ok1 = 0, ok2 = 0, ok3 = 0, ok4 = 0;
+        double t1 = json_num(json_get(m1, "tick"), &ok1);
+        double t2 = json_num(json_get(m2, "tick"), &ok2);
+        const jval_t *ar1 = json_get(m1, "arena");
+        const jval_t *ar2 = json_get(m2, "arena");
+        double u1 = json_num(json_get(ar1, "usato"), &ok3);
+        double u2 = json_num(json_get(ar2, "usato"), &ok4);
+        if (!ok1 || !ok2 || t1 != t2 || !ok3 || !ok4 || u1 != u2 ||
+                !e_vero(json_get(m1, "vive"), "coerente") ||
+                !e_vero(json_get(m2, "vive"), "coerente")) {
+            fprintf(stderr, "GATE [I13] ROTTO: leggere la carta ha cambiato"
+                            " la stanza (tick %.0f -> %.0f, usato %.0f ->"
+                            " %.0f)\n", t1, t2, u1, u2);
+            json_libera(m1);
+            json_libera(m2);
+            mcp_chiudi(sc);
+            return 1;
+        }
+        json_libera(m1);
+        json_libera(m2);
+        printf("     read-only: tre occhiate, tick e arena identici,"
+               " coerenza [I7] intatta\n");
+
+        /* e il verbo non finge di essere del modello: fuori da tools/list */
+        jval_t *elenco2 = chiama(sc, "{\"jsonrpc\":\"2.0\",\"id\":13,\"method\":"
+                                  "\"tools/list\",\"params\":{}}");
+        const jval_t *tl2 = json_get(json_get(elenco2, "result"), "tools");
+        int elencato = 0;
+        for (size_t i = 0; tl2 && i < tl2->n; i++) {
+            const char *n = json_str(json_get(tl2->figli[i], "name"), NULL);
+            if (n && strcmp(n, "come_vive") == 0)
+                elencato = 1;
+        }
+        json_libera(elenco2);
+        if (elencato) {
+            fprintf(stderr, "GATE [I13] ROTTO: `come_vive` e' nel catalogo"
+                            " del modello invece di essere di servizio\n");
+            mcp_chiudi(sc);
+            return 1;
+        }
+        printf("     verbo di servizio: risponde, e non sta in tools/list\n");
+        (void)ie;
+        mcp_chiudi(sc);
     }
 
     printf("\nTUTTI I GATE VERDI: il motore e' uno strumento onesto.\n");

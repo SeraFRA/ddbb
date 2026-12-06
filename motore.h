@@ -115,6 +115,43 @@ size_t motore_intervallo(motore_t *m, const char *da, size_t da_len,
  * guasto irrisanabile torna (size_t)-1 su TUTTE le uscite. */
 size_t motore_audit(motore_t *m, size_t *dichiarate);
 
+/* [I13] LA CARTA D'IDENTITA' DI UNA CHIAVE: come vive, dentro l'arena.
+ *
+ * L'analogo del `OBJECT ENCODING` di Redis, per un motore che non ha
+ * encoding ma ha un RECORD: dice dove sta il record (regione ordinata o
+ * giovane [I7]), quanti byte pesa davvero (header + chiave + valore),
+ * quanto pesa il suo derivato semantico, se il bloom lo dichiara e
+ * quanto dell'arena viva e' suo.
+ *
+ * LA DIAGNOSI E' LA RISPOSTA: anche una chiave assente o scaduta-ma-non-
+ * ancora-sepolta [I3] merita una carta, perche' il guasto che si cerca e'
+ * proprio quello. Percio' MOTORE_OK significa "ho guardato", non "c'e'":
+ * lo stato sta nel campo `stato`. L'unico errore vero e' un derivato
+ * stantio che non si ripara (allora la carta non e' affidabile).
+ *
+ * READ-ONLY [I8]: non scrive, non muove l'orologio, non butta spazzatura
+ * — un'occhiata non cambia la stanza. */
+enum { MOTORE_CARTA_ASSENTE = 0, MOTORE_CARTA_VIVA = 1,
+       MOTORE_CARTA_SCADUTA = 2 };
+
+typedef struct {
+    int      stato;        /* ASSENTE | VIVA | SCADUTA (non sepolta)  */
+    int      ordinata;     /* 1 = record nella regione ordinata [I7]  */
+    int      firma;        /* 1 = porta una firma di similarita'      */
+    int      bloom;        /* 1 = il bloom lo direbbe presente [I9]   */
+    uint32_t nato;         /* tick di nascita                         */
+    uint32_t ttl;          /* 0 = per sempre                          */
+    uint32_t scadenza;     /* tick assoluto di morte; 0 = per sempre  */
+    uint32_t chiave_len;   /* byte della chiave                       */
+    uint32_t valore_len;   /* byte del valore                         */
+    size_t   byte_record;  /* header + chiave + valore                */
+    size_t   byte_firma;   /* byte del derivato semantico (0 = niente)*/
+    size_t   arena_mille;  /* byte_record per mille dell'arena viva   */
+} motore_carta_t;
+
+int motore_carta(motore_t *m, const char *chiave, size_t klen,
+                 motore_carta_t *out);
+
 /* [U1] LE METRICHE: l'arena che si guarda. UNA fonte sola per il testo
  * (motore_statistiche) e per il visualizzatore (ui.c): se i due potessero
  * divergere, il numero sullo schermo sarebbe una SECONDA derivazione, e in

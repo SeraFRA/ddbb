@@ -963,6 +963,64 @@ int motore_scadenza(motore_t *m, const char *chiave, size_t klen,
     return MOTORE_OK;
 }
 
+/* [I13] la carta d'identita' di una chiave. Stessa strada di
+ * motore_scadenza, con UNA differenza che e' il punto: la scaduta NON si
+ * seppellisce qui. Un'occhiata non cambia la stanza [I8]: chi diagnostica
+ * una sepoltura pigra [I3] deve poterla VEDERE, e una lettura che la
+ * consuma cancellerebbe la prova che stava cercando.
+ *
+ * La carta si compone di sole letture dell'arena e dei suoi derivati:
+ * nessun contatore si muove (nemmeno `sonde_risparmiate` — quello e' il
+ * misuratore del bloom, e un verbo di diagnosi non deve falsare la
+ * misura che aiuta a leggere). */
+int motore_carta(motore_t *m, const char *chiave, size_t klen,
+                 motore_carta_t *out)
+{
+    if (!out)
+        return MOTORE_ERR_MEMORIA;
+    memset(out, 0, sizeof *out);
+    int r_g = ripara(m);                 /* un controllo solo [guasto] */
+    if (r_g != MOTORE_OK)
+        return r_g;
+
+    out->stato = MOTORE_CARTA_ASSENTE;
+    out->bloom = bloom_contiene(m, chiave, klen) ? 1 : 0;
+
+    int trovata = 0;
+    size_t idx = trova_slot(m, calcolo_hash(chiave, klen), chiave, klen,
+                            &trovata);
+    if (!trovata)
+        return MOTORE_OK;                /* assente: la diagnosi e' questa */
+    if (m->slot[idx].id1 == SLOT_TOMBSTONE)
+        return MOTORE_OK;                /* sepolta: assente, per tutti    */
+
+    size_t id = (size_t)m->slot[idx].id1 - 1;
+    if (m->voci[id].off1 == VOCE_MORTA)
+        return MOTORE_OK;                /* morta: la voce non ha record   */
+
+    size_t off = (size_t)m->voci[id].off1 - 1;
+    const uint8_t *e = m->data + off;
+    uint32_t ttl  = leggi_u32(e + 12);
+    uint32_t nato = leggi_u32(e + 16) & ~MORTA_BIT;
+
+    out->nato        = nato;
+    out->ttl         = ttl;
+    out->scadenza    = ttl == 0 ? 0u : nato + ttl;
+    out->chiave_len  = leggi_u32(e + 4);
+    out->valore_len  = leggi_u32(e + 8);
+    out->byte_record = (size_t)DIM_HEADER + out->chiave_len + out->valore_len;
+    out->ordinata    = off < m->ordinato_fino ? 1 : 0;
+    out->firma       = m->voci[id].gram_cnt > 0 ? 1 : 0;
+    out->byte_firma  = (size_t)m->voci[id].gram_cnt * sizeof(uint32_t);
+
+    size_t vivi = m->usato > m->spazzatura ? m->usato - m->spazzatura : 0;
+    out->arena_mille = vivi ? (out->byte_record * 1000u) / vivi : 0;
+
+    out->stato = (ttl != 0 && (uint32_t)(m->adesso - nato) >= ttl)
+        ? MOTORE_CARTA_SCADUTA : MOTORE_CARTA_VIVA;
+    return MOTORE_OK;
+}
+
 int motore_del(motore_t *m, const char *chiave, size_t klen)
 {
     int r_g = ripara(m);                 /* un controllo solo [guasto] */
