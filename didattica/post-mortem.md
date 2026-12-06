@@ -545,6 +545,52 @@ tutti i "funziona da me" che non abbiamo mai fatto. Lezione nella lezione:
 **un gate va fatto parlare tutto prima di tornare a casa** — `-k` non è
 pigrizia, è la differenza tra un errore per giro e un elenco per giro.
 
+**Il primo padrone non aveva casa (e la facciata ha trovato tre bug)** —
+riparato in `a3b12ba`. La storia è l'insegnamento più grande di questo
+registro, perché i tre difetti non li ha trovati un banco: li ha trovati
+**scrivere il quickstart per chi arriva da fuori**.
+
+Il primo, e il peggiore. `mcp_server memoria.db` moriva con "memoria, file
+non leggibile, o db già posseduto". Il messaggio è vero e inutile: la causa
+era che `motore_apri_da` (capitolo 11, `[I10]`) sa **leggere un file che
+c'è** — `fopen(nome, "rb")` e via col validatore PDB1 — e su un percorso che
+non esiste ancora torna `NULL`. Nessuno se n'era accorto perché il server che
+gira in sviluppo ha un `memoria.db` creato il primo giorno: la trappola era
+nascosta dal fatto che *il nostro* file c'era. Ogni db appena battezzato,
+quindi, rispondeva "non leggibile", cioè il primo comando di chiunque provi
+il prodotto. Rimedio: percorso assente → si nasce vuoti e si scrive subito il
+file (un secondo padrone trova un db valido, non zero byte); percorso
+presente e illeggibile → si esce **senza toccare niente**, perché quel file
+potrebbe contenere dati veri e non è nostro diritto decidere di perderli.
+Gate `[M20]` in `prove/demo_mcp.c`, e la disciplina di casa è stata
+rispettata: tolto il fix, il gate esce 1.
+
+Il secondo. Nel client Python, `trova_binario` consultava la cache solo se
+`_sistema()[0] in ("windows", "linux")`: su macOS `python -m ddbb scarica`
+scaricava l'allegato nell'archivio giusto e il comando successivo diceva che
+il binario non c'era. Una condizione scritta quando macOS non era una
+piattaforma supportata, che è rimasta lì **tre settimane dopo** che macOS è
+diventato un gate del rilascio. Rimedio: si chiede il nome dell'allegato a
+`nome_allegato` e basta — se la piattaforma non è coperta alza l'errore che
+spiega come compilare, e si finisce nel messaggio generico con le tre vie.
+
+Il terzo, il più istruttivo. Il banco del client (`python/prova_fumo.py`)
+era rimasto a prima di `[S9]`: chiamava `apri` con `byte_max`, che nel
+profilo small è — per contratto — un errore che insegna. Usciva **1** da
+non si sa quando. Nessuno lo vedeva perché **non era in CI**: un banco che
+nessuno esegue non è un banco, è un file di testo che parla di garanzie. Ora
+gira a ogni push (27 gate) e contiene un gate che finge un Mac per
+verificare che la cache si consulti.
+
+Lezione: **la facciata è un gate.** La documentazione che si scrive *per chi
+non sa* esercita cammini che i test non hanno mai esercitato: il db che non
+esiste, la piattaforma che non è quella di casa, la cache vuota. Per due
+settimane il prodotto era "pronto per l'annuncio" con il primo comando rotto
+su ogni macchina tranne la nostra, e macOS — la piattaforma con più utenti
+fra quelli che arrivano da un post — rotta in un modo che solo chi leggeva
+il codice poteva vedere. L'annuncio si scrive **dopo** aver fatto il
+copia-incolla come un estraneo, non prima.
+
 ---
 
 *Fine del registro fino al 6-12-2026. Le voci nuove entrano in italiano
