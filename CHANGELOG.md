@@ -24,7 +24,11 @@ mai quella di un LLM.
   `-Werror`. La CI ora ha un job **`darwin`** (`macos-latest`, clang
   `-Werror`, compila tutto e fa girare `motore_demo` e `demo_mcp`): il
   secondo sistema operativo e' un gate, e macOS non e' piu' l'unico posto
-  dove scoprirlo — li' costa un tag e un log da leggere.
+  dove scoprirlo — li' costa un tag e un log da leggere. Stesso giro, stesso
+  job: `INADDR_LOOPBACK` e' BSD e non POSIX (Darwin la nasconde, glibc no),
+  quindi ora la porta stretta [L6] usa `GATEWAY_LOOPBACK` (`0x7f000001u`) in
+  `gateway.h`; e il job compila con `make -k`, cosi' una corsa rossa mostra
+  tutte le negazioni insieme invece di una per push.
 
 - **Il gate dell'igiene: chiavi, token, password, email** (6-12).
   `strumenti/cerca-segreti.py` guarda i file tracciati **e ogni blob della

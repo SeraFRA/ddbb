@@ -124,7 +124,7 @@ int gateway_cliente_apri(gateway_cliente_t *c, uint32_t porta)
     struct sockaddr_in mega;
     memset(&mega, 0, sizeof mega);
     mega.sin_family = AF_INET;
-    mega.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    mega.sin_addr.s_addr = htonl(GATEWAY_LOOPBACK);
     mega.sin_port = htons((unsigned short)porta);
     if (connect(fd, (struct sockaddr *)&mega, sizeof mega) != 0) {
         closesocket(fd);

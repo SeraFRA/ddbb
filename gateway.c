@@ -336,7 +336,7 @@ gateway_t *gateway_apri(mcp_t *s, uint32_t *porta)
     struct sockaddr_in mega;
     memset(&mega, 0, sizeof mega);
     mega.sin_family = AF_INET;
-    mega.sin_addr.s_addr = htonl(INADDR_LOOPBACK);   /* porta stretta [L6] */
+    mega.sin_addr.s_addr = htonl(GATEWAY_LOOPBACK);   /* porta stretta [L6] */
     mega.sin_port = 0;                               /* l'OS sceglie      */
     if (bind(g->ascolto, (struct sockaddr *)&mega, sizeof mega) != 0 ||
         listen(g->ascolto, 8) != 0 || sblocca(g->ascolto) != 0) {
