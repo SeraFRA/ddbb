@@ -1,0 +1,122 @@
+\chapter{Morte e tempo: TTL, anello, morte atomica}
+
+\epigraph{\emph{La scadenza non è un numero da confrontare: è un posto dove
+la cosa sta.}}{}
+
+\section{Perché il tempo è la parte difficile}
+
+Una memoria di lavoro dimentica, e dimentica \emph{da sola}: una nota vale
+per questa sessione, non per sempre. Tradotto in database, questo vuol dire
+\textbf{TTL}, \emph{time to live}: ogni chiave porta con sé il momento in cui
+smette di esistere.
+
+Sembra una feature da poco. Non lo è, per tre ragioni:
+
+\begin{enumerate}
+  \item scade \emph{tanto}: in una sessione di lavoro migliaia di voci hanno
+        una scadenza breve;
+  \item scade \emph{tutto insieme}: a fine turno, a fine sessione, a fine
+        giornata, interi gruppi scadono nello stesso istante;
+  \item \emph{nessuno deve accorgersene}: una \texttt{get} su una chiave
+        scaduta non deve vedere la chiave, e non deve costare una scansione.
+\end{enumerate}
+
+\section{L'orologio è del chiamante (\texttt{[I8]})}
+
+La prima decisione, e la meno intuitiva: \textbf{il motore non conosce il
+tempo}. Non chiama \texttt{clock\_gettime}, non legge l'ora. Riceve un
+``tick'': un intero che il chiamante avanza.
+
+Tre vantaggi, tutti concreti:
+
+\begin{itemize}
+  \item \textbf{i test sono deterministici}: si avanza il tick di 10 e si
+        verifica cosa succede, senza \texttt{sleep} e senza flakiness;
+  \item \textbf{la semantica è dichiarabile}: ``scade quando adesso $\ge$
+        nascita $+$ TTL'' è una frase, non un comportamento dipendente dal
+        fuso orario o dall'orologio di sistema;
+  \item \textbf{niente tempo da muro nelle decisioni}: un motore che legge
+        l'orologio non è riproducibile, e un motore non riproducibile non si
+        può misurare con onestà.
+\end{itemize}
+
+\begin{center}
+\fbox{\parbox{0.9\textwidth}{\small
+\textbf{Il limite dichiarato.} Il file \texttt{PDB1} non salva il tick di
+sistema; quindi una memoria riaperta riparte da un orologio convenzionale, e
+i TTL che valgono ``fra sessioni'' non sopravvivono a un riavvio vero. Il
+passaggio a un formato \texttt{PDB2} che porta il clock dentro il file è
+nell'obiterio con il motivo: cambia il formato su disco, e si fa solo con un
+loader che legge entrambe le versioni.}}
+\end{center}
+
+\section{La struttura: l'anello dei tick}
+
+L'implementazione è l'anello (\emph{timing wheel}) del capitolo~2: un array
+circolare di liste, una per tick, di ampiezza $T = 4096$.
+
+\begin{enumerate}
+  \item \texttt{put(k, v, ttl)}: il posto è $(adesso + ttl) \bmod T$; la
+        chiave viene appesa lì;
+  \item \texttt{avanza(di n)}: per ogni tick attraversato, si guarda la
+        lista e si chiudono le voci;
+  \item scadenza ``oltre la finestra'': \textbf{si rifiuta}. Non si arrotonda
+        al massimo: un TTL di 100\,000 tick con finestra 4096 darebbe una
+        scadenza sbagliata di un fattore 25, e un database che sbaglia il
+        tempo in silenzio è peggio di un database che dice ``non posso''.
+\end{enumerate}
+
+Il numero che giustifica la scelta: \textbf{20\,000 scadenze nello stesso
+tick si gestiscono in 0{,}1 ms, senza leggere una chiave}. Con la scansione
+ingenua (``guarda tutte le chiavi e confronta''), lo stesso evento costerebbe
+un passaggio su tutto l'indice, e sarebbe il costo dominante del sistema.
+
+\section{La morte atomica (\texttt{[I5]})}
+
+Qui c'è una delle regole più importanti del progetto, e nasce da un bug
+classico: una chiave può morire per tre strade diverse ---
+\begin{itemize}
+  \item \texttt{del} esplicito (tombstone),
+  \item scadenza (l'anello la chiude),
+  \item sovrascrittura (il vecchio valore non è più raggiungibile).
+\end{itemize}
+
+Se ognuna di queste strade aggiorna i contatori a modo suo, prima o poi una
+strada dimentica un contatore, e il sistema dichiara ``100 chiavi vive''
+mentre ne ha 97. Il rimedio è un contratto: \textbf{ogni cammino che invalida
+uno stato lo marca e lo conta nello stesso istante, in una sola funzione}.
+Chi risponde paga un controllo solo, e non esistono tre copie della verità.
+
+\section{Le sepolture pigre (\texttt{[I3]})}
+
+La seconda regola, e la più sottile: la scadenza di una chiave la rende
+\emph{morta} per chi legge, ma non necessariamente la toglie dall'arena nello
+stesso istante. Togliere byte in mezzo a un buffer contiguo costa uno
+spostamento; conviene farlo a ondate, durante la compattazione.
+
+Quindi: una voce con TTL passato è \textbf{morta per il lettore e presente
+nel deposito}. È una sepoltura pigra, e va dichiarata, perché altrimenti ogni
+derivato inventa una semantica propria:
+
+\begin{center}
+\fbox{\parbox{0.9\textwidth}{\small
+\textbf{Contratto \texttt{[I3]}.} ``Vivo'' significa \emph{non scaduto e non
+cancellato}, non ``ancora presente nel buffer''. Tutti i verbi di lettura
+--- \texttt{get}, \texttt{intervallo}, \texttt{quanti}, \texttt{presente},
+\texttt{audit} --- usano la stessa definizione. Se un verbo contasse le voci
+fisiche invece delle vive, mentirebbe in una direzione che nessun test
+casuale scopre.}}
+\end{center}
+
+Nel banco di prova questa trappola ha un gate dedicato: due voci scadute ma
+non ancora portate alle esequie, e due verbi diversi che devono dare lo
+stesso numero. Un gate che confronta due implementazioni della stessa
+semantica è il modo più economico di impedire che divergano.
+
+\section{La lezione}
+
+Il tempo in un database non è un dettaglio: è il primo posto in cui si
+nasconde la differenza fra ``sembra funzionare'' e ``funziona''. Le tre
+regole di questo capitolo --- orologio del chiamante, morte atomica, sepolture
+pigre dichiarate --- costano qualche riga di codice e tolgono di mezzo una
+famiglia intera di bug silenziosi.

@@ -1,0 +1,164 @@
+\chapter{Cos'è un database, davvero}
+
+\epigraph{\emph{Un database è un programma che si ricorda le cose al posto
+tuo, e che quando si spegne la luce non se le dimentica.}}{--- la
+definizione che basta per cominciare}
+
+\section{Il problema: ricordare senza avere memoria}
+
+Un programma normale vive in memoria, e la memoria dura quanto il processo.
+Chiuso il programma, i suoi dati spariscono. Il disco, invece, dura: ma è
+lento, ed è fatto di settori, non di variabili.
+
+Un \textbf{database} è la parte di un sistema che si prende in carico questo
+disallineamento: offre l'illusione di dati che stanno sempre lì, scritti e
+leggibili per nome, e sotto si arrangia con file, indici, copie e
+controlli. Tutto il resto --- SQL, transazioni, replicazione --- sono
+comodità costruite sopra questa idea minima:
+
+\begin{center}
+\emph{un database è un insieme di coppie (chiave, valore) su disco, più una
+struttura in memoria che dice dove andare a prenderle.}
+\end{center}
+
+Questa definizione non è una semplificazione da manuale divulgativo: è
+letteralmente il progetto di \textbf{Bitcask}, la struttura usata da Riak e
+da molti motori di produzione, ed è l'ossatura di ddbb. Se capite questa
+frase fino in fondo, avete capito il 70\% del libro.
+
+\section{Le quattro domande di ogni database}
+
+Chiunque progetti un motore di dati risponde a quattro domande. Il resto è
+conseguenza.
+
+\begin{enumerate}
+  \item \textbf{Come scrivo?} Aggiungo in fondo a un file (veloce, occupa
+        spazio), oppure cerco il posto giusto e sovrascrivo (lento, ma non
+        lascia rifiuti).
+  \item \textbf{Come ritrovo?} Con una struttura che mappa la chiave alla
+        posizione (in memoria, quindi non sopravvive al riavvio), oppure
+        rileggendo tutto dall'inizio (nessuna struttura da mantenere, ma
+        costo lineare).
+  \item \textbf{Cosa faccio quando i due lati crescono?} Il file append-only
+        cresce a ogni scrittura: a un certo punto va ripulito. La struttura
+        in memoria cresce con le chiavi: a un certo punto va ricostruita.
+  \item \textbf{Cosa faccio se il mondo si rompe?} Corrente che manca, disco
+        pieno, processo ucciso a metà scrittura. Un database si distingue da
+        un file di testo soprattutto qui.
+\end{enumerate}
+
+Le risposte si combinano, e il nome della combinazione è la ``famiglia'' del
+database: \emph{log-structured} (scrivo sempre in fondo), \emph{B-tree}
+(aggiorno in place, tenendo l'ordine), \emph{columnar} (leggo colonne
+intere). Nessuna è migliore: cambiano le proporzioni fra letture e
+scritture.
+
+\section{\emph{Get} e \emph{put}: due operazioni, mille conseguenze}
+
+Il vocabolario minimo che useremo sempre:
+
+\begin{itemize}
+  \item \textbf{put(chiave, valore)} --- scrive o sovrascrive.
+  \item \textbf{get(chiave)} --- restituisce un valore, o ``non c'è''.
+  \item \textbf{del(chiave)} --- cancella.
+  \item \textbf{scan(da, a)} --- restituisce le coppie in un intervallo di
+        chiavi ordinate.
+\end{itemize}
+
+L'ultima è la più costosa, e la più rivelatrice. Un motore che sa fare solo
+\texttt{get} è una tabella hash su disco; un motore che sa fare anche
+\texttt{scan} deve mantenere un \emph{ordine}, e mantenerlo costa:
+strutture bilanciate, riscritture, spazio. ddbb sceglie di pagare questo
+prezzo, perché un agente che ricorda ha bisogno di chiedere ``cosa c'è in
+questo namespace?'', non solo ``dammi la chiave esatta''.
+
+\section{I costi reali: nanosecondi, microsecondi, millisecondi}
+
+Un capitolo di teoria che parla di $O(1)$ e $O(\log n)$ senza dire quanto
+costano le costanti è un capitolo che prepara ai guai. Questi ordini di
+grandezza non sono nozioni: sono il motivo per cui certi progetti si fanno
+e altri no.
+
+\begin{center}\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+operazione & ordine di grandezza \\
+\midrule
+un accesso in cache L1 & $\sim$1 ns \\
+una chiamata a funzione, un confronto di chiavi & pochi ns \\
+un accesso in RAM non in cache & $\sim$100 ns \\
+una \texttt{get} nel nostro motore, tutta in RAM & decimi di µs \\
+una \texttt{put} durabile (con \texttt{fsync}) & centinaia di µs \\
+un giro di rete in localehost & decine di µs \\
+un giro di LLM & centinaia di ms (o secondi) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Da questa tabella discende una regola di progetto che tornerà in ogni
+capitolo: \textbf{il database non è mai il collo di bottiglia quando il
+client è un modello linguistico}. Fra una \texttt{get} da $0{,}1$\,µs e un
+giro di modello da $10^5$--$10^6$\,µs ci sono cinque ordini di grandezza.
+Per questo, nel capitolo~11, il problema non sarà ``il motore è lento'', ma
+``il modello non chiama il motore''. Chi non tiene a mente questa tabella
+ottimizza la parte sbagliata per mesi.
+
+\section{Dentro un file, cosa c'è davvero}
+
+Un file, per il sistema operativo, è una sequenza di byte con un nome. Per
+noi diventa un database quando decidiamo una \textbf{codifica}: come
+trasformiamo una coppia in byte e ritorno.
+
+La codifica più semplice, e la più usata dai motori log-structured, è
+questa: un \emph{record} per ogni scrittura, con un'intestazione di
+lunghezza fissa e i byte della chiave e del valore.
+
+\begin{lstlisting}
+/* il record minimo: quanto serve per rileggerlo, e niente di piu' */
+struct record {
+    uint32_t crc;        /* impronta del contenuto: se cambia, il record e' morto */
+    uint32_t chiave_len;
+    uint32_t valore_len;
+    uint8_t  corpo[];    /* chiave, poi valore: una sola allocazione     */
+};
+\end{lstlisting}
+
+Tre conseguenze, tutte importanti e tutte non ovvie la prima volta:
+
+\begin{enumerate}
+  \item \textbf{Le lunghezze vengono prima dei dati.} Per rileggere un
+        record devo sapere quanto è lungo, e la lunghezza dev'essere a
+        dimensione fissa, altrimenti non so nemmeno quanti byte leggere per
+        sapere quanto leggere.
+  \item \textbf{Un checksum rende il file verificabile.} Con il CRC in testa
+        so distinguere ``questo record è corrotto'' da ``questo record è
+        valido'': senza, un byte sbagliato è indistinguibile da un dato
+        scritto male, e il database mente in silenzio.
+  \item \textbf{Nessun puntatore, mai.} Nel file non possono esserci
+        indirizzi di memoria: al riavvio, il file viene letto in un processo
+        nuovo, in un indirizzo nuovo. Un record può contenere solo
+        \emph{offset}, cioè numeri che significano ``\emph{n}-esimo byte di
+        questo file''. È un invariante del nostro motore (\texttt{[I2]}) e
+        una regola di vita per chiunque scriva formati su disco.
+\end{enumerate}
+
+\section{Perchè un agente ha bisogno di un database}
+
+Un modello linguistico, a ogni turno, riparte: legge una finestra di testo
+--- grande, ma finita --- e da lì produce la risposta. Non ha memoria oltre
+quella finestra. I tre modi per dargliela sono:
+
+\begin{enumerate}
+  \item \textbf{nel prompt} (``ecco tutto il contesto''): semplice, e
+        insostenibile --- ogni token costa denaro, latenza e attenzione;
+  \item \textbf{chiamando uno strumento} (``cerca tu''): il modello decide
+        cosa chiedere, e questo gli costa un giro e una decisione, che i
+        modelli piccoli sbagliano spesso;
+  \item \textbf{prima che chieda} (iniezione anticipata): qualcuno legge la
+        direzione in cui sta andando il lavoro e gli mette davanti le poche
+        righe che gli serviranno.
+\end{enumerate}
+
+ddbb esiste per rendere possibili la seconda e la terza, con una latenza
+che non si sente. Il resto del libro è la loro costruzione; i capitoli
+12 e 11 sono la prova che la terza funziona, e che vale più della prima.

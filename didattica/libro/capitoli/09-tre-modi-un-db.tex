@@ -1,0 +1,122 @@
+\chapter{Tre modi, un database}
+
+\epigraph{\emph{La modalità non è un'impostazione: è una promessa diversa sullo
+stesso file.}}{}
+
+\section{Perché tre modi e non uno}
+
+Per molto tempo il progetto ha avuto un solo comportamento di ricerca: per
+forma, deterministico, uguale per tutti. Poi le misure sui modelli piccoli
+hanno detto due cose in contraddizione:
+
+\begin{itemize}
+  \item i modelli piccoli \emph{non sanno usare} un catalogo ampio: ogni
+        verbo in più è una scelta in più da sbagliare;
+  \item gli stessi modelli, con la risposta già pronta, erano
+        \emph{molto} più bravi (capitolo~11).
+\end{itemize}
+
+Da qui la decisione: il database può presentarsi in tre modi diversi, ma il
+file è lo stesso. Si dichiara all'apertura (\texttt{initialize}), e il server
+si comporta di conseguenza.
+
+\begin{center}\small
+\begin{tabular}{@{}llll@{}}
+\toprule
+modo & promessa & verbi & ricerca \\
+\midrule
+\texttt{deterministico} & uguale a se stessa, sempre & tutti (14) & per forma \\
+\texttt{addestrata} & migliora coi giudizi & tutti + \texttt{giudica} & pesata \\
+\texttt{small} & tre verbi, primo colpo sicuro & tre & per forma, col valore \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Deterministico: la promessa che si può verificare}
+
+``Deterministico'' vuol dire una cosa precisa: due esecuzioni identiche danno
+la stessa classifica, \textbf{byte per byte}. Non ``simile'', non ``in
+genere''. Il banco lo verifica confrontando due risposte serializzate: se
+differiscono di un carattere, il gate si chiude.
+
+Perché questa promessa vale qualcosa: un agente che ripete un turno dopo un
+errore deve poter contare sul fatto che la memoria risponda uguale. Un
+database che cambia idea fra due chiamate rende impossibile distinguere ``il
+modello ha sbagliato'' da ``la memoria ha cambiato risposta''.
+
+Nessun orologio, nessun ordine casuale, nessun fattore hash che cambi fra
+processi. L'ordine è definito dal contratto: confidenza decrescente, poi
+chiave più corta, poi byte. Sembra pedanteria; è ciò che rende misurabile
+tutto il resto.
+
+\section{Addestrata: imparare i pesi, non le risposte}
+
+Il modo \texttt{addestrata} aggiunge un verbo: \texttt{giudica}. Il client
+dice ``questa risposta era buona'' / ``questa era sbagliata'', e il motore
+aggiorna un \emph{lessico} di pesi per i token delle chiavi. Non cambia le
+chiavi, non cambia i valori, non tocca l'arena: cambia il \emph{modo di
+ordinare} i risultati.
+
+È un apprendimento piccolissimo e dichiarato:
+
+\begin{itemize}
+  \item un peso per token, aggiornato con una regola semplice (premiato se
+        compare nei risultati giudicati buoni, penalizzato altrimenti);
+  \item versione della tabella nella risposta: il client sa quando il
+        lessico è cambiato;
+  \item \texttt{dimentica}: azzera tutto e cancella la copia su disco. È il
+        verbo della privacy, e non è un dettaglio: il log dei giudizi è
+        sensibile quanto le chiavi.
+\end{itemize}
+
+Con zero giudizi, \texttt{addestrata} e \texttt{deterministico} danno la
+stessa classifica. Questa è una proprietà che il banco verifica, e non una
+frase di documentazione: la modalità nuova non deve mai peggiorare la
+vecchia prima che qualcuno le abbia insegnato qualcosa.
+
+\section{Small: tre verbi, e il valore nel primo colpo}
+
+Il modo \texttt{small} nasce dalla misura più brutale del progetto: sullo
+0,5B, con 48 task, il catalogo pieno faceva 16/48 e il catalogo ridotto a due
+verbi (di cui uno che porta il valore) ne faceva 36/48. Non perché il modello
+fosse più bravo: perché non doveva fare il secondo giro.
+
+Le regole del profilo:
+
+\begin{itemize}
+  \item tre verbi soli: \texttt{cerca}, \texttt{apri}, \texttt{ricorda};
+  \item \texttt{cerca} porta \emph{anche il valore} delle prime voci, con un
+        tetto fisso di 128 byte deciso dal layer: un modello piccolo non fa
+        il secondo salto, quindi il primo deve bastare;
+  \item i parametri che nel profilo non esistono (\texttt{valore\_max},
+        \texttt{byte\_max}) vengono \emph{rifiutati con un errore che
+        insegna}, non ignorati: ignorarli farebbe credere al modello di
+        avere il controllo che non ha.
+\end{itemize}
+
+Il limite, misurato: con un verbo solo (\texttt{cerca}) e senza \texttt{apri}
+lo 0,5B crolla a 3 contro 53 coppie appaiate. Il secondo verbo non è
+decorazione: è la differenza fra 31,67\% e 73,33\% di task risolti. La
+lezione generale --- e vale oltre questo progetto --- è che \textbf{nei
+modelli piccoli il catalogo è una scala, non un peso}: i verbi si scelgono
+misurando quale scala serve, non tagliando per fare scena.
+
+\section{Come si sceglie, e cosa non si può cambiare a caldo}
+
+Il modo si dichiara all'apertura, e resta. Non si cambia a metà sessione,
+perché un cambio a caldo renderebbe ambiguo il significato di ogni risposta
+precedente (``era small quando ho scritto questo? e chi lo sa'').
+
+La regola di casa: \textbf{il modo è parte del contratto, non un parametro di
+comodo}. Se un client vuole comportamenti diversi, apre database diversi ---
+oppure accetta che il server gli dica, con un errore, che quel verbo in quel
+modo non esiste.
+
+\begin{center}
+\fbox{\parbox{0.9\textwidth}{\small
+\textbf{Il test che tiene onesta la cosa.} Il banco apre lo \emph{stesso} db
+nei tre modi e verifica: (a) in \texttt{deterministico}, \texttt{giudica} è
+spento e lo dice; (b) in \texttt{addestrata} la risposta dichiara il modo; (c)
+in \texttt{small} la \texttt{tools/list} ha tre voci e i verbi esclusi
+rispondono con l'errore che insegna. Tre promesse, un file.}}
+\end{center}

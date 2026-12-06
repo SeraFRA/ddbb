@@ -1,0 +1,167 @@
+\chapter{Guasti e garanzie: checksum, fsync, WAL}
+
+\epigraph{\emph{Il disco non mente mai; il sistema operativo, qualche
+volta, sì.}}{}
+
+\section{I modi in cui si perde un dato}
+
+Un dato si perde in pochi modi, e vale la pena elencarli perché ognuno ha un
+rimedio diverso:
+
+\begin{enumerate}
+  \item \textbf{Il processo muore} a metà scrittura: nel file c'è mezzo
+        record.
+  \item \textbf{La macchina si spegne} mentre il sistema operativo ha ancora
+        dati in un buffer che credeva di aver scritto: il file è integro ma
+        \emph{vecchio}.
+  \item \textbf{Il disco corrompe} qualche byte: il file è completo e
+        sbagliato.
+  \item \textbf{Il programma sbaglia}: legge l'offset giusto con la chiave
+        sbagliata, o sovrascrive mentre legge.
+\end{enumerate}
+
+I primi due sono guasti di \emph{tempismo}, il terzo di \emph{integrità}, il
+quarto di \emph{logica}. I rimedi si chiamano, nell'ordine: prefisso sicuro,
+\texttt{fsync}, checksum, invariant\ldots{} e nessuno dei quattro è
+opzionale.
+
+\section{Il checksum: distinguere ``corrotto'' da ``sbagliato''}
+
+Un \textbf{CRC} (Cyclic Redundancy Check) è un'impronta calcolata sui byte di
+un record. Non serve a nascondere i dati, serve a \emph{accorgersi}. Con il
+CRC in testa al record, un byte cambiato produce un'impronta diversa, e il
+lettore può rifiutare il record invece di restituire un valore sbagliato con
+la faccia tosta.
+
+Il CRC-32 usato da zip, PNG e da mezzo mondo ha una proprietà preziosa per
+noi: si calcola in una passata, senza stato, e in C sta in dieci righe. La
+domanda giusta non è ``quanto è forte'' ma ``quanto costa'':
+
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+meccanismo & trova & costa \\
+\midrule
+CRC-32 & errori casuali, byte cambiati & una passata, pochi ns/byte \\
+hash crittografico & anche attacchi intenzionali & molto più caro \\
+nessun controllo & niente & il costo lo paga la fiducia \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Per un file locale che non deve resistere a un attaccante, il CRC-32 è la
+scelta giusta, ed è quella del progetto. La regola che ne discende è la più
+utile del capitolo: \textbf{un database deve poter dire ``questo record è
+corrotto''}. Se non lo può dire, l'unica alternativa è mentire in silenzio.
+
+\section{fsync: la differenza fra ``scritto'' e ``scritto davvero''}
+
+Quando un programma chiama \texttt{fwrite}, i byte finiscono in un buffer
+del sistema operativo, non necessariamente sul disco. È una scelta
+ragionevole: scrivere su disco costa centinaia di microsecondi, e la maggior
+parte delle scritture non ha bisogno di quella garanzia.
+
+Per un database la garanzia serve, e si compra con \texttt{fsync}: ``non
+tornare finché quei byte non sono su un supporto che sopravvive alla
+corrente''. Il prezzo è il numero più importante del capitolo, misurato dal
+banco \texttt{misura\_fsync} del repository: \textbf{216 µs per una put
+durabile (p50)}, contro decimi di microsecondo per una put in RAM. Tre ordini
+di grandezza: è il costo della promessa ``sopravvive al crash''.
+
+Il che porta a una decisione di progetto che il libro ripeterà: \emph{non
+tutte le scritture meritano un fsync}. Le note di lavoro sì; le chiacchiere
+di una sessione no. Un motore che fa \texttt{fsync} su tutto è un motore che
+si sente lento senza motivo, e chi lo usa impara a non usarlo.
+
+\section{Il write-ahead log: le intenzioni prima dei fatti}
+
+C'è un ordine che rende possibile il recupero: \textbf{scrivi cosa vuoi
+fare, prima di farlo}. Questo è il \emph{write-ahead log} (WAL), il
+meccanismo che sta sotto a Postgres, SQLite, RocksDB e a qualunque sistema
+che non perde dati.
+
+Il patto è in tre righe:
+
+\begin{enumerate}
+  \item l'intenzione (``put k=v'') viene \emph{inchiostrata} nel WAL e resa
+        durevole con \texttt{fsync};
+  \item solo dopo, il motore viene toccato in memoria;
+  \item al riavvio, il WAL si riapplica sopra l'ultimo stato salvato: le
+        operazioni confermate ci sono, quelle a metà no.
+\end{enumerate}
+
+Nel repository il WAL è il capitolo~13, e il banco \texttt{demo\_wal} misura
+la cosa che conta: dopo un crash simulato, \textbf{212 record su 212}
+riapplicati, zero persi, e la coda non valida troncata (la riga che il
+motore stampa al riavvio è \texttt{[mcp] WAL: N record riapplicati, 0 byte di
+coda non valida troncati [W3]}).
+
+Il requisito che rende il replay sicuro è l'\textbf{idempotenza}: applicare
+due volte la stessa operazione deve dare lo stesso risultato di applicarla
+una volta. Un \texttt{put} lo è per natura; un ``incrementa di uno'' no, e
+va reso idempotente scrivendo nel log il \emph{valore finale}, non
+l'operazione relativa.
+
+\section{La sostituzione atomica: il trucco del rename}
+
+Come si sostituisce un file intero senza che, in mezzo, esista un file a
+metà? Non si sostituisce: si scrive un file nuovo con un altro nome, si
+forza il disco, e poi si fa un \texttt{rename}. Il \texttt{rename} è
+atomico per il sistema operativo: o vedi il vecchio, o vedi il nuovo, mai un
+ibrido.
+
+\begin{enumerate}
+  \item scrivi \texttt{db.pdb.tmp};
+  \item \texttt{fflush} + \texttt{fsync} del file temporaneo;
+  \item \texttt{rename("db.pdb.tmp", "db.pdb")};
+  \item (idealmente) \texttt{fsync} della \emph{directory}, per rendere
+        durevole il rename stesso.
+\end{enumerate}
+
+È lo stesso schema che usano gli editor di testo seri e i sistemi di
+configurazione: non è un vezzo, è l'unico modo di avere ``o tutto o
+niente'' senza un filesystem transazionale.
+
+\section{La morte esplicita: tombstone e cancellazione}
+
+Cancellare in un log non significa togliere byte (l'immutabilità lo vieta):
+significa scrivere un record che dice ``questa chiave, da qui in poi, non
+c'è più''. È la \textbf{tombstone}, la lapide.
+
+Due conseguenze pratiche, che nel motore sono contratti:
+
+\begin{itemize}
+  \item una tombstone \emph{vince} sul record precedente anche se il record
+        precedente è più ``ricco'': la storia è ordinata, conta l'ultimo;
+  \item una tombstone può essere \textbf{rimossa} solo dopo che la
+        compattazione l'ha trasformata in assenza. Prima, toglierla fa
+        risorgere il dato: il classico ``fantasma'' dei database
+        distribuiti.
+\end{itemize}
+
+Il nostro motore dichiara la stessa cosa in modo più brutale: la morte di
+una chiave è un \emph{evento contato}. Ogni cammino che invalida uno stato
+marca e conta nello stesso istante, in una sola funzione
+(\texttt{[I5]}, ``morte atomica''). Non esiste un posto nel codice dove una
+chiave diventa morta e il contatore non lo sa: se esistesse, il contatore
+mentirebbe, e prima o poi qualcuno ci costruirebbe sopra.
+
+\section{Il riassunto in una tabella}
+
+\begin{center}\footnotesize
+\begin{tabular}{@{}lll@{}}
+\toprule
+guasto & rimedio & costo dichiarato \\
+\midrule
+processo ucciso a metà record & prefisso sicuro & zero \\
+spenta con buffer pieni & \texttt{fsync} prima di confermare & $\sim$216 µs per put \\
+byte corrotti & CRC-32 per record & pochi ns/byte \\
+sostituzione interrotta & file temporaneo + \texttt{rename} & una copia in più \\
+operazione ripetuta & idempotenza del replay & valori, non delta \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Nessuna di queste tecniche è esotica; nessuna è opzionale. La differenza fra
+un progetto che le ha e uno che non le ha non si vede nei giorni felici: si
+vede la prima volta che la corrente va via.

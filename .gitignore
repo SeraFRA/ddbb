@@ -69,3 +69,11 @@ mcp_server-linux-wsl
 # i binari precompilati dei rilasci: si ALLEGANO al rilascio, non si
 # committano (un sorgente che si ricompila vale piu' di un blob)
 dist/
+
+# il libro: il PDF e' un derivato (si compila con una riga, vedi
+# didattica/libro/README.md) e il gate dei caratteri legge solo testo
+didattica/libro/*.pdf
+didattica/libro/*.aux
+didattica/libro/*.log
+didattica/libro/*.toc
+didattica/libro/*.out
