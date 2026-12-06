@@ -34,6 +34,16 @@ jobs:
           demo_wal misura_fsync demo_multiagente mcp_gateway demo_gateway
           ddbb_ui demo_ui
 
+      # Il rilascio compila macOS con clang, e il 6-12 quel leg e' caduto senza
+      # che potessimo leggere il log (serve un token). clang su ubuntu non e'
+      # Darwin, ma e' lo stesso COMPILATORE: se il difetto e' un warning che
+      # gcc perdona e clang no, questo passo lo prende qui, dove il log lo
+      # leggiamo.
+      - name: compila TUTTO anche con clang -Werror
+        run: |
+          clang --version | head -1
+          make CC=clang                CFLAGS="-Wall -Wextra -Wpedantic -Werror -std=c11 -D_POSIX_C_SOURCE=199309L -O2 -I."                LDLIBS="-lm"                mcp_server mcp_gateway prefetch_hook ddbb_ui demo_ui
+
       - name: il banco nudo gira (le soglie oneste vivono qui)
         run: |
           ./motore_demo
