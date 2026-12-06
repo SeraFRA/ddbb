@@ -73,6 +73,14 @@
 #define GATEWAY_CLIENTI_MAX 16
 #define GATEWAY_RIGA_MAX   ((size_t)1 << 22)   /* il filo [M1]: 4 MiB  */
 
+/* 127.0.0.1 in ordine di rete, scritto come numero e non come
+ * INADDR_LOOPBACK: quella macro non e' POSIX ma BSD, e con
+ * -D_POSIX_C_SOURCE=200809L Darwin non la dichiara mentre glibc la da'
+ * sempre. Il rilascio macOS ha scoperto il conto (implicit declaration,
+ * poi undeclared identifier): la letterale dice la stessa cosa senza
+ * chiedere permesso a nessun sistema. 0x7f000001 = 127.0.0.1. */
+#define GATEWAY_LOOPBACK   0x7f000001u
+
 typedef struct gateway gateway_t;
 
 /* --------------------------------------- helpers condivisi: il bootstrap

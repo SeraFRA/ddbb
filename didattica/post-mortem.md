@@ -521,10 +521,29 @@ banchi veri a ogni push. Il rilascio non è più l'unico posto dove scoprire
 che Darwin dichiara meno: lì costa un tag, un log da leggere (senza `gh` e
 senza token, il log lo legge l'umano) e un giro di macchina.
 
+**Secondo atto** — stesso job, giro successivo: i sei errori sono spariti
+e ne compare un settimo tipo, `use of undeclared identifier
+'INADDR_LOOPBACK'` (ripetuto sei volte, una per unità che tira dentro il
+gateway: `gateway.c:339`, `gateway_cliente.c:127`). `INADDR_LOOPBACK` non è
+POSIX, è **BSD**: Darwin la dichiara in `<netinet/in.h>` solo fuori dal
+regime `_POSIX_C_SOURCE`, glibc la dà sempre. Stessa forma del primo
+difetto — una comodità del sistema di casa presa per standard — ma su una
+macro invece che su una funzione, e su un file che il primo giro non aveva
+nemmeno raggiunto.
+
+Rimedio: `GATEWAY_LOOPBACK` in `gateway.h`, cioè `0x7f000001u`, con la
+ragione scritta accanto; `htonl()` di una letterale dice 127.0.0.1 senza
+chiedere permesso a nessun header. E, per non pagare due giri per due
+simboli, il job `darwin` ora compila con `make -k`: una corsa rossa mostra
+**tutte** le negazioni insieme. Il primo giro aveva mostrato un simbolo
+alla volta perché `make` si fermava al primo modulo che non compilava.
+
 Lezione: **un livello dichiarato è un contratto come gli altri, e un
 contratto che il compilatore di casa non può violare non è un gate — è una
 convinzione.** Il secondo sistema operativo costa un minuto di CI e vale
-tutti i "funziona da me" che non abbiamo mai fatto.
+tutti i "funziona da me" che non abbiamo mai fatto. Lezione nella lezione:
+**un gate va fatto parlare tutto prima di tornare a casa** — `-k` non è
+pigrizia, è la differenza tra un errore per giro e un elenco per giro.
 
 ---
 
