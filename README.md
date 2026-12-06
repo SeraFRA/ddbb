@@ -98,6 +98,11 @@ In `small` an excluded verb answers an **error that teaches** its twin (`get` �
 decision: a fixed 128-byte ceiling, always declared. Why: on the 0.5B, one verb
 solves 38 tasks where two solve 88 — a catalog is a ladder, not a weight.
 
+The verb names are Italian, and the wire takes an English alias for each of them
+(`search` for `cerca`, `open` for `apri`, `write` for `put`): same payload, same
+limits, same error. The catalogue itself never advertises an alias — see
+[docs/verbs.md](docs/verbs.md#english-aliases).
+
 ## Contracts, not slogans
 
 - **[I7] every live entry IS the current version of its key** — every death

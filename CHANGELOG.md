@@ -14,6 +14,37 @@ mai quella di un LLM.
 
 ## [Unreleased]
 
+- **`come_vive`: la carta d'identita' di una chiave** (6-12). L'analogo di
+  `OBJECT ENCODING` per un motore che non ha encoding ma ha un record:
+  stato (`viva` | `assente` | `scaduta_non_sepolta`), dove sta il record
+  (regione ordinata o giovane), byte veri (header 24 + chiave + valore),
+  byte della firma, quota dell'arena viva e cosa direbbe il bloom. La
+  diagnosi e' la risposta: una chiave assente ha la sua carta, e una
+  scaduta non ancora sepolta si VEDE. Il motore la espone con
+  `motore_carta` [I13]; e' read-only fino a non contare le sonde del
+  bloom, perche' una diagnosi che cambia cio' che misura non serve.
+  Verbo di servizio: risponde in ogni modo e non sta in `tools/list`.
+  Nel banco, il gate [I13] ha trovato un bug vero: `JBUF_LIT` con un
+  ternario legge `sizeof(char*)` byte e si portava dietro il vicino di
+  memoria (il literal `true` seguito dai byte del vicino) — tre
+  ternari tolti, il payload ora e'
+  JSON valido.
+
+- **Gli alias inglesi dei verbi** (6-12). I nomi restano italiani, il filo
+  accetta anche `search`, `open`, `write`, `remember`, `forget`, `judge`,
+  `encoding` e gli altri: risolti PRIMA di tutto il resto, quindi un alias
+  eredita le regole del verbo canonico (stessa risposta byte per byte, e
+  l'errore che insegna del profilo: `write` in small porta a `ricorda`).
+  Non si annuncia in `tools/list` — in small ogni parola elencata e' un
+  token per turno, e il catalogo resta una faccia sola. Un nome inventato
+  resta `-32602`. Gate [M21]: risposta identica a byte, alias nel profilo
+  giusto, tre voci in small, e il verbo canonico invariato.
+
+- **Il costo di ogni verbo, dichiarato** (6-12). `docs/verbs.md` porta la
+  `Time complexity` accanto a ogni verbo, stile `redis.io/commands`: e'
+  l'altra meta' del contratto, perche' sapere quando NON chiamare conta
+  quanto saper chiamare. `docs/engine.md` racconta la carta d'identita'.
+
 - **Il manuale tecnico in inglese: `docs/`, nove pagine, zero racconto**
   (6-12). La documentazione che mancava a chi arriva da fuori e non vuole
   il percorso didattico: `docs/engine.md` (arena, indice a offset, anello

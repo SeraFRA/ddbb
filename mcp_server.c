@@ -1876,6 +1876,97 @@ static int tool_salva(mcp_t *s, const jval_t *arg, jbuf_t *out)
  * Il CONTEGGIO indipendente [I7] viaggia accanto al contatore dichiarato:
  * e' l'unico modo perche' chi guarda veda la divergenza invece di
  * ereditarne una delle due meta'. */
+/* [I13][M22] come_vive: la carta d'identita' di una chiave, l'analogo
+ * del `OBJECT ENCODING` di Redis per un motore che non ha encoding ma ha
+ * un RECORD.
+ *
+ * Perche' un verbo e non un campo di `tutto_di`: la diagnosi ha un
+ * pubblico diverso. Chi legge un valore vuole il valore; chi chiede come
+ * una chiave VIVE sta cercando un guasto (una sepoltura pigra, un bloom
+ * stantio, una firma che non c'e', un record che pesa troppo). Sono due
+ * domande, e mescolarle vorrebbe dire pagare la diagnosi a ogni lettura.
+ *
+ * VERBO DI SERVIZIO [M18]: risponde in ogni modo e non compare in
+ * tools/list. Non e' un verbo del modello, e' il verbo di chi guarda -
+ * la stessa regola di `metriche`.
+ *
+ * ONESTA': una chiave assente ha la sua carta lo stesso, e se il bloom la
+ * dichiara presente lo dice, perche' quella e' una falsa positiva
+ * (0,777% misurato) o un filtro stantio [I9] - e tacerlo sarebbe
+ * nascondere proprio il dato che si cercava. */
+static int tool_come_vive(mcp_t *s, const jval_t *arg, jbuf_t *out)
+{
+    size_t kl = 0;
+    const char *chiave = arg_stringa(out, arg, "chiave", &kl);
+    if (!chiave)
+        return 1;
+    motore_carta_t c;
+    if (motore_carta(s->mo, chiave, kl, &c) != MOTORE_OK) {
+        payload_errore(out, -32603,
+                       "i derivati sono stantii e non si riparano: la"
+                       " carta non sarebbe vera");
+        return 1;
+    }
+    JBUF_LIT(out, "{\"chiave\":\"");
+    jbuf_testo(out, chiave, kl);
+    JBUF_LIT(out, "\",\"stato\":\"");
+    if (c.stato == MOTORE_CARTA_VIVA)
+        JBUF_LIT(out, "viva");
+    else if (c.stato == MOTORE_CARTA_SCADUTA)
+        JBUF_LIT(out, "scaduta_non_sepolta");
+    else
+        JBUF_LIT(out, "assente");
+    JBUF_LIT(out, "\",\"bloom\":");
+    if (c.bloom)
+        JBUF_LIT(out, "true");
+    else
+        JBUF_LIT(out, "false");
+    JBUF_LIT(out, ",\"tick\":");
+    jbuf_num(out, (double)motore_adesso(s->mo));
+    if (c.stato == MOTORE_CARTA_ASSENTE) {
+        if (c.bloom)
+            JBUF_LIT(out, ",\"nota\":\"il bloom lo dichiara PRESENTE ma la"
+                         " chiave non c'e': falsa positiva (0,777% misurato)"
+                         " o filtro stantio fino alla prossima"
+                         " ricomposizione [I9]\"");
+        JBUF_LIT(out, "}");
+        return 0;
+    }
+    JBUF_LIT(out, ",\"dove\":\"");
+    if (c.ordinata)
+        JBUF_LIT(out, "ordinata");
+    else
+        JBUF_LIT(out, "giovane");
+    JBUF_LIT(out, "\",\"nato\":");
+    jbuf_num(out, (double)c.nato);
+    JBUF_LIT(out, ",\"ttl\":");
+    jbuf_num(out, (double)c.ttl);
+    JBUF_LIT(out, ",\"scadenza\":");
+    jbuf_num(out, (double)c.scadenza);
+    JBUF_LIT(out, ",\"firma\":");
+    if (c.firma)
+        JBUF_LIT(out, "true");
+    else
+        JBUF_LIT(out, "false");
+    JBUF_LIT(out, ",\"byte\":{\"header\":24,\"chiave\":");
+    jbuf_num(out, (double)c.chiave_len);
+    JBUF_LIT(out, ",\"valore\":");
+    jbuf_num(out, (double)c.valore_len);
+    JBUF_LIT(out, ",\"record\":");
+    jbuf_num(out, (double)c.byte_record);
+    JBUF_LIT(out, ",\"firma\":");
+    jbuf_num(out, (double)c.byte_firma);
+    JBUF_LIT(out, ",\"arena_mille\":");
+    jbuf_num(out, (double)c.arena_mille);
+    JBUF_LIT(out, "}");
+    if (c.stato == MOTORE_CARTA_SCADUTA)
+        JBUF_LIT(out, ",\"nota\":\"il TTL l'ha uccisa: la sepoltura avviene"
+                     " alla prima lettura che la incontra [I3], o al"
+                     " prossimo avanza\"");
+    JBUF_LIT(out, "}");
+    return 0;
+}
+
 static int tool_metriche(mcp_t *s, const jval_t *arg, jbuf_t *out)
 {
     (void)arg;                            /* nessun ordine: solo lettura */
@@ -2954,6 +3045,66 @@ static int servito(const mcp_t *s, const char *nome)
     return (profili_di(nome) & bit_del_modo(s)) != 0;
 }
 
+/* [M21] GLI ALIAS INGLESI: un nome inglese, un verbo di casa.
+ *
+ * Perche' esiste: i verbi hanno nomi italiani, e chi arriva da fuori
+ * scrive `search` senza aver letto niente. Rifiutarlo sarebbe un errore
+ * che insegna, ma costerebbe un giro al modello e una spiegazione a chi
+ * prova il prodotto: qui il nome inglese E' il verbo, e nessun catalogo
+ * cambia (tools/list resta quello del profilo, una faccia sola).
+ *
+ * Perche' NON e' un secondo nome nel catalogo: due voci che elencano lo
+ * stesso verbo raddoppierebbero il lessico che [S7]/[M17] difendono, e in
+ * small ogni parola annunciata e' un token per turno. L'alias si accetta
+ * e non si annuncia: chi lo sa lo usa.
+ *
+ * La risoluzione avviene PRIMA di tutto il resto, quindi l'alias eredita
+ * esattamente le regole del verbo canonico — compreso l'errore che
+ * insegna del profilo (`write` in small porta a `ricorda`, perche' porta
+ * a `put` e `put` ha il suo gemello). Un alias non e' una scorciatoia con
+ * regole proprie: e' lo stesso verbo con un altro nome.
+ */
+typedef struct {
+    const char *alias;
+    const char *verbo;
+} alias_t;
+
+static const alias_t ALIAS[] = {
+    { "search",   "cerca" },
+    { "find",     "cerca" },
+    { "ask",      "chiedi" },
+    { "peek",     "sbircia" },
+    { "describe", "tutto_di" },
+    { "open",     "apri" },
+    { "read",     "apri" },
+    { "remember", "ricorda" },
+    { "write",    "put" },
+    { "delete",   "del" },
+    { "range",    "intervallo" },
+    { "exists",   "presente" },
+    { "advance",  "avanza" },
+    { "save",     "salva" },
+    { "metrics",  "metriche" },
+    { "forget",   "dimentica" },
+    { "judge",    "giudica" },
+    { "encoding", "come_vive" },
+};
+
+#define N_ALIAS (sizeof ALIAS / sizeof ALIAS[0])
+
+/* il nome canonico di un verbo: l'alias se c'e', se' stesso altrimenti.
+ * Non alloca e non copia: torna un puntatore a una stringa statica o al
+ * nome del chiamante. */
+static const char *verbo_canonico(const char *nome)
+{
+    if (!nome)
+        return NULL;
+    for (size_t i = 0; i < N_ALIAS; i++)
+        if (strcmp(ALIAS[i].alias, nome) == 0)
+            return ALIAS[i].verbo;
+    return nome;
+}
+
 /* [M18] I VERBI DI SERVIZIO: rispondono in OGNI modo e non compaiono in
  * tools/list. `prefill` e' del BANCO, non del modello: il braccio del
  * prefill lo chiama per costruire il pacco, e in small un quarto verbo
@@ -2965,7 +3116,8 @@ static int servito(const mcp_t *s, const char *nome)
  * e' esattamente cio' che [M17] chiama bugia quando il padrone e' il
  * modello — qui il padrone e' il banco, e il silenzio nella lista e'
  * dichiarato qui sopra, non scoperto da chi legge il catalogo. */
-static const char *const SERVIZIO[] = { "prefill", "metriche" };
+static const char *const SERVIZIO[] = { "prefill", "metriche",
+                                        "come_vive" };
 #define N_SERVIZIO (sizeof SERVIZIO / sizeof SERVIZIO[0])
 
 static int di_servizio(const char *nome)
@@ -3420,6 +3572,21 @@ static const tool_t CATALOGO[] = {
   "{\"type\":\"object\",\"properties\":{}}",
   tool_metriche },
 
+{ "come_vive",
+  "LA CARTA D'IDENTITA' DI UNA CHIAVE: come vive dentro l'arena. Dove sta"
+  " il suo record (regione ordinata o giovane), quanto pesa davvero (header"
+  " + chiave + valore), quanto pesa il suo derivato semantico, se il bloom"
+  " lo dichiara presente e che quota dell'arena viva occupa. Una chiave"
+  " ASSENTE ha la sua carta lo stesso (\"assente\"), e una SCADUTA ma non"
+  " ancora sepolta si vede come \"scaduta_non_sepolta\": la diagnosi e' la"
+  " risposta, e una lettura che la consumasse cancellerebbe la prova."
+  " READ-ONLY: non scrive, non muove l'orologio, non conta sonde. Verbo di"
+  " SERVIZIO: risponde in ogni modo e non compare in tools/list (non e' un"
+  " verbo del modello, e' il verbo di chi guarda).",
+  "{\"type\":\"object\",\"properties\":{\"chiave\":{\"type\":\"string\"}},"
+  "\"required\":[\"chiave\"]}",
+  tool_come_vive },
+
 { "prefill",
   "Il PACCO del braccio prefill: le chiavi che ti serviranno in questo "
   "turno, coi loro VALORI, pronte da usare senza un secondo giro. E' una "
@@ -3775,7 +3942,8 @@ int mcp_gestisci(mcp_t *s, const char *richiesta, size_t len,
             JBUF_LIT(&b, "}");           /* chiude il root: il post
                                              mortem del banco lo conta */
         } else if (strcmp(metodo, "tools/call") == 0) {
-            const char *nome = json_str(json_get(params, "name"), NULL);
+            const char *nome = verbo_canonico(
+                json_str(json_get(params, "name"), NULL));
             const jval_t *args = json_get(params, "arguments");
             const tool_t *t = trova_tool(s, nome);
             if (!t && escluso_dal_profilo(s, nome)) {

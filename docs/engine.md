@@ -143,6 +143,20 @@ thing the rest of the code believes, and a stale counter would turn every
 The walk is O(arena), so `audit` and `metriche` are *looking* verbs, not tight
 loop verbs. That trade is stated in the tool description the model reads.
 
+## The identity card of a key
+
+`motore_metriche` looks at the whole arena; `motore_carta(m, chiave, klen, &c)`
+looks at one key and reports `stato` (absent, alive, expired-but-not-buried),
+`ordinata` (sorted region or young), `nato`/`ttl`/`scadenza`, the exact byte
+cost (`24 + chiave + valore`), the bytes of its similarity signature, and
+`arena_mille`, its share of the live arena.
+
+It is the engine's `OBJECT ENCODING`. Two properties make it trustworthy:
+`MOTORE_OK` means *"I looked"*, not *"it exists"* — absence is a value, not an
+error — and it is read-only to the point of not incrementing the Bloom probe
+counter, because a diagnosis that perturbs what it measures is a bug with a
+tutorial attached. The `come_vive` verb is its only door.
+
 ## The error vocabulary
 
 Six codes, and they mean what they say:
