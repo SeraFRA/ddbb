@@ -152,6 +152,9 @@ didattica/           the educational path (closed), the story, and the book
 
 ## Where to read more
 
+- **[docs/](docs/README.md)** (English) — the reference manual, layer by layer:
+  the engine, the on-disk format, the wire, every verb, the three modes, the
+  prefetcher, the gateway, the Python client. No story, no teaching path.
 - **[BENCHMARK.md](BENCHMARK.md)** (English) — every number: the engine's
   microseconds, gBench on three models, the byte economy, the pack, the census of
   our own use, and what none of it proves.

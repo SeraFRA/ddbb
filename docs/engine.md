@@ -1,0 +1,169 @@
+# The engine
+
+`motore.h` is the whole promise; `motore.c` is one translation unit, one
+thread, no locks, no allocation per read. Everything the rest of the project
+does — MCP verbs, the gateway, the viewer, the prefetcher — is built on the
+five calls below and cannot see inside the handle.
+
+```c
+motore_t *motore_apri(void);                     /* empty engine             */
+int       motore_put(m, chiave, klen, valore, vlen, ttl);
+const uint8_t *motore_get(m, chiave, klen, &vlen);   /* value or NULL        */
+int       motore_del(m, chiave, klen);               /* ERR_MANCA if absent  */
+size_t    motore_intervallo(m, da, a, k_max, out, &totali, &passi);
+```
+
+## The shape of a key in RAM
+
+One flat `uint8_t` arena holds **variable-length records back to back**. Each
+record is a 24-byte header followed by the key bytes and the value bytes:
+
+| Offset | Size | Field |
+| --- | --- | --- |
+| 0 | 4 | flags; the top bit of the birth field is the dead (tombstone) bit |
+| 4 | 4 | key length |
+| 8 | 4 | value length |
+| 12 | 4 | `ttl` in ticks (`0` = forever) |
+| 16 | 4 | birth tick (`nato`), with the dead bit folded in |
+| 20 | 4 | CRC-32 over bytes `0..19` **and** the key and value payload |
+| 24 | `klen` | key bytes |
+| 24+`klen` | `vlen` | value bytes |
+
+Nothing outside the arena owns key or value bytes. The arena is one
+`realloc`-able block, so a read costs a pointer plus a length, and no syscall:
+**exact `get` measures p50 2.1 µs / p99 2.3 µs on the wire**, 0.10 µs in
+process.
+
+The cost of that choice is that every pointer the engine hands out (an
+`apri`, an `intervallo` batch) is valid only until the next write that grows
+the arena. That is documented in `motore.h` and honoured by every caller: the
+MCP layer copies into its own buffer before it answers.
+
+## The index holds offsets, never pointers
+
+A second structure — an open-addressing hash table — stores, per key, the
+**offset** of the record inside the arena plus its length. That is the whole
+reason the arena can be moved by `realloc`, sorted by compaction, or reloaded
+from disk without touching a single pointer.
+
+Lookup is: hash the key, probe, compare `klen` bytes, return the value slice.
+Deletion does not free bytes: it sets the dead bit, increments `n_tomb` and
+`spazzatura`, and folds the death into the timing wheel in the *same*
+function (atomic death — a key is never half-alive). The tombstone keeps the
+key bytes so a later `put` of the same key has a slot to overwrite, and so
+the "was it here?" question stays answerable.
+
+## The ordered region, and why ranges work at all
+
+An index of offsets answers exact lookups; `intervallo` needs *order*. The
+arena is kept as two regions:
+
+- a **sorted region** — records in ascending key order, the result of the
+  last compaction;
+- a **young region** — records written since, in birth order, because sorting
+  on every `put` would cost O(n).
+
+`motore_intervallo` walks the sorted region with a binary search and steps
+forward while the key is `<= a` (the fence steps, reported as `passi_seek`),
+then scans the young region linearly. A range query on 50 000 keys therefore
+costs `log n` steps plus the number of hits, and the young region's growth is
+what puts pressure back on `salva`.
+
+## Bloom: the cheap “certainly not”
+
+A bit array answers `motore_presente` with two possible verdicts:
+
+- `0` — **certainly not there** (no false negatives on live keys, ever);
+- `1` — **probably there**; deleted keys keep answering `1` until the next
+  compaction, because a Bloom filter cannot remove a bit.
+
+The measured false-positive rate is **0.777 %** against a theoretical 0.82 %;
+`presente` batches up to 256 keys per call so a model can decide *whether* a
+`get` is worth the round trip. This is a filter, never an index, and the layer
+says so in the verb's description.
+
+## Expiry: a ring, not a scan
+
+The clock belongs to the caller [I8]: the engine has no wall clock, and time
+moves only when someone calls `motore_avanza(adesso)` with an **absolute**
+tick. A timing wheel of 4 096 slots holds expiry reservations; each `put`
+with `ttl > 0` links the record into slot `(nato + ttl) % 4096`. Advancing the
+clock pops the slots it crosses and buries the entries in batch — 20 000
+expiries in one tick cost 0.1 ms. A `ttl` greater than the window is refused
+with `MOTORE_ERR_TTL` rather than silently shortened.
+
+Semantics are inclusive: born at `t` with `ttl T`, dead when `now >= t + T`.
+Lazy burial [I3] means a reader may still meet an expired entry it is the
+first to notice; it buries it and reports it as absent, so the answer never
+depends on who looked first.
+
+## Similarity: signatures, one derivation
+
+Each record can carry a **signature**: positional bigram hashes plus a MinHash
+sketch, kept in a side table that the record references by offset (never a
+pointer, never a copy of the key). `motore_chiedi` computes the query's
+signature with the *same* function that built the stored one, compares with
+Jaccard, and returns the top-k with a **declared confidence**.
+
+Two consequences, both intentional:
+
+- there is a single derivation function for signatures, so a stored signature
+  and a query signature can never disagree about how text is normalized;
+- the similarity is syntactic. It absorbs a one-character typo, a case change,
+  a different separator, a missing namespace; it does not absorb a synonym.
+  The confidence is the honest measurement of that, exported as a number.
+
+The exact key short-circuits similarity: hit → confidence `1.0`. That `1.0` is
+therefore a signature in both senses — if you see it, the key was exact.
+
+## Compaction: the one garbage collector
+
+`motore_compatta` is the only routine that reorganises memory. It
+
+1. walks the arena, drops tombstones and expired records (`spazzatura` → 0),
+2. **sorts the survivors by key**, which is what makes the sorted region and
+   the fence cheap,
+3. rebuilds *every* derived structure from the survivors: index, ordered
+   region, Bloom filter, timing wheel, signatures.
+
+Step 3 is the invariant [I1]/[I9] in practice: derived data is rebuilt from a
+single source by a single function, so a stale filter cannot survive a
+compaction and no index can drift from the arena. It runs on `salva`, on
+reload, and when the arena hits its safety ceiling. Reloading 50 000 keys from
+disk takes 64 ms including the rebuild.
+
+## The audit, and what it costs
+
+`motore_audit` counts live entries by walking the arena and compares that
+number with the internal counter. Equal → `coerente: true`. Divergent →
+`coerente: false`, and you should not trust the data: the counter is the
+thing the rest of the code believes, and a stale counter would turn every
+"not found" into a lie.
+
+The walk is O(arena), so `audit` and `metriche` are *looking* verbs, not tight
+loop verbs. That trade is stated in the tool description the model reads.
+
+## The error vocabulary
+
+Six codes, and they mean what they say:
+
+| Code | Value | Meaning |
+| --- | --- | --- |
+| `MOTORE_OK` | 0 | done |
+| `MOTORE_ERR_MEMORIA` | -1 | allocation failed |
+| `MOTORE_ERR_PIENO` | -2 | arena at its safety ceiling (65 536 live keys) |
+| `MOTORE_ERR_MANCA` | -3 | key absent, on delete or read-death |
+| `MOTORE_ERR_IO` | -4 | the file said no |
+| `MOTORE_ERR_FORMATO` | -5 | the bytes on disk are not `PDB1` |
+| `MOTORE_ERR_TTL` | -6 | `ttl` beyond the ring's window |
+
+## Design borders, kept on purpose
+
+- **Single thread, no locks.** The owner model (one process owns one file)
+  makes concurrency a file-level question, not a mutex question.
+- **No wall clock.** Every time-dependent behaviour is testable because the
+  test moves the clock.
+- **No SQL, no schema, no query planner.** Keys are byte strings; ranges are
+  prefix ranges.
+- **No dependency outside libc/libm.** `strumenti/prova-leggerezza.py` reads the
+  binary's sonames on every push and fails if another library appears.
