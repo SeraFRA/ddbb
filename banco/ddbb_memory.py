@@ -96,6 +96,21 @@ TOOL_LETTURA_MINI = ["cerca"]
 #: cosi' due corse sono davvero lo stesso banco su due mondi diversi.
 SEME = int(os.environ.get("DDBB_SEME", "20261129"))
 
+#: quanti task PER TIPO (password, rinnovi, contatti). Il default 16 e' quello
+#: delle fasi 5-8: 48 task in tutto, e i fatti restano i 100 di sempre —
+#: alzarlo non tocca il banco, lo ALLARGA (DDBB_TASK_PER_TIPO=40 -> 120 task).
+#: Serve alla potenza statistica: con 48 task il confronto appaiato
+#: `prefill` contro `context-full` ha una potenza di 0,39 a un effetto del
+#: 12,5%; a 120 task (30 coppie discordanti attese al tasso misurato del 25%)
+#: la potenza arriva a 0,80. Il numero e' dichiarato, non aggiustato dopo.
+TASK_PER_TIPO = int(os.environ.get("DDBB_TASK_PER_TIPO", "16"))
+
+#: il tetto dei fatti per tipo: e' quel che c'e' nel mondo del banco. Chiedere
+#: piu' task dei fatti disponibili non inventa dati — si ferma al tetto e lo
+#: dice (una put in piu' non c'e', e un task su un fatto assente misurerebbe
+#: il silenzio del motore, non la memoria).
+FATTI_PER_TIPO = 40
+
 
 MODI = ("deterministico", "addestrata", "small")
 
@@ -213,7 +228,11 @@ def _genera_fatti() -> List[Tuple[str, str]]:
         pwd = "".join(rng.choice(consonanti if i % 2 == 0 else vocali)
                       for i in range(8))
         fatti.append((f"secrets/password-{s}", pwd))
-    abbonamenti = servizi[:30]  # 30 date di rinnovo
+    # le fasi 5-8 hanno misurato 30 rinnovi e 30 contatti: con 16 task per
+    # tipo bastano e avanzano. Un banco piu' largo (DDBB_TASK_PER_TIPO > 30)
+    # ha bisogno di piu' fatti per tipo, altrimenti i task si esauriscono
+    # prima dei fatti (e `rng.sample` non puo' pescarne 40 su 30).
+    abbonamenti = servizi[:max(30, min(TASK_PER_TIPO, FATTI_PER_TIPO))]
     for s in abbonamenti:
         mese = rng.randint(1, 12)
         giorno = rng.randint(1, 28)
@@ -225,9 +244,16 @@ def _genera_fatti() -> List[Tuple[str, str]]:
                "sara-haddad", "dmitri-volkov", "emma-jones", "hiro-sato",
                "nadia-cherif", "felix-keller", "ana-costa", "tariq-aziz",
                "beatrice-moreau", "viktor-novak", "amina-diallo", "sean-murphy",
-               "chiara-bianchi", "ravi-patel"]
+               "chiara-bianchi", "ravi-patel",
+               # le dieci in coda servono al banco largo: appese IN FONDO
+               # perche' i primi trenta nomi sono la fixture delle fasi 5-8,
+               # e cambiarne l'ordine cambierebbe i semi di quelle corse
+               "ines-torres", "kwame-asante", "lea-fontaine",
+               "nikolai-ivanov", "runa-berg", "sami-elias",
+               "tomoko-ishii", "ulrike-schmidt", "victor-huaman",
+               "wanda-nowak"]
     domini = ["gmail.com", "outlook.com", "proton.me", "fastmail.com", "hey.com"]
-    for p in persone:  # 30 email
+    for p in persone[:max(30, min(TASK_PER_TIPO, FATTI_PER_TIPO))]:  # 30 email
         nome = p.split("-")[0]
         dom = rng.choice(domini)
         fatti.append((f"contacts/{p}-email", f"{nome}.{p.split('-')[1]}@{dom}"))
@@ -235,20 +261,23 @@ def _genera_fatti() -> List[Tuple[str, str]]:
 
 
 def _genera_task(fatti: List[Tuple[str, str]], rng: random.Random) -> List[Dict[str, Any]]:
-    """48 task (16 per tipo), accoppiati: ogni task corre nei DUE bracci."""
+    """TASK_PER_TIPO task per tipo (default 16 -> 48), accoppiati: ogni task
+    corre in TUTTI i bracci. I task si pescano dai fatti, quindi il tetto e'
+    FATTI_PER_TIPO per tipo, e chiedere piu' di quel che c'e' si ferma."""
+    per_tipo = min(TASK_PER_TIPO, FATTI_PER_TIPO)
     pwd = [(k, v) for k, v in fatti if k.startswith("secrets/")]
     sub = [(k, v) for k, v in fatti if k.startswith("subscriptions/")]
     con = [(k, v) for k, v in fatti if k.startswith("contacts/")]
     task = []
-    for k, v in rng.sample(pwd, 16):
+    for k, v in rng.sample(pwd, per_tipo):
         svc = k.split("password-")[1]
         task.append({"q": f"What is the password for my {svc} account?",
                      "gold": v, "cat": "password"})
-    for k, v in rng.sample(sub, 16):
+    for k, v in rng.sample(sub, per_tipo):
         svc = k.split("subscriptions/")[1].split("-renewal")[0]
         task.append({"q": f"When does my {svc} subscription renew?",
                      "gold": v, "cat": "renewal"})
-    for k, v in rng.sample(con, 16):
+    for k, v in rng.sample(con, per_tipo):
         nome = k.split("contacts/")[1].split("-email")[0].replace("-", " ")
         task.append({"q": f"What is {nome}'s email address?",
                      "gold": v, "cat": "contact"})

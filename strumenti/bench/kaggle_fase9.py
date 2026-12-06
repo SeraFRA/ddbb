@@ -1,32 +1,43 @@
 # =====================================================================
-# ddbb - FASE 9 su KAGGLE (K2: la seconda corsa, con un altro seme)
+# ddbb - FASE 9 su KAGGLE (K2 + potenza: seme nuovo E 120 task, sullo 0.5B)
 #
-# PERCHE' QUESTA FASE ESISTE
-#   didattica/preregistrazione.md, criterio K2: "48 task e una corsa sola
-#   fanno direzione, non prova. Una vittoria si dichiara tale solo se una
-#   seconda corsa, con seme diverso, va nello stesso verso. Altrimenti la
-#   parola nel README e' instabile."
-#   La fase 7 ha dato all'1.5B ddbb 95,83 contro il contesto pieno 83,33:
-#   sei task sopra, su 48. Con questo seme si rifa' la stessa griglia.
+# PERCHE' QUESTA FASE ESISTE (due criteri, una corsa)
+#   K2  in didattica/preregistrazione.md: "48 task e una corsa sola fanno
+#       direzione, non prova". Serve una seconda corsa con seme diverso.
+#   POTENZA  la fase 8 ha lasciato un confronto in bilico: sullo 0.5B
+#       `prefill` fa 91,67 contro i 79,17 del contesto pieno. Appaiate per
+#       domanda sono 9 vinte contro 3 perse, McNemar p = 0,146: con 48 task
+#       la potenza a un effetto del 12,5% e' 0,39, cioe' quasi un lancio di
+#       moneta. Per averla a 0,80 servono ~30 coppie discordanti, e al tasso
+#       misurato (25%) vuol dire 120 task.
+#   Quindi: SEME 777 (scelto senza guardare i risultati) e 120 task
+#   (DDBB_TASK_PER_TIPO=40: 40 password, 40 rinnovi, 40 contatti).
 #
-# COSA CAMBIA, E COSA NO
-#   Cambia UNA cosa sola: il seme (DDBB_SEME). Restano cinque bracci, stessi
-#   modelli, stesso modo `small`, stesso righello, stesso numero di task.
-#   I fatti e le domande sono ALTRI: 'lovimico' al posto di 'bonecone', e
-#   domande nuove sulle stesse famiglie (password, rinnovi, contatti).
+# PERCHE' UN MODELLO SOLO
+#   Lo 0.5B e' l'unico modello su cui il confronto prefill/context-full e'
+#   in bilico: 1.5B e 3B hanno gia' il pacco sopra il contesto pieno. La GPU
+#   si spende dove manca la potenza, non dove serve confermare cio' che si sa.
 #
-# COME SI LEGGE (e come NON si legge)
-#   Gli assoluti NON si confrontano con le fasi 5-8: cambiano col seme, e
-#   confrontarli sarebbe il modo piu' elegante di mentire. Si confrontano i
-#   bracci DENTRO questa corsa, e si guarda il VERSO:
-#     - ddbb >= context-full all'1.5B? (in fase 7 era +6 task)
-#     - ddbb-mini >= ddbb? il verbo solo basta?
-#     - prefill >= ddbb? il ponte riparato ha cambiato il verdetto di [C1]?
-#   Se il verso cambia, la parola "instabile" va scritta nel README: e' il
-#   criterio, non un incidente.
+# COSA NON SI FA
+#   Nessun confronto con gli assoluti delle fasi 5-8: cambia il seme E cambia
+#   il numero di task, quindi i numeri non sono confrontabili — un confronto
+#   cosi' sarebbe il modo piu' elegante di mentire. I bracci si confrontano
+#   DENTRO questa corsa, e il righello resta quello: modo `small`, cinque
+#   bracci accoppiati, stessa domanda da tutte le parti, temperatura 0,
+#   hermes parser, --max-output-tokens 4096.
+#
+# COME SI LEGGE
+#   - prefill > context-full con seme diverso e 120 task: la frase "la
+#     memoria davanti alla porta batte il contesto pieno sui piccoli"
+#     diventa una vittoria dichiarabile ([C1b] chiuso).
+#   - verso opposto: era la fase 8 a essere fortunata, e si scrive. La parola
+#     "instabile" va nel README: e' il criterio, non un incidente.
+#   - ddbb-mini vs ddbb: la fase 8 ha dato 1 contro 21 coppie discordanti
+#     (p < 0,0001). Qui si vede se il seme nuovo cambia il verdetto.
 #
 # PREMESSE: GPU T4, Internet ON, una sola GPU sul piano gratuito. Tempo
-# stimato: ~90 min per i tre modelli (cinque bracci = 240 generazioni).
+# stimato: ~15 min per il modello (cinque bracci = 600 generazioni) piu' ~5
+# min di installazione e preflight; lo zip si riscrive appena la corsa finisce.
 #
 # Niente magie `!`/`%cd`: lo script e' Python valido e si compila con
 # `python -m py_compile` prima di incollarlo nei cell.
@@ -47,10 +58,15 @@ import zipfile
 import requests
 
 MODELLI = [
+    # UN modello: la potenza si compra dove il confronto e' in bilico.
     "Qwen/Qwen2.5-0.5B-Instruct",
-    "Qwen/Qwen2.5-1.5B-Instruct",
-    "Qwen/Qwen2.5-3B-Instruct",
 ]
+
+#: i task PER TIPO: 40 x 3 = 120 task (era 16 x 3 = 48). Il banco si allarga
+#: da una variabile d'ambiente e NON tocca la fixture a 48; i fatti diventano
+#: 120 (40 password, 40 rinnovi, 40 contatti) perche' 40 task non si pescano
+#: da 30 fatti: si misurerebbe il silenzio del motore, non la memoria.
+TASK_PER_TIPO = "40"
 
 LAVORO = os.environ.get("DDBB_LAVORO", "/kaggle/working")
 REPO = os.environ.get("DDBB_REPO", LAVORO + "/ddbb")
@@ -59,10 +75,10 @@ PLUGIN = os.environ.get("DDBB_PLUGIN", REPO + "/banco/ddbb_memory.py")
 RISULTATI = LAVORO + "/results-fase9"          # separata dalle altre fasi
 ZIP = LAVORO + "/risultati-fase9.zip"
 
-#: il commit SOTTO MISURA: contiene il verbo di servizio [M18] e i quattro
-#: bracci del plugin. Non e' `main` di oggi, e' l'albero che la preflight
-#: verifica con git rev-parse prima di ogni corsa.
-COMMIT = "f3c587d"
+#: il commit SOTTO MISURA: contiene i cinque bracci del plugin E il banco che
+#: si allarga (DDBB_TASK_PER_TIPO). Non e' `main` di oggi, e' l'albero che la
+#: preflight verifica con git rev-parse prima di ogni corsa.
+COMMIT = "DA_PINNARE"
 
 #: quanta storia portarsi dietro nel clone: il pin deve stare dentro.
 PROFONDITA = 80
@@ -131,6 +147,7 @@ if not SOLO_PREFLIGHT:
     os.environ["DDBB_MCP_BIN"] = BINARIO
     os.environ["DDBB_MCP_MODO"] = MODO
     os.environ["DDBB_SEME"] = SEME_K2
+    os.environ["DDBB_TASK_PER_TIPO"] = TASK_PER_TIPO
     # os.environ["DDBB_ANSWER_SUFFIX"] = "1"   # NO: spento in fase 4 e in
     # fase 4, altrimenti il confronto avrebbe due manopole.
 
@@ -379,8 +396,8 @@ print(f">>> preflight fase 9: DDBB_MCP_BIN={BINARIO} DDBB_MCP_MODO={MODO} "
 if COMMIT == "DA_PINNARE":
     raise SystemExit("PREFLIGHT FALLITO: COMMIT non e' pinnato — un albero "
                      "che non si sa quale sia non si misura.")
-# il plugin del clone DEVE avere i quattro bracci: se ne ha due, la corsa
-# misura la fase 5 un'altra volta e lo scopri solo a casa, dopo due ore.
+# il plugin del clone DEVE avere i cinque bracci E il banco che si allarga:
+# se ne ha due, la corsa misura la fase 5 un'altra volta, e lo scopri a casa.
 if os.path.isfile(PLUGIN):
     with open(PLUGIN, encoding="utf-8") as f:
         testo_plugin = f.read()
@@ -388,8 +405,13 @@ if os.path.isfile(PLUGIN):
         if f'"{braccio}"' not in testo_plugin:
             raise SystemExit(f"PREFLIGHT FALLITO: il plugin {PLUGIN} non "
                              f"conosce il braccio {braccio!r}: questo albero "
-                             f"misura due bracci, non quattro.")
-    print("    il plugin dichiara i quattro bracci", flush=True)
+                             f"misura meno bracci.")
+    if "DDBB_TASK_PER_TIPO" not in testo_plugin:
+        raise SystemExit("PREFLIGHT FALLITO: il plugin non conosce "
+                         "DDBB_TASK_PER_TIPO: questo albero misura 48 "
+                         "task, non 120.")
+    print("    il plugin dichiara i cinque bracci e il banco che si "
+          "allarga", flush=True)
 else:
     raise SystemExit(f"PREFLIGHT FALLITO: plugin non trovato: {PLUGIN}")
 if not SOLO_PREFLIGHT and os.path.isdir(REPO):
@@ -522,7 +544,7 @@ def riepilogo():
     non una stampa: `category_accuracy` e' il conto che gbench fa per
     braccio, e i quattro bracci hanno un nome ciascuno."""
     print("\n" + "=" * 72)
-    print("IL RIEPILOGO: quattro bracci per modello")
+    print("IL RIEPILOGO: cinque bracci, 120 task ognuno")
     print("=" * 72)
     trovati = sorted(glob.glob(RISULTATI + "/*/eval_ddbb_memory_*.json"))
     if not trovati:
@@ -556,41 +578,37 @@ def riepilogo():
         if acc["context-full"][0] is None:
             print("  ATTENZIONE: manca il braccio context-full, il confronto "
                   "non e' leggibile.")
-        print("  (seme K2: nessun confronto con le fasi 5-8; gli "
-              "assoluti cambiano col seme, i confronti sono "
-              "DENTRO questa corsa)")
+        print("  (seme K2 e 120 task: nessun confronto con gli assoluti "
+              "delle fasi 5-8, cambiano seme E numero di task; i confronti "
+              "sono DENTRO questa corsa)")
 
     print("\n" + "=" * 72)
-    print("I NUMERI CHE DECIDONO (C1, C2, K5)")
+    print("I NUMERI CHE DECIDONO (C1b, S10, K2) — dentro QUESTA corsa")
     print("=" * 72)
-    print("""Per OGNI modello, dal result JSON:
-  1. category_accuracy.prefill ....... [C1] la memoria DAVANTI alla porta,
-                                       nessun tool: se qui lo 0.5B batte il
-                                       suo ddbb (70,83% in fase 5), il collo
-                                       era la chiamata e la cura funziona.
-  2. category_accuracy.ddbb .......... il confronto (fase 5, modo small: 70,83 / 93,75 /
-                                       93,75)
-  3. category_accuracy['prefill+tools'] se il pacco AIUTA o INQUINA quando
-                                       il modello puo' ancora cercare
-  4. category_accuracy['context-full'] deve tornare la fase 5 (79.17 /
-                                       83.33 / 91.67): se non torna, il
-                                       confronto non vale e va detto
-  5. failed_requests ................. deve essere 0
+    print("""Dal result JSON, per ogni braccio: accuracy, correct, total.
+  1. prefill vs context-full ..... il confronto lasciato in bilico dalla
+                                   fase 8. Con 120 task la potenza a un
+                                   effetto del 12,5% sale da 0,39 a ~0,80:
+                                   qui il numero decide.
+  2. ddbb vs context-full ........ la memoria CHIAMATA dai tool contro il
+                                   contesto pieno, col catalogo di tre verbi.
+  3. ddbb-mini vs ddbb ........... un verbo solo basta? In fase 8 no (1
+                                   contro 21 coppie discordanti): se il seme
+                                   nuovo dice il contrario, e' instabile.
+  4. prefill+tools vs prefill .... il pacco aiuta o inquina quando il modello
+                                   puo' ancora cercare.
+  5. failed_requests ............. deve essere 0.
 
 COME SI LEGGE
-- prefill > ddbb sullo 0.5B: il muro era la CHIAMATA, non la memoria. E'
-  [C1], ed e' la ragione per cui esiste questa fase.
-- prefill < ddbb a 1.5B/3B: il pacchetto non serve dove la chiamata
-  funziona gia', e iniettarlo costa byte senza comprare task — [C2] dira'
-  che il prefill e' una cura per i piccoli, non un default.
-- prefill+tools > prefill: il pacco e' un buon punto di partenza ma non
-  basta; prefill+tools < prefill: il pacco e' sufficiente e i tool sono
-  rumore in piu' (la scoperta che cambierebbe il catalogo).
-- Tutti uguali: il pacco non tocca niente. Allora il numero da guardare e'
-  K3 (byte per task risolto), non l'accuracy.""")
-    print("\nA casa: scarica risultati-fase6.zip e mettilo in "
-          "gbench-study/colab-risultati/fase6/.")
+- prefill > context-full: la frase diventa dichiarabile ([C1b]), e il seme
+  nuovo ha fatto da controprova.
+- prefill <= context-full: la fase 8 era fortunata; si scrive, e la parola
+  "instabile" e' il risultato, non una sconfitta.
+- Il confronto appaiato (stesse domande nei cinque bracci) si fa DOPO, a
+  casa: questo pannello stampa gli assoluti, non un McNemar.""")
+    print("\nA casa: scarica risultati-fase9.zip e mettilo in "
+          "gbench-study/colab-risultati/fase9/, poi si contano le coppie "
+          "discordanti per domanda.")
     print("FINE: premi Save Version per congelare l'output per sempre.")
-
 
 riepilogo()
