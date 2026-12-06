@@ -1,0 +1,151 @@
+\chapter{L'obitorio: le tecniche che non sono entrate}
+
+\epigraph{\emph{Una tecnica esclusa col motivo scritto vale quanto una
+inclusa.}}{}
+
+Ogni progetto serio ha un cimitero di idee. Questo capitolo è il nostro, e
+serve a una cosa sola: chi legge deve poter \emph{contestare} una decisione,
+perché ne conosce il motivo. Una tecnica scartata senza motivo è un debito;
+una scartata con il motivo è una scelta.
+
+\section*{Embedding e ricerca semantica nel nucleo}
+
+\textbf{Cosa sarebbe.} Un modello (anche piccolo, 25 MB) che trasforma testo
+in vettori, e una ricerca per distanza: i sinonimi si trovano.
+
+\textbf{Perché fuori.} Tre ragioni, in ordine di peso.
+\begin{enumerate}
+  \item \textbf{Rompe la promessa di leggerezza.} Il progetto dichiara un
+        binario di 115 KB e zero dipendenze oltre libc; una rete da 25 MB
+        con il suo runtime è tre ordini di grandezza sopra.
+  \item \textbf{Rompe il determinismo.} Due esecuzioni identiche devono dare
+        la stessa classifica byte per byte; con un modello in virgola
+        mobile, la stessa classifica dipende dai pesi, dal file, dalla
+        versione.
+  \item \textbf{Non risponde ``non c'è''.} Una ricerca per distanza trova
+        sempre qualcosa: il silenzio onesto, che è il contributo più utile di
+        questo motore, sparisce.
+\end{enumerate}
+Resta un'ipotesi aperta e dichiarata: una versione ``con la rete accanto'',
+opzionale, per chi accetta i costi. Non è nel nucleo, e il nucleo non deve
+sapere che esiste.
+
+\section*{SQL}
+
+\textbf{Cosa sarebbe.} Un linguaggio di query, con un parser e un
+ottimizzatore.
+
+\textbf{Perché fuori.} Un agente non scrive query, scrive chiamate di tool.
+Il costo di un parser (e dei suoi errori) si pagherebbe per un'espressione
+che nessun client userà. La flessibilità si è ottenuta con quattordici verbi
+espliciti --- ognuno con un errore che insegna --- invece che con un
+linguaggio.
+
+\section*{Thread e concorrenza interna}
+
+\textbf{Cosa sarebbe.} Più client serviti in parallelo dentro lo stesso
+processo.
+
+\textbf{Perché fuori.} Con un solo padrone e richieste serializzate, il
+motore non ha lock, non ha race, non ha un modello di memoria da spiegare.
+Misurato: il filo costa decine di microsecondi, e un modello costa centinaia
+di millisecondi. Non c'è domanda di concorrenza interna che il profilo d'uso
+giustifichi. Se servisse, la strada è un gateway che apre più database, non
+thread nel motore.
+
+\section*{Replicazione e sincronizzazione fra nodi}
+
+\textbf{Cosa sarebbe.} Due copie del database che si tengono allineate.
+
+\textbf{Perché fuori.} Una memoria di lavoro non ha bisogno di durare per
+sempre né di essere disponibile: ha bisogno di esserci mentre il lavoro
+accade, e di essere ricostruibile. La durabilità è affidata al WAL, la
+condivisione alla lavagna. La replicazione porta con sé conflitti, ordini
+totali e storie da riconciliare: un altro prodotto, con un altro libro.
+
+\section*{\texttt{mmap} e pagine}
+
+\textbf{Cosa sarebbe.} Mappare il file in memoria e lasciare che il sistema
+operativo faccia il lavoro.
+
+\textbf{Perché fuori.} Gli errori di una mappa (SIGBUS su file troncato) non
+sono gestibili in C portabile, e il comportamento al crash non è sotto il
+nostro controllo. Con \texttt{read}/\texttt{write} espliciti si può contare
+quello che succede --- e un motore che si può contare è un motore che si può
+misurare.
+
+\section*{Indice ad albero nel percorso di lettura}
+
+\textbf{Cosa sarebbe.} Un B-tree su disco invece dell'indice hash in RAM.
+
+\textbf{Perché fuori.} Con 65\,536 chiavi, l'indice sta in memoria e la
+ricostruzione costa decine di millisecondi. L'albero diventa necessario
+quando l'indice \emph{non ci sta}: è la soglia oltre la quale questo progetto
+smette di essere la scelta giusta, e va detto invece di aggirarlo.
+
+\section*{Evizione (LRU) al posto del muro delle 65\,536 chiavi}
+
+\textbf{Cosa sarebbe.} Quando il database è pieno, buttar fuori le voci usate
+meno di recente.
+
+\textbf{Perché fuori (per ora).} L'evizione è una politica, e una politica
+sbagliata cancella dati che servono. Il muro dice ``sono pieno'': è brutale
+ma vero. Una versione futura può avere evizione \emph{solo} delle chiavi
+marcate ``sacrificabili''; non delle altre senza avviso. Sta nell'obitorio
+con questa nota, non in produzione con un'ipotesi.
+
+\section*{Il clock dentro il file (\texttt{PDB2})}
+
+\textbf{Cosa sarebbe.} Salvare il tick di sistema nel file, così i TTL
+``fra sessioni'' sopravvivono al riavvio.
+
+\textbf{Perché non ancora.} Cambia il formato su disco, e il formato è un
+contratto: si cambia solo con un loader che legge entrambe le versioni.
+Fattibile, e in lista; non gratuito, e quindi non fatto di fretta.
+
+\section*{TTL contati in sessioni o in turni}
+
+\textbf{Cosa sarebbe.} ``Questa nota vale per tre sessioni'' invece di
+``per 120 tick''.
+
+\textbf{Perché non ancora.} Vuole il clock persistente (punto precedente). La
+scelta di oggi --- tick espliciti, orologio del chiamante --- è più umile e
+più verificabile.
+
+\section*{Prompt caching come strategia}
+
+\textbf{Cosa sarebbe.} Contare sul fatto che il pacchetto iniettato resti in
+cache del provider, così costa $0{,}1\times$.
+
+\textbf{Perché non è una strategia.} Il pacchetto cambia a ogni turno (è la
+predizione della traccia!), quindi non è un prefisso stabile e non è
+cache-friendly. La documentazione dei provider conferma che la cache premia i
+prefissi ripetuti; il nostro caso è l'opposto. Il guadagno che misuriamo non
+viene dalla cache: viene dal fatto che \emph{i byte sono pochi}.
+
+\section*{La ricerca per significato ``fatta in casa'' con i giudizi}
+
+\textbf{Cosa sarebbe.} Imparare dai giudizi dell'utente non solo i pesi dei
+token (modo \texttt{addestrata}) ma vere associazioni fra parole, tipo
+``\texttt{chiave} assomiglia a \texttt{password}''.
+
+\textbf{Perché non ancora.} Richiede molto più segnale di quello che un utente
+produce in una settimana, e rischia di produrre esattamente ciò che il
+progetto evita: risposte sicure e sbagliate. Il modo \texttt{addestrata} è
+deliberatamente stupido: pesa i token, non inventa associazioni.
+
+\section*{Il benchmark come prodotto}
+
+\textbf{Cosa sarebbe.} Pubblicare il banco (gBench, i task, i modelli) come
+servizio, e vendere i numeri.
+
+\textbf{Perché fuori.} Il banco è lo strumento con cui ci convinciamo, non la
+merce. Metterlo al centro sposterebbe il progetto da ``un motore onesto'' a
+``un leaderboard'': due cose con incentive opposti.
+
+\begin{center}
+\fbox{\parbox{0.9\textwidth}{\small
+\textbf{La regola.} Ogni voce di questo capitolo può uscire dall'obitorio,
+ma solo con una misura che dice perché conviene, e con il limite nuovo
+scritto accanto. Nessuna eccezione per le idee belle.}}
+\end{center}

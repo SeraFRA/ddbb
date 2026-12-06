@@ -1,0 +1,105 @@
+\chapter{La lavagna: più agenti, un solo padrone}
+
+\epigraph{\emph{Due processi che scrivono lo stesso log non stanno collaborando:
+stanno corrompendo.}}{}
+
+\section{Il pattern, prima del codice}
+
+Nella storia dei sistemi multi-agente questo schema ha un nome vecchio:
+\textbf{blackboard} (``lavagna''). Un unico posto condiviso dove gli agenti
+leggono e scrivono; niente messaggi diretti, niente code punto-a-punto: il
+coordinamento è implicito nello stato condiviso. È l'architettura di
+Hearsay-II negli anni Settanta e, più o meno, di Linda e degli spazi di tuple
+negli anni Ottanta; ed è --- in piccolo --- il modello di Redis: un processo
+solo che possiede i dati, tanti client che parlano con lui.
+
+Il motivo per cui vince in un sistema di agenti LLM è economico: gli agenti
+sono lenti (secondi per turno) e i loro messaggi sono radi. Non serve
+parallelismo dentro il database; serve che A scriva una nota e B la veda
+\emph{subito}, senza copie da riconciliare.
+
+\section{Un solo padrone (\texttt{[I11]})}
+
+Il contratto che rende la lavagna sicura sta in una riga: \textbf{un file ha
+un solo processo che lo possiede}. Il possesso si prende creando un file di
+lucchetto (\texttt{<db>.lock}) all'apertura in scrittura; chi trova il
+lucchetto occupato esce \emph{ad alta voce} e non tocca niente.
+
+La ragione è concreta e si vede nella riga di log che il motore stampa:
+
+\begin{lstlisting}
+[I11] "banco_mcp.db" e' gia' posseduto da QUESTO processo:
+      un db, un solo padrone
+\end{lstlisting}
+
+Due padroni vivi significano due WAL che si scrivono addosso e due arene che
+si credono la verità: corruzione silenziosa, cioè il peggior guasto
+possibile. Il lucchetto tocca solo i padroni: un lettore di sola lettura
+(l'hook del prefetch, per esempio) legge sempre, senza chiedere permesso.
+
+\section{Il filo invariato (\texttt{[L3]})}
+
+Il gateway non inventa un protocollo nuovo: mette il protocollo MCP su una
+porta TCP in localehost. Un client che parla MCP da \texttt{stdio} parla MCP
+da TCP senza cambiare una riga di logica --- cambia solo il trasporto.
+
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+scelta & valore & motivo \\
+\midrule
+indirizzo & solo $127.0.0.1$ (\texttt{[L6]}) & nessuna esposizione di rete \\
+autenticazione & nessuna, dichiarata & la porta non è raggiungibile da fuori \\
+concorrenza & un processo, richieste in fila & nessun lock nel motore \\
+client massimi & 16 & oltre, il custode rifiuta \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Il prezzo del filo è misurato, ed è basso: una \texttt{get} in processo costa
+pochi microsecondi; attraverso la porta, la mediana sta in una decina di
+microsecondi e il p99 intorno alle centinaia. Su un'altra macchina e in
+un'altra sessione lo stesso banco ha stampato numeri più alti (43,99 µs in
+processo, 61,30 µs di mediana attraverso la porta): la differenza fra le due
+corse è la macchina, non il disegno. Il numero da ricordare non è la cifra
+assoluta ma il rapporto: \textbf{il filo costa un fattore piccolo, e resta
+comunque tre ordini di grandezza sotto un giro di modello}.
+
+\section{Cosa fanno gli agenti su una lavagna, davvero}
+
+Il censimento d'uso del progetto (uno strumento che conta le chiavi scritte e
+cancellate) ha prodotto il fatto più utile di tutto il capitolo: il caso
+d'uso dominante \emph{non} è la knowledge base. È:
+
+\begin{itemize}
+  \item una chiave di ``prossima sessione'' riscritta decine di volte
+        (32 riscritture nella sessione censita), cioè un \emph{handover} fra
+        turni;
+  \item note di scoperta cancellate con \texttt{del} appena entrano nel
+        repository: la memoria è lo spazio di lavoro, non l'archivio.
+\end{itemize}
+
+Su questo la lavagna aggiunge una cosa che il singolo processo non può dare:
+il \textbf{lease}, cioè un diritto di lavoro a scadenza. Due subagenti
+collegati alla stessa lavagna non devono rifare lo stesso lavoro: chi prende
+il lease su una chiave di lavoro la marca ``in corso'', e chi arriva dopo la
+vede e passa oltre. Il lease scade da solo, perché un agente che muore non
+deve bloccare la lavagna.
+
+\section{I limiti, dichiarati}
+
+\begin{itemize}
+  \item \textbf{un solo padrone per file}: scalare significa partizionare per
+        namespace o aprire più database, non aggiungere processi;
+  \item \textbf{nessuna autenticazione}: la sicurezza è l'indirizzo, e questo
+        va bene finché la lavagna è locale;
+  \item \textbf{nessuna transazione fra chiavi}: due \texttt{put} non sono
+        atomici insieme. Se servono, si scrive \emph{una} chiave che contiene
+        il pacchetto;
+  \item \textbf{un client lento rallenta gli altri} (richieste serializzate):
+        il rimedio è un timeout, non un thread.
+\end{itemize}
+
+Nessuno di questi limiti è un incidente: sono il prezzo di un sistema che
+può stare in un file, in un processo, e in un pomeriggio di lettura del
+codice.

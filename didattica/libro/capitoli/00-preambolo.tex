@@ -1,0 +1,95 @@
+\chapter*{Prima di cominciare}
+\addcontentsline{toc}{chapter}{Prima di cominciare}
+
+Questo libro racconta \textbf{ddbb}, un motore di memoria per agenti
+artificiali: un piccolo database in C che sta in un file, si chiama da un
+programma o da un modello linguistico, e serve a far ricordare qualcosa a
+chi, per costruzione, non ricorda niente oltre la propria finestra di
+contesto.
+
+Il libro ha due lettori in mente, e non è una gentilezza retorica.
+
+\begin{itemize}
+  \item \textbf{Chi programma ma non ha mai scritto un database.} La Parte~I
+        costruisce da zero le idee che servono: cos'è un file, cos'è un
+        indice, perché una tabella hash risponde in tempo costante, cosa
+        vuol dire ``log append-only'', cosa c'entra un checksum con la
+        fiducia nei propri dati. Nessuna di queste cose è difficile: sono
+        solo cose che nessuno ci ha mai raccontato in fila.
+  \item \textbf{Chi un database lo conosce già} e vuole capire che cosa
+        cambia quando il client non è un programma ma un modello
+        linguistico: perché la latenza si misura in microsecondi e la
+        finestra in byte, perché un verbo in più può valere venti punti di
+        accuratezza su un modello piccolo, e perché il collo di bottiglia,
+        alla fine, non era il database.
+\end{itemize}
+
+\section*{Le tre regole di onestà}
+
+Il progetto da cui nasce questo libro ha una regola di casa: \emph{l'onestà
+è un'API}. Vale anche per il testo che state leggendo.
+
+\begin{enumerate}
+  \item \textbf{Ogni numero è misurato, o è dichiarato come teoria.} Quando
+        il libro dice che un certo filtro sbaglia lo $0{,}82\%$ delle volte
+        \emph{in teoria} e lo $0{,}777\%$ \emph{misurato}, i due numeri sono
+        entrambi veri e vengono da due posti diversi: la formula, e un
+        banco di prova che gira. I numeri del motore sono quelli stampati
+        dai suoi banchi di prova; i numeri sui modelli vengono da corse
+        preregistrate su Kaggle, con i file dei risultati nel repository.
+  \item \textbf{I limiti si dichiarano in testa, non si scoprono in
+        produzione.} Il motore tiene al massimo 65\,536 chiavi vive. La
+        ricerca è per \emph{forma}, non per significato: i sinonimi non si
+        trovano. La memoria si chiama ``di lavoro'' perché è una scrivania,
+        non un archivio. Ogni volta che il libro presenta una capacità,
+        nello stesso capitolo c'è la riga che dice dove finisce.
+  \item \textbf{Le tecniche scartate valgono quelle tenute.} C'è un capitolo
+        --- l'obitorio (13) --- dedicato a ciò che \emph{non} è entrato nel
+        progetto, col motivo scritto: embedding, SQL, thread, replicazione.
+        Un progetto si capisce tanto da ciò che rifiuta quanto da ciò che
+        contiene.
+\end{enumerate}
+
+\section*{Come è fatto questo libro}
+
+La \textbf{Parte~I} è la teoria minima necessaria: database, strutture dati,
+log, guasti, checksum. Non richiede niente oltre la programmazione di base,
+e chi già sa può leggerla in diagonale --- serve soprattutto a fissare il
+vocabolario.
+
+La \textbf{Parte~II} scende nel motore: l'arena, l'indice a offset, la morte
+atomica, il tempo come contratto, la ricerca per forma.
+
+La \textbf{Parte~III} costruisce il prodotto: il layer MCP che parla coi
+modelli, i tre modi del database (deterministico, addestrato, small), la
+lavagna per più agenti, il prefetcher che mette le informazioni davanti
+alla porta prima che il modello le chieda.
+
+La \textbf{Parte~IV} è la parte scomoda e più utile: come si misura, e
+perché le misure ci hanno smentito due volte. Chi ha fretta legga il
+capitolo~12: è lì che il progetto smette di essere un'opinione.
+
+\section*{Le convenzioni}
+
+I nomi tra parentesi quadre sono i contratti del progetto, quelli scritti
+\emph{prima} del codice: \texttt{[I1]}--\texttt{[I11]} sono gli invarianti
+del motore, \texttt{[M*]} i contratti del layer MCP, \texttt{[P*]} quelli
+del prefetch, \texttt{[L*]} quelli della lavagna, \texttt{[S*]} quelli dei
+modi del database, \texttt{[W*]} quelli del write-ahead log. Quando nel
+testo compare \texttt{[I7]}, significa: questo comportamento ha un nome, una
+frase di contratto e un gate che lo verifica. Se il gate non c'è, la frase
+non vale.
+
+I blocchi di codice sono C, e sono estratti dai file veri del repository,
+non riscritti per il libro: se il libro e il codice litigano, ha ragione il
+codice, e il libro ha un bug.
+
+\section*{Perchè un libro, e non solo il codice}
+
+Perché il codice dice \emph{come}, e non dice \emph{perché non in un altro
+modo}. Un motore di memoria per agenti è fatto di scelte --- dove mettere il
+tempo, dove mettere la confidenza, quanto costa una chiamata --- e quelle
+scelte si vedono solo raccontate. Il repository ha i banchi di prova, i
+numeri e il registro dei propri errori; questo libro prova a metterli in
+ordine, in modo che qualcuno possa rifare il percorso senza rifare gli
+errori.

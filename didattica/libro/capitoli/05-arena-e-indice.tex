@@ -1,0 +1,139 @@
+\chapter{L'arena e l'indice: come il motore tiene i dati}
+
+\epigraph{\emph{Una fonte di verità e una funzione di derivazione sola; tutto
+il resto è un sospetto.}}{}
+
+\section{Il disegno in una pagina}
+
+Il motore di ddbb occupa un file (\texttt{.pdb}) e due strutture in memoria:
+un'\textbf{arena} (i byte vivi, in un buffer contiguo) e un \textbf{indice}
+(una tabella hash che mappa ogni chiave a un intervallo dell'arena). In più,
+un indice ordinato delle chiavi che serve agli intervalli.
+
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+struttura & dove vive & cosa contiene \\
+\midrule
+arena & RAM, salvata su file & i byte di chiavi e valori, contigui \\
+indice hash & RAM, ricostruito & chiave $\to$ (offset, lunghezza) nell'arena \\
+indice ordinato & RAM, ricostruito & le chiavi in ordine (per gli intervalli) \\
+tabella scadenze & RAM, ricostruita & anello di tick: chiave $\to$ posto \\
+filtro di Bloom & RAM, ricostruito & ``forse c'è'' per le chiavi \\
+firme di similarità & RAM, ricostruito & grammi della chiave, per i refusi \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Nessuna delle righe in RAM è autorevole: la verità è l'arena (e, per la
+durabilità, il WAL). Tutto il resto si ricostruisce leggendo l'arena, con
+\textbf{una sola funzione di derivazione}. È il contratto \texttt{[I8]} del
+progetto, e spiega una scelta altrimenti strana: dopo un \texttt{salva}, il
+motore non scrive l'indice su disco. Scrivere indice e arena separatamente
+significa avere due verità, e due verità prima o poi litigano.
+
+\section{Perché un'arena e non un mucchio di \texttt{malloc}}
+
+Un'allocazione per chiave (\texttt{malloc} per ogni valore) è la scelta
+naturale di chi comincia, ed è un disastro per la cache: 65\,000
+allocazioni sparse in memoria significano 65\,000 salti in punti diversi, e
+la CPU, che lavora a blocchi di 64 byte, spreca quasi tutto quel lavoro.
+
+L'arena ribalta l'approccio: un buffer contiguo che cresce, e i valori
+\emph{impacchettati} uno dopo l'altro. Conseguenze:
+
+\begin{itemize}
+  \item meno frammentazione e meno sprechi;
+  \item letture sequenziali quando si scorre l'arena (che è ciò che fanno la
+        compattazione e il salvataggio);
+  \item offset stabili: quando l'arena cresce (realloc), tutti gli offset
+        restano validi perché misurano uno spostamento, non un indirizzo. Si
+        aggiorna la base, non i riferimenti.
+\end{itemize}
+
+Quest'ultima è la ragione per cui il contratto \texttt{[I2]} (``nessun
+puntatore nei derivati'') non è pedanteria: rende il sistema
+\emph{rilocabile} senza costo.
+
+\section{La crescita e il raddoppio}
+
+L'indice hash cresce a potenze di due. Quando il fattore di carico supera la
+soglia, si alloca una tabella doppia e si reinserisce tutto. Il costo
+ammortizzato è $O(1)$ per inserimento (come insegna l'analisi delle
+strutture dinamiche), ma il costo \emph{istantaneo} si sente: una singola
+\texttt{put} che raddoppia paga tutti i reinserimenti in quel momento.
+
+Il motore lo dichiara e lo stampa, invece di nasconderlo:
+
+\begin{lstlisting}
+[motore] slot raddoppiati a 2048
+[motore] slot raddoppiati a 4096
+\end{lstlisting}
+
+Quella riga è una scelta di onestà: chi legge un profilo vede il picco, e non
+deve indovinare da dove viene.
+
+\section{La ricostruzione: leggere una volta per costruire tutto}
+
+Al riavvio il motore legge l'arena una volta sola e, nella stessa passata,
+riempie \emph{tutti} i derivati: indice hash, indice ordinato, anello delle
+scadenze, filtro, firme. Una sola funzione di derivazione, cinque
+sottoprodotti.
+
+Il numero misurato nel percorso didattico su 50\,000 chiavi vive (2{,}46 MB):
+\textbf{64 ms} per la ricarica completa, ricostruzione di semantica,
+scadenze e filtri compresi. È il prezzo del modello Bitcask, e si paga una
+volta per avvio; in cambio ogni lettura è un salto, non una ricerca.
+
+\section{L'indice ordinato e gli intervalli (\texttt{[I7]})}
+
+Per rispondere a \texttt{intervallo(da, a)} il motore non può usare la
+tabella hash: le chiavi vicine per byte non sono vicine per hash. Serve un
+\emph{recinto} ordinato.
+
+La soluzione economica --- la nostra --- è tenere un array ordinato di
+riferimenti alle chiavi e cercare con ricerca binaria, con due code:
+\begin{itemize}
+  \item il \textbf{recinto}: i confini superiore e inferiore dell'intervallo,
+        trovati in $O(\log n)$;
+  \item la \textbf{coda dei giovani}: i record scritti dopo l'ultimo
+        riordino, che non sono ancora nel recinto e vanno scorsi a parte.
+\end{itemize}
+
+Il contratto \texttt{[I7]} dice esattamente questo: l'ordine è un derivato, e
+un intervallo è ``recinto più coda''. La verifica nel banco è di tipo
+contabile: intervallo \texttt{u0002500..u0003499} restituisce 833
+corrispondenze, \emph{uguali} alle 833 contate per altra via, in 865 passi di
+scansione. Due conti indipendenti che coincidono: il totale dichiarato non è
+una stima.
+
+\section{Il muro delle 65\,536 chiavi}
+
+Una memoria di lavoro ha un tetto, e il tetto è dichiarato. Oltre 65\,536
+chiavi vive il motore risponde \texttt{MOTORE\_ERR\_PIENO} e non finge di
+aver scritto.
+
+La ragione non è pigrizia: un tetto rende prevedibile il costo della
+ricostruzione (64 ms), la dimensione dell'arena, e il tempo di un intervallo.
+Un motore senza tetto ha bisogno di gestire l'evizione, la pressione di
+memoria, la migrazione su disco --- cioè un altro prodotto. Il tetto è una
+scelta di onestà e di semplicità: quando serve più spazio si usano più
+database (per esempio uno per namespace), oppure si alza il limite
+consapevolmente sapendo cosa si paga.
+
+\section{Perché niente pagina, niente \texttt{mmap}, niente albero}
+
+Tre assenze deliberate, e i motivi:
+
+\begin{itemize}
+  \item \textbf{niente pagine}: le pagine servono a un motore che aggiorna in
+        place. Noi accodiamo: l'unità è il record, non la pagina.
+  \item \textbf{niente \texttt{mmap}}: comodo, ma il comportamento di un file
+        mappato durante un crash non è sotto il nostro controllo, e gli
+        errori (SIGBUS) non sono gestibili in C portabile. Preferiamo
+        \texttt{read}/\texttt{write} espliciti, che si possono contare.
+  \item \textbf{niente alberi}: con 65\,536 chiavi in RAM, un array ordinato
+        più una tabella hash danno le stesse complessità con molto meno
+        codice. L'albero diventa la scelta giusta quando l'indice non ci sta
+        in memoria --- cioè in un altro prodotto.
+\end{itemize}

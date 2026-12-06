@@ -1,0 +1,238 @@
+\chapter{Le strutture dati che servono davvero}
+
+\epigraph{\emph{Un database è una struttura dati con un disco sotto.}}{}
+
+Un motore di memoria usa poche strutture, sempre le stesse: \textbf{array},
+\textbf{tabelle hash}, \textbf{array ordinati}, \textbf{alberi larghi},
+\textbf{log}, \textbf{bitset}, \textbf{anelli}. Imparate queste sei, e ogni
+database del mondo diventa leggibile. Questo capitolo le presenta ciascuna
+con la domanda a cui risponde e il costo che chiede in cambio.
+
+\section{L'array e l'offset}
+
+La struttura più importante è la più banale: una sequenza contigua di cose
+della stessa dimensione. Contigua significa che l'elemento $i$ comincia al
+byte $i \times d$: con una moltiplicazione si trova qualunque elemento, in
+tempo costante.
+
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+operazione & costo & nota \\
+\midrule
+leggere l'elemento $i$ & $O(1)$ & una moltiplicazione e un salto \\
+cercare un valore & $O(n)$ & senza ordine, si guarda tutto \\
+inserire in mezzo & $O(n)$ & bisogna spostare la coda \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+L'array è il motivo per cui i database parlano di \textbf{offset} e non di
+puntatori. Un offset è un intero con un significato: ``a che byte comincia
+questo record''. Un puntatore è un indirizzo di memoria, valido solo dentro
+un processo, e quindi inutile appena il file viene riaperto.
+
+\begin{center}
+\fbox{\parbox{0.9\textwidth}{\small
+\textbf{Regola che vale per tutto il libro.} Un dato derivato (indice,
+filtro, firma, tabella) non contiene mai puntatori: contiene offset. Un
+indice costruito in memoria si ricostruisce da zero al riavvio leggendo il
+file. Due materiali derivati che si possono contraddire sono un bug che
+aspetta il suo turno.}}
+\end{center}
+
+\section{La tabella hash: da una chiave a una posizione}
+
+Domanda: data una chiave, dov'è il suo valore? Risposta: \emph{calcolane una
+funzione, e usa il risultato come indice}.
+
+Una \textbf{tabella hash} è un array di $m$ ``secchielli''. Una funzione
+hash trasforma la chiave in un numero; il numero, ridotto modulo $m$, dice
+il secchio. Due chiavi diverse possono finire nello stesso secchio: è una
+\textbf{collisione}, e va gestita.
+
+Le due strategie canoniche:
+
+\begin{itemize}
+  \item \textbf{catene} (\emph{chaining}): ogni secchio è una lista (o un
+        array di indici) di elementi. Facile, e regge fattori di carico
+        alti; ma ogni passo in più è un salto in memoria, e la cache si
+        arrabbia.
+  \item \textbf{indirizzamento aperto} (\emph{open addressing}): se il
+        secchio è pieno, si prova il successivo (probing lineare). Tutto
+        resta in un array contiguo: cache contenta, prestazioni migliori,
+        ma il fattore di carico $\alpha = n/m$ non può avvicinarsi a 1.
+\end{itemize}
+
+Il costo atteso con probing lineare è, in teoria,
+\[
+  \text{passi} \approx \tfrac{1}{2}\left(1 + \frac{1}{1-\alpha}\right),
+\]
+quindi $\alpha = 0{,}5$ costa $\sim 1{,}5$ passi e $\alpha = 0{,}9$ ne costa
+$\sim 5{,}5$. Il numero da ricordare: \textbf{oltre il 70\% di carico, il
+probe lineare smette di essere una scorciatoia e diventa una passeggiata}.
+ddbb raddoppia la tabella (e ricostruisce) prima di arrivarci, e lo stampa
+quando succede: \texttt{[motore] slot raddoppiati a 2048}.
+
+\begin{lstlisting}
+/* l'indice del motore è un array di slot: chiave -> offset nel file */
+struct slot {
+    uint32_t off_chiave;   /* dove sta la chiave, nel file    */
+    uint32_t len_chiave;
+    uint64_t off_valore;   /* dove sta il valore              */
+    uint32_t len_valore;
+    uint32_t scadenza;     /* tick; 0 = per sempre            */
+    uint32_t stato;        /* viva / tombstone / scaduta      */
+};
+\end{lstlisting}
+
+Notate cosa \emph{non} c'è nello slot: nessun valore copiato, e nessun
+puntatore. Solo numeri che dicono ``vai a leggere là''. Questo è il patto che
+rende possibile ricostruire l'indice leggendo il file, ed è anche il motivo
+per cui una \texttt{get} nel nostro motore costa decimi di microsecondo:
+un confronto di chiave, un salto, una copia.
+
+\section{L'array ordinato e la ricerca binaria}
+
+Domanda: quali chiavi stanno fra \texttt{a} e \texttt{b}? Serve un
+\emph{ordine}. Con un array ordinato, la ricerca binaria trova un elemento in
+$O(\log n)$ confronti: 65\,536 chiavi si cercano in 16 passi.
+
+Ma l'ordine ha un prezzo: inserire in mezzo costa $O(n)$. Ed è esattamente
+qui che nasce la tensione che attraversa tutti i database: \emph{scrivere}
+vuole disordine (append), \emph{leggere per intervallo} vuole ordine
+(riscritture). Le due famiglie che conosciamo sono due risposte diverse:
+
+\begin{itemize}
+  \item \textbf{B-tree} (e B+-tree): mantiene l'ordine a ogni scrittura,
+        pagando con aggiornamenti in place e nodi larghi.
+  \item \textbf{LSM-tree} e \textbf{log-structured}: scrive disordinato e
+        veloce, e ogni tanto fonde e riordina (\emph{compaction}), pagando
+        con letture che devono guardare più posti.
+\end{itemize}
+
+\section{L'albero largo: perché i B-tree non sono alberi binari}
+
+Un albero binario scende di un livello a ogni confronto: $O(\log_2 n)$.
+Bello in RAM, disastroso su disco: ogni livello è un accesso a un settore
+diverso, e su un disco magnetico ogni salto costa millisecondi.
+
+Il \textbf{B-tree} ribalta l'idea: nodi larghi (da decine a centinaia di
+chiavi), così che un solo accesso al disco porti su molta più scelta. Con
+nodi da 100 figli, 65\,536 chiavi stanno in 3 livelli: tre accessi, non
+sedici. Il numero da ricordare è che \textbf{la profondità non conta, conta
+quanti salti}; ed è la ragione per cui la struttura dei database su disco è
+\textbf{largo e basso}.
+
+ddbb, su questo punto, fa una scelta radicale: niente alberi nel percorso di
+lettura. L'indice è una tabella hash in RAM (ricostruita al riavvio) e
+l'ordine vive in un secondo indice ordinato per chiave. È un compromesso che
+regge perché le chiavi sono poche (65\,536) e il disco è il
+\emph{backup}, non il supporto vivo.
+
+\section{Il log: l'unica struttura che non perde mai}
+
+Un \textbf{log} è una sequenza di record a cui si aggiunge solo in fondo, e
+che si legge solo dall'inizio. Non permette di modificare il passato --- ed è
+questa la sua forza:
+
+\begin{itemize}
+  \item scrittura sequenziale: il disco non salta, la testina non si sposta;
+  \item nessuno stato intermedio incoerente: il file è la storia di ciò che
+        è successo, in ordine;
+  \item recupero banale: si rilegge e si ricostruisce;
+  \item immutabilità: un record scritto non cambia, quindi un checksum gli
+        resta valido per sempre.
+\end{itemize}
+
+Un log da solo non è un database, perché per trovare una chiave bisogna
+leggerlo tutto ($O(n)$). Ma log + indice in RAM = \textbf{Bitcask}:
+scrittura $O(1)$ append, lettura $O(1)$ via indice, e la ricostruzione
+dell'indice al riavvio come prezzo. Questo è il cuore di ddbb, e il
+capitolo~3 lo smonta pezzo per pezzo.
+
+\section{Bitset e filtri: dire ``forse'' invece di ``no''}
+
+Un \textbf{bitset} è un array di bit: $m$ bit, economicissimo. Serve a
+rispondere in fretta a domande booleane su insiemi grandi, accettando
+un'approssimazione \emph{in una sola direzione}.
+
+Il \textbf{filtro di Bloom} (Bloom, 1970) usa $k$ funzioni hash su un bitset
+di $m$ bit per rappresentare un insieme di $n$ elementi. Proprietà
+fondamentale, e la ragione per cui è ovunque:
+
+\begin{center}
+\emph{può dire ``forse sì'' quando l'elemento non c'è; non dice mai ``no''
+quando l'elemento c'è.}
+\end{center}
+
+La probabilità di falso positivo, con $k$ hash ottimale
+$k^\star = \frac{m}{n}\ln 2$, è
+\[
+  P \approx \left(1 - e^{-kn/m}\right)^{k}
+  \qquad\Longrightarrow\qquad
+  P \approx 0{,}6185^{\,m/n}.
+\]
+Con $m/n = 10$ bit per elemento si ottiene $0{,}82\%$: una risposta
+sbagliata ogni 122 ``forse''. Nel nostro capitolo~7 la teoria dice
+$0{,}82\%$ e il banco misura $0{,}777\%$: la differenza è il rumore di un
+esperimento, non un miracolo.
+
+Il valore pratico: una \texttt{presente} su 64 chiavi costa un bitset, non
+64 ricerche. Il valore filosofico, che il libro userà spesso: \textbf{il
+``forse'' del filtro è una cosa diversa dal ``no'' dell'indice}, e un'API
+onesta li distingue invece di fonderli in un ``sì/no'' comodo e falso.
+
+\section{Anelli, heap e il tempo}
+
+Domanda: cosa è scaduto adesso? La risposta ingenua è ``scorri tutte le
+chiavi e confronta le scadenze'': $O(n)$ a ogni tick, e con 20\,000 scadenze
+diventa il costo dominante.
+
+La struttura giusta è un \textbf{anello di tick} (\emph{timing wheel};
+Varghese \& Lauck, 1987): un array circolare di $T$ liste, una per tick. La
+scadenza non è un numero da confrontare: è un \emph{posto} dove la chiave
+viene appesa. Al tick $t$ si guarda la lista in posizione $t \bmod T$ e si
+chiude tutto quello che c'è: costo proporzionale a ciò che scade, non a ciò
+che esiste.
+
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+struttura & cosa risponde bene & costo \\
+\midrule
+array & ``l'elemento $i$'' & $O(1)$ \\
+tabella hash & ``dov'è questa chiave'' & $O(1)$ atteso \\
+array ordinato & ``cosa c'è fra a e b'' & $O(\log n)$ \\
+log & ``cosa è successo, in ordine'' & append $O(1)$ \\
+bitset/Bloom & ``forse c'è'' & $O(k)$ bit \\
+anello di tick & ``cosa scade adesso'' & $O(\text{scaduto})$ \\
+heap minimo & ``qual è il prossimo scaduto'' & $O(\log n)$ per operazione \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Il \textbf{heap minimo} è l'alternativa all'anello quando le scadenze sono
+sparse e poche; l'anello vince quando le scadenze sono tante e ``a
+grappoli'', che è il caso di una memoria di lavoro: si scrive molto, si
+cancella a ondate. Nel capitolo~6 vedremo perché ddbb ha scelto l'anello, e
+quale limite dichiara (finestra di 4096 tick: una scadenza oltre la finestra
+si rifiuta, invece di essere arrotondata in silenzio).
+
+\section{Una fonte di verità, e i derivati}
+
+Chiudiamo con la regola che non è una struttura dati ma le governa tutte. In
+un motore ci sono sempre:
+
+\begin{itemize}
+  \item una \textbf{fonte} (il log su disco, o l'arena in memoria);
+  \item dei \textbf{derivati} (indice hash, indice ordinato, filtro di Bloom,
+        firme di similarità, anello delle scadenze).
+\end{itemize}
+
+Ogni derivato può essere sbagliato, e ogni derivato che si può ricostruire
+\emph{non deve} essere salvato indipendentemente: se lo salvi, prima o poi
+divergono, e il motore comincia a mentire. La regola di ddbb è quindi
+\textbf{una funzione di derivazione sola} e derivati che non contengono mai
+la verità, solo una via per raggiungerla. È una regola noiosa, e ci ha
+risparmiato ogni tipo di guasto interessante.

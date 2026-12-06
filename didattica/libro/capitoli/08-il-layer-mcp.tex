@@ -1,0 +1,115 @@
+\chapter{Il layer MCP: il motore come strumento}
+
+\epigraph{\emph{Un modello non legge la documentazione: legge la propria
+finestra di contesto, e ogni token che gli dai è un token che gli togli.}}{}
+
+\section{Cos'è MCP, e perché un protocollo}
+
+\textbf{MCP} (\emph{Model Context Protocol}) è un contratto fra un host che
+possiede un modello e un server che gli offre capacità: strumenti, risorse,
+prompt. Il livello di trasporto è \textbf{JSON-RPC 2.0} --- un oggetto JSON
+per riga, con \texttt{id}, \texttt{method}, \texttt{params} --- e le due
+chiamate che contano sono \texttt{tools/list} (``cosa sai fare?'') e
+\texttt{tools/call} (``fallo'').
+
+Perché un protocollo invece di una libreria da linkare? Perché il client è un
+processo che non è nostro (Vibe, Claude Code, un editor, un banco di prova), e
+la latenza di un giro in locale è di poche decine di microsecondi: si può
+pagare per avere indipendenza. La porta successiva (capitolo~10) estende la
+stessa idea a più client.
+
+Il nostro server ha due gusci: \texttt{stdio} (una riga per messaggio, il
+modo normale) e una porta TCP con un solo padrone (per più agenti).
+
+\section{I quattordici verbi}
+
+Il catalogo attuale, per categoria:
+
+\begin{center}\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+categoria & verbi \\
+\midrule
+scrittura & \texttt{put}, \texttt{del}, \texttt{salva}, \texttt{avanza} \\
+lettura esatta & \texttt{get}, \texttt{sbircia} (anteprima), \texttt{tutto\_di} \\
+lettura per intervallo & \texttt{intervallo}, \texttt{quanti} \\
+ricerca & \texttt{chiedi} (esatta), \texttt{cerca} (permissiva) \\
+memoria & \texttt{presente} (batch), \texttt{audit}, \texttt{prefetch\_stat} \\
+apprendimento & \texttt{giudica}, \texttt{addestra}, \texttt{dimentica} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Quattordici, contati dalla \texttt{tools/list} vera (il banco lo verifica:
+la release si rifiuta di allegare un binario che ne elenchi meno di 14). Il
+numero non è un obiettivo: è il risultato di un percorso in cui ogni verbo è
+stato aggiunto perché una misura diceva che serviva. Il capitolo~9 racconta
+il caso opposto --- il profilo \texttt{small}, dove i verbi scendono a tre.
+
+\section{La regola numero uno: la finestra è la risorsa}
+
+Un verbo MCP non restituisce ``i dati'': consuma finestra. Un valore da
+3\,584 byte, spedito intero, costa al modello quasi mille token che forse non
+gli servono. Da qui quattro scelte, ognuna con un numero misurato nel banco:
+
+\begin{enumerate}
+  \item \textbf{\texttt{sbircia}}: i primi \texttt{byte\_max} byte, con la
+        dimensione totale vera e il taglio dichiarato. Misura: anteprima 128
+        byte su un valore da 3\,584, payload \textbf{200 byte} contro i
+        \textbf{3\,640} della \texttt{get} cieca. Un fattore 18, a parità di
+        risposta utile.
+  \item \textbf{\texttt{byte\_max} come budget di risposta}: le voci che non
+        ci stanno si \emph{omettono} e si \emph{contano}
+        (\texttt{omessi}: 24 su 32, per esempio). Il client sa cosa ha
+        perso.
+  \item \textbf{una chiamata invece di tre} (\texttt{tutto\_di}): valore,
+        dimensione, scadenza e vicini in una risposta da 242 byte, contro i
+        tre giri che servivano prima.
+  \item \textbf{\texttt{presente} in batch}: 64 chiavi in una chiamata sola,
+        perché 64 giri di modello sono 64 occasioni di sbagliare.
+\end{enumerate}
+
+\section{La regola numero due: l'errore che insegna}
+
+Un modello piccolo, quando sbaglia un parametro, non legge il codice: legge
+il messaggio. Un messaggio come \texttt{invalid params} non gli insegna
+niente, e il turno successivo sbaglia uguale. Da qui il contratto
+\texttt{[M14]}:
+
+\begin{itemize}
+  \item i parametri \emph{sporchi} ma interpretabili si raddrizzano e si
+        dichiarano (``\texttt{k=2.5} arrotondato a 2'');
+  \item i parametri \emph{impossibili} producono un errore che nomina il
+        campo e suggerisce il verbo giusto: \texttt{usa "apri"}, \texttt{usa
+        "cerca"}, \texttt{usa "ricorda"};
+  \item un verbo che non esiste nel profilo attivo dice anche quale esiste
+        al suo posto; e se non esiste un gemello, dice ``profilo pieno''
+        invece di tacere.
+\end{itemize}
+
+Misura del banco: sei parametri sporchi rifiutati col codice giusto, il sano
+passa, e la chiave sporca non ha lasciato traccia; \texttt{k=2.5},
+\texttt{k="otto"}, \texttt{byte\_max} fuori intervallo e chiave mancante
+danno quattro errori diversi, ognuno con il campo nominato.
+
+\section{La regola numero tre: la confidenza viaggia}
+
+Ogni risposta di ricerca porta \texttt{confidenza} fra 0 e 1; ogni
+\texttt{presente} distingue ``vivo'' da ``forse''; ogni troncamento è
+dichiarato. È il contratto \texttt{[M3]} e non è un lusso: senza, il client
+non può decidere se fidarsi, e l'unica strategia che gli resta è fidarsi
+sempre --- che è la strategia che i modelli piccoli adottano fin troppo
+volentieri.
+
+\section{Il costo onesto del filo}
+
+Nel banco del layer, l'intera sessione di prova ha scambiato \textbf{2\,261
+richieste} per \textbf{157\,361 byte} di payload: 70 byte per richiesta in
+media, che è la cifra che un agente può permettersi di pagare a ogni turno.
+
+Vale la pena dirlo chiaramente, perché è il punto in cui questo progetto
+diventa un prodotto: \textbf{il costo vero non è il byte, è il giro}. Un
+giro di MCP in locale costa decine di microsecondi; un giro di modello costa
+centinaia di millisecondi. Il layer serve a ridurre il \emph{numero} di giri
+(M15: una chiamata invece di tre), e il capitolo~11 racconta cosa succede
+quando si prova a ridurlo a zero: la memoria va davanti alla porta.

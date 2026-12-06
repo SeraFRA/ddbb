@@ -1,0 +1,154 @@
+\chapter{Il log come database: Bitcask, merge, amplificazione}
+
+\epigraph{\emph{Scrivere è facile: si aggiunge. Il difficile è dimenticare
+ordinatamente.}}{}
+
+\section{La ricetta di Bitcask}
+
+Il paper che ha reso popolare il modello si chiama \emph{Bitcask} ed è
+nato in casa Riak: un file di log append-only più una tabella hash in RAM che
+mappa ogni chiave all'offset del suo \emph{ultimo} record. Le operazioni:
+
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+operazione & cosa fa & costo \\
+\midrule
+\texttt{put} & accoda il record in fondo, aggiorna l'indice & $O(1)$ \\
+\texttt{get} & cerca nell'indice, legge all'offset & $O(1)$ \\
+\texttt{del} & accoda un record speciale (\emph{tombstone}) & $O(1)$ \\
+riavvio & rilegge il file, ricostruisce l'indice & $O(\text{file})$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Tre proprietà emergono, e sono le ragioni per cui questa struttura è ancora
+ovunque (Riak, Bitcask, etichette di RocksDB in parte, e decine di cache
+persistenti):
+
+\begin{enumerate}
+  \item \textbf{La scrittura è sequenziale.} Nessuna ricerca della posizione,
+        nessun blocco da modificare: il disco scrive dove è arrivato.
+  \item \textbf{Il passato è immutabile.} Un record scritto non cambia mai:
+        se ha un checksum valido oggi, lo avrà per sempre.
+  \item \textbf{Il recupero è un replay.} Non serve un algoritmo complicato:
+        si rilegge e si ricostruisce.
+\end{enumerate}
+
+\section{Il problema che il log crea: lo spazio}
+
+Ogni \texttt{put} aggiunge. Un aggiornamento della stessa chiave duemila
+volte lascia duemila record, diciannove dei quali inutili. Un \texttt{del}
+non libera niente: aggiunge una lapide.
+
+La soluzione si chiama \textbf{compattazione} (nel mondo LSM, \emph{merge}):
+si rilegge il log, si tengono solo i record vivi, si riscrive. In forma
+minima:
+
+\begin{enumerate}
+  \item si scorre il file; per ogni chiave si costruisce l'indice con
+        l'offset del record \emph{più recente};
+  \item si riscrive in un file nuovo, nell'ordine che si vuole, solo le
+        coppie vive;
+  \item si sostituisce il vecchio file con il nuovo in modo atomico
+        (capitolo~4).
+\end{enumerate}
+
+Il costo è lineare nel file, e la frequenza con cui farlo è una scelta di
+progetto: troppo spesso e si spreca I/O, troppo di rado e il riavvio diventa
+un'interminabile replay. Nel nostro motore la compattazione compare nel
+capitolo~3 del percorso didattico, con un numero onesto: 50\,000 chiavi vive
+su disco (2{,}46 MB) si compattano in \textbf{64 ms}, ordinamento compreso, e
+la verifica successiva --- 60\,000 letture dal disco --- dà \textbf{0 risultati
+sbagliati}.
+
+\section{Le tre amplificazioni}
+
+Chi progetta motori di dati ragiona in termini di \emph{amplificazione}: il
+rapporto fra il lavoro che il sistema fa e quello che l'utente ha chiesto.
+Sono tre, e sono in concorrenza: migliorare una peggiora le altre.
+
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+amplificazione & definizione & chi la paga \\
+\midrule
+di scrittura & byte scritti / byte dell'utente & SSD (usura) e banda \\
+di lettura & byte letti / byte utili & latenza delle \texttt{get} \\
+di spazio & spazio occupato / dati vivi & costo del disco, tempi di riavvio \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Il \textbf{B-tree} minimizza l'amplificazione di lettura (una \texttt{get}
+tocca un percorso di nodi, e basta) e paga in scrittura (aggiornare in place
+significa leggere la pagina, modificarla, riscriverla --- e un \texttt{fsync}
+per essere sicuri). Il \textbf{log-structured} fa il contrario: scrive una
+volta sola, in fondo, e paga in lettura (deve guardare più file, e
+possibilmente i filtri di Bloom per non guardarli).
+
+Il \textbf{LSM-tree} (O'Neil et al., 1996) è la sintesi industriale: più
+livelli di strutture ordinate, fonde i livelli man mano che crescono, ogni
+livello ha il suo filtro per evitare letture inutili. È il motore di
+RocksDB, LevelDB, Cassandra, e di mezzo mondo.
+
+\section{Perché ddbb sceglie il log}
+
+Nessuna delle tre amplificazioni, da sola, decide. Decide il profilo d'uso.
+Un agente che ricorda:
+
+\begin{itemize}
+  \item \textbf{scrive molto e legge poco}: ogni turno deposita note, e solo
+        alcune vengono chieste;
+  \item \textbf{scrive cose piccole} (una nota, un identificativo, una
+        preferenza), non megabyte;
+  \item \textbf{ha bisogno di sopravvivere al riavvio} senza un processo di
+        recupero lungo, perché il riavvio di un agente è un evento frequente;
+  \item \textbf{ha un tetto di chiavi} modesto: 65\,536 vive, perché è una
+        memoria di lavoro e non un archivio.
+\end{itemize}
+
+Con questo profilo il log vince senza discussione: scrittura $O(1)$, nessuna
+pagina da modificare, recupero semplice, formato leggibile con un editor
+esadecimale se serve. Il prezzo --- lo spazio che cresce e la compattazione
+periodica --- è accettabile proprio perché le chiavi sono poche.
+
+\begin{center}
+\fbox{\parbox{0.9\textwidth}{\small
+\textbf{Il limite dichiarato.} Il motore tiene al massimo 65\,536 chiavi
+vive; oltre, risponde \texttt{MOTORE\_ERR\_PIENO} invece di crescere
+all'infinito. Una memoria di lavoro che si allarga senza fine non è più una
+memoria di lavoro: è un archivio, con altri problemi (e altri costi).}}
+\end{center}
+
+\section{Il dettaglio che distingue un giocattolo da un motore}
+
+Un log in cui si accoda e basta ha un problema che si scopre al primo crash:
+se il processo muore a metà scrittura, l'ultimo record è \emph{tronco} ---
+mezzo record, lunghezze che puntano oltre la fine del file. Un lettore
+ingenuo va in segmentation fault; un lettore onesto si accorge e si ferma
+\emph{nel punto esatto} in cui i dati finiscono di essere validi.
+
+Questo è il ``prefisso sicuro'': il file è valido fino al primo record che
+non torna, e non oltre. Il capitolo~4 è interamente dedicato a questa idea,
+perché è la differenza fra un database e un file che sembra un database.
+
+\begin{lstlisting}
+/* il prefisso sicuro: fermarsi al primo record che non torna */
+while (offset + sizeof(struct record) <= dimensione_file) {
+    struct record r;
+    if (leggi(offset, &r, sizeof r) != 0)        break;  /* tronco   */
+    if (offset + sizeof r + r.chiave_len + r.valore_len > dimensione_file)
+        break;                                            /* tronco   */
+    if (crc32(corpo, r.chiave_len + r.valore_len) != r.crc)
+        break;                                            /* corrotto */
+    offset += sizeof r + r.chiave_len + r.valore_len;
+}
+/* oltre `offset` non c'e' storia: chi legge sa dove finisce la memoria */
+\end{lstlisting}
+
+Il dettaglio che rende il tutto utilizzabile è che questa lettura non deve
+\emph{fallire}: deve fermarsi, dichiarare, e continuare a funzionare con
+tutto ciò che stava prima. Un database che si rifiuta di partire perché
+l'ultimo byte è sporco è un database che non si può usare su un portatile
+che si scarica.

@@ -1,0 +1,201 @@
+\chapter{Il prefetch: la memoria davanti alla porta}
+
+\epigraph{\emph{La mossa più veloce è quella che l'altro non deve chiedere.}}{}
+
+\section{Un'idea presa dalle CPU}
+
+Nel 1960 i progettisti di calcolatori si trovarono davanti a un numero
+scomodo: la memoria centrale era dieci volte più lenta della CPU, e ogni
+attesa per un dato era tempo perso. La soluzione si chiama \textbf{prefetch}:
+la CPU \emph{indovina} quale dato servirà fra poco e lo porta in cache prima
+che il programma lo chieda. Se indovina (un \emph{hit}), l'accesso è quasi
+gratis; se sbaglia (un \emph{miss}), ha sprecato banda. Il sistema è
+progettato sapendo che qualche miss è inevitabile, e che l'errore deve
+costare poco.
+
+L'intuizione di questo capitolo --- e, se si vuole, il contributo originale
+del progetto --- è che la stessa idea si applica a un agente che lavora su una
+memoria. Il modello, a ogni turno, ``chiederà'' delle chiavi. Ma:
+
+\begin{itemize}
+  \item il modello è lento e costoso; un giro di tool lo è ancora di più per
+        un modello piccolo, che deve \emph{decidere} di chiamarlo e scegliere
+        i parametri giusti;
+  \item la traccia di dove sta andando è già scritta: nel transcript della
+        sessione, più il prompt che sta per arrivare.
+\end{itemize}
+
+Quindi: leggiamo la traccia, predìciamo le chiavi, e mettiamole davanti alla
+porta. Il modello non deve chiamare niente: le trova già lì.
+
+\section{Il contratto in cinque punti (\texttt{[P1]}--\texttt{[P5]})}
+
+\begin{enumerate}
+  \item \texttt{[P1]} \textbf{La traccia}: la coda del journal della sessione
+        (ultimi $N$ kilobyte) più il prompt nuovo, in coda. Il ragionamento
+        recente e la domanda imminente.
+  \item \texttt{[P3]} \textbf{Lo staging}: le predizioni non vanno nel
+        database dell'utente, vanno in un file separato
+        (\texttt{<db>.prefetch}) con una \emph{generazione} (l'id del turno).
+        Un derivato, e tale resta.
+  \item \texttt{[P5]} \textbf{L'iniezione}: nell'handle che il server MCP
+        aggiunge al contesto compaiono \emph{chiavi e confidenza, mai i
+        valori}. I valori li porta poi \texttt{get} --- o li porta il
+        consumatore, quando il modello è troppo piccolo per un secondo giro.
+  \item \textbf{Il consumo}: il server, a ogni richiesta, guarda lo staging
+        della generazione corrente, conta un \emph{hit} se una chiave predetta
+        viene effettivamente letta, e la \emph{morte} se la generazione è
+        vecchia. Le statistiche si chiedono con \texttt{prefetch\_stat}.
+  \item \textbf{Fail-open}: ogni errore dell'hook è silenzio. Se il
+        prefetcher si rompe, il turno procede senza predizioni. Il costo di
+        un hook muto è zero predizioni, non una sessione bloccata.
+\end{enumerate}
+
+Il quinto punto è una scelta di ingegneria, non di comodità: un componente
+speculativo che può impedire il lavoro è peggio di nessun componente
+speculativo. Per questo l'hook non fallisce mai, e per questo esiste un banco
+(\texttt{demo\_prefetch}) che lo rompe apposta.
+
+\section{Chi predice: rifare la ricerca, non indovinare}
+
+La predizione non è una scatola nera: è la stessa ricerca per forma del
+capitolo~7, applicata alla traccia invece che a una query. Si estraggono i
+token significativi della traccia e si cercano nel motore le chiavi con più
+forma in comune. Niente rete neurale, niente allenamento: la stessa funzione,
+un ingresso più lungo.
+
+Questo ha due conseguenze che valgono:
+
+\begin{itemize}
+  \item \textbf{il prefetch non può essere più intelligente del motore}: se
+        la ricerca per forma non trova una chiave, il prefetch non la
+        predice. È un limite, ed è anche una garanzia (non ci sono due
+        semantiche da mantenere);
+  \item \textbf{il costo è quello di una ricerca}: microsecondi, e non
+        chiamate a un modello. Un prefetcher che costa quanto il lavoro che
+        evita è una perdita.
+\end{itemize}
+
+\section{La misura che ha cambiato il progetto}
+
+Nel banco vivente (agenti veri sulla lavagna, capitolo~10) il prefetch
+aveva un hit-rate alto e un margine misurato del 70,9\% sulle sessioni brevi
+contro il 38,4\% su quelle lunghe. Sembrava un successo. Poi i conti con i
+modelli piccoli hanno detto altro:
+
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+modello & braccio tool (ddbb) & contesto pieno \\
+\midrule
+0,5B & 43,8\% & 79,2\% \\
+1,5B & 87,5\% & 83,3\% \\
+3B & 91,7\% & 91,7\% \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Cioè: sullo 0,5B il collo di bottiglia \textbf{non era il database}, era
+\emph{la chiamata}. Il modello sapeva cosa gli serviva; non riusciva a
+chiederlo nel modo giusto. Se la malattia è la chiamata, la cura non è
+migliorare la chiamata: è \emph{toglierla}. Mettere il pacchetto davanti
+alla porta, e niente tool da chiamare.
+
+\section{Il verdetto, con le coppie appaiate}
+
+La fase 8 ha misurato cinque bracci su tre modelli, 48 task per modello; la
+fase 9 ha ripetuto con un seme diverso e 120 task sullo 0,5B. I numeri della
+fase 9 (0,5B, 120 task, seme 777):
+
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+braccio & accuracy & risolti \\
+\midrule
+contesto pieno & 50,83\% & 61/120 \\
+tool ddbb & 73,33\% & 88/120 \\
+tool, profilo small & 31,67\% & 38/120 \\
+\textbf{prefill (memoria davanti)} & \textbf{94,17\%} & \textbf{113/120} \\
+prefill + tool & 87,50\% & 105/120 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Confronto appaiato per domanda (le stesse 120 domande a tutti i bracci, 120
+coppie con esito allineato):
+
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+confronto & discordanti (vinte/perse) & McNemar esatto \\
+\midrule
+\textbf{prefill vs contesto pieno} & \textbf{56 / 4} & $<0{,}00001$ \\
+prefill vs tool ddbb & 31 / 6 & 0,00004 \\
+tool ddbb vs contesto pieno & 42 / 15 & 0,00046 \\
+profilo small vs tool pieno & 3 / 53 & $<0{,}00001$ \\
+prefill+tool vs prefill & 6 / 14 & 0,115 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Tre cose, lette con onestà:
+
+\begin{enumerate}
+  \item \textbf{56 a 4 non è fortuna.} Il test di McNemar su coppie appaiate
+        (McNemar, 1947) chiede: dato che una delle due ha ragione, quante
+        volte ha ragione ciascuna? Cinque sì su sessanta sono rumore, non
+        segnale. Il capitolo~12 spiega perché la potenza statistica è stata
+        calcolata \emph{prima} della corsa.
+  \item \textbf{Aggiungere i tool al pacchetto peggiora} (6 contro 14,
+        $p=0{,}115$): il pacchetto basta, e i tool aggiungono occasioni di
+        sbagliare. Non è un risultato ``quasi significativo'': è la
+        direzione opposta a quella che serviva, e la si dichiara.
+  \item \textbf{Il vantaggio cresce col numero di fatti da sapere.} Con 100
+        fatti nel banco il divario era +12,5 punti; con 120 fatti è +43,3.
+        La lettura: la tassa della chiamata non è costante, cresce con
+        quanto il modello deve sapere --- cioè esattamente il regime dei
+        modelli piccoli.
+\end{enumerate}
+
+\section{L'economia: byte per task risolto}
+
+Un risultato di accuratezza senza il conto dei byte è pubblicità. Il criterio
+K3 chiede: quanti byte di prompt costa un task risolto?
+
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+braccio & byte per task risolto & a parità di 113 task \\
+\midrule
+contesto pieno & 10\,160 & 583\,739 byte \\
+prefill & \textbf{165} & 17\,689 byte ($-97{,}0\%$) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Il senso pratico: su un agente locale con una finestra modesta, la memoria
+davanti alla porta non è solo più accurata, è ciò che rende il compito
+\emph{possibile} dentro la finestra.
+
+\section{Da dove viene la traccia, e perché conta}
+
+Nel nostro ambiente la traccia è ricca: journal della sessione più prompt.
+Su un altro host cambia la sorgente (Claude Code passa \texttt{prompt} e
+\texttt{transcript\_path} nel payload degli hook), ma il contratto è lo
+stesso: una traccia e un canale di iniezione.
+
+Sul banco di Kaggle, invece, l'hook non esiste: la traccia è \emph{la sola
+domanda} del task, e il pacchetto lo inietta il banco. È il segnale più
+povero possibile, e ha prodotto +43,3 punti. Questo va detto nel modo giusto:
+\textbf{la misura su Kaggle è un pavimento, non un tetto}. In un host che
+passa anche il ragionamento, il prefetch ha più materia prima di quella che
+ha avuta lì.
+
+\begin{center}
+\fbox{\parbox{0.9\textwidth}{\small
+\textbf{Cosa questo esperimento non dimostra.} Che il pacchetto funzioni su
+compiti dove i fatti sono migliaia (il banco ne ha 120), che regga su modelli
+grandi (lì il contesto pieno è già forte), o che l'hit-rate del prefetch in
+produzione sia quello del banco. Tre domande aperte, tre misure che
+mancano.}}
+\end{center}

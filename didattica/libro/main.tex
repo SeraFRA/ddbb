@@ -1,0 +1,91 @@
+% =====================================================================
+%  ddbb --- il libro della memoria
+%  Teoria e pratica di un motore di memoria per agenti, scritto in C11
+%  senza dipendenze.
+%
+%  Compila con:  tectonic -X compile main.tex
+%  oppure:       latexmk -pdf main.tex
+%
+%  Ogni capitolo e' un file in capitoli/. Le citazioni sono in
+%  bibliografia.tex; le fonti sono verificate una per una (vedi la
+%  nota in testa a quel file).
+% =====================================================================
+\documentclass[11pt,a4paper,oneside]{book}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[italian]{babel}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[a4paper,margin=2.6cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{epigraph}
+\setlength{\epigraphwidth}{0.72\textwidth}
+\usepackage{graphicx}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{shadecolor}{gray}{0.95}
+\definecolor{commento}{rgb}{0.35,0.45,0.35}
+\definecolor{parola}{rgb}{0.10,0.25,0.55}
+
+\lstdefinestyle{c}{
+  language=C,
+  basicstyle=\ttfamily\footnotesize,
+  commentstyle=\color{commento}\itshape,
+  keywordstyle=\color{parola}\bfseries,
+  numbers=left,
+  numberstyle=\tiny\color{gray},
+  numbersep=6pt,
+  frame=single,
+  framesep=4pt,
+  showstringspaces=false,
+  breaklines=true,
+  tabsize=4,
+}
+\lstset{style=c}
+
+\title{\Huge ddbb\\[0.4em]\Large il libro della memoria\\[1.2em]
+  \normalsize Teoria e pratica di un motore di memoria per agenti,\\
+  scritto in C11 senza dipendenze}
+\author{Francesco Seragni \and l'AI con cui ha lavorato}
+\date{versione 0.1.1 --- dicembre 2026}
+
+\begin{document}
+\frontmatter
+\maketitle
+
+\tableofcontents
+
+\include{capitoli/00-preambolo}
+
+\mainmatter
+
+\part{Le fondamenta}
+\include{capitoli/01-cosa-e-un-database}
+\include{capitoli/02-strutture-dati}
+\include{capitoli/03-il-log-come-database}
+\include{capitoli/04-guasti-e-garanzie}
+
+\part{Il motore}
+\include{capitoli/05-arena-e-indice}
+\include{capitoli/06-morte-e-tempo}
+\include{capitoli/07-ricerca-per-forma}
+
+\part{Il prodotto}
+\include{capitoli/08-il-layer-mcp}
+\include{capitoli/09-tre-modi-un-db}
+\include{capitoli/10-la-lavagna}
+\include{capitoli/11-il-prefetch}
+
+\part{La misura}
+\include{capitoli/12-misurare}
+\include{capitoli/13-obitorio}
+
+\backmatter
+\include{capitoli/14-conclusione}
+\include{bibliografia}
+
+\end{document}

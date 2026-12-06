@@ -1,0 +1,160 @@
+% =====================================================================
+%  Bibliografia.
+%
+%  Regola di questo file: ogni voce e' stata verificata aprendo la fonte
+%  (titolo, autori, anno, venue, DOI o URL). Le due voci che poggiano su
+%  record bibliografici invece che sulle landing page degli editori sono
+%  segnalate nel commento sopra la voce. Nessuna voce e' aggiunta "a
+%  memoria": se una fonte non era verificabile, non e' qui.
+% =====================================================================
+
+\begin{thebibliography}{99}
+
+% --- il modello del motore -------------------------------------------
+\bibitem{bitcask}
+J. Sheehy, D. Smith.
+\newblock \emph{Bitcask: A Log-Structured Hash Table for Fast Key/Value Data}.
+\newblock Basho Technologies, white paper, 2010.
+\newblock \url{https://riak.com/assets/bitcask-intro.pdf}
+
+\bibitem{rosenblum}
+M. Rosenblum, J. K. Ousterhout.
+\newblock \emph{The Design and Implementation of a Log-Structured File
+  System}.
+\newblock ACM Transactions on Computer Systems 10(1):26--52, 1992.
+\newblock \href{https://doi.org/10.1145/146941.146943}{doi:10.1145/146941.146943}
+
+\bibitem{lsm}
+P. O'Neil, E. Cheng, D. Gawlick, E. O'Neil.
+\newblock \emph{The Log-Structured Merge-Tree (LSM-Tree)}.
+\newblock Acta Informatica 33(4):351--385, 1996.
+\newblock \href{https://doi.org/10.1007/s002360050048}{doi:10.1007/s002360050048}
+
+\bibitem{btree}
+R. Bayer, E. M. McCreight.
+\newblock \emph{Organization and Maintenance of Large Ordered Indexes}.
+\newblock Acta Informatica 1(3):173--189, 1972.
+\newblock \href{https://doi.org/10.1007/BF00288683}{doi:10.1007/BF00288683}
+
+% verificato sul record Crossref: la landing page dell'editore blocca
+% l'accesso automatico.
+\bibitem{comer}
+D. Comer.
+\newblock \emph{The Ubiquitous B-Tree}.
+\newblock ACM Computing Surveys 11(2):121--137, 1979.
+\newblock \href{https://doi.org/10.1145/356770.356776}{doi:10.1145/356770.356776}
+
+\bibitem{aries}
+C. Mohan, D. Haderle, B. Lindsay, H. Pirahesh, P. Schwarz.
+\newblock \emph{ARIES: A Transaction Recovery Method Supporting
+  Fine-Granularity Locking and Partial Rollbacks Using Write-Ahead Logging}.
+\newblock ACM Transactions on Database Systems 17(1):94--162, 1992.
+\newblock \href{https://doi.org/10.1145/128765.128770}{doi:10.1145/128765.128770}
+
+% --- i manuali per chi comincia --------------------------------------
+\bibitem{ddia}
+M. Kleppmann.
+\newblock \emph{Designing Data-Intensive Applications}.
+\newblock O'Reilly Media, 2017. ISBN 978-1-4493-7332-0.
+\newblock \url{https://dataintensive.net/}
+
+\bibitem{silberschatz}
+A. Silberschatz, H. F. Korth, S. Sudarshan.
+\newblock \emph{Database System Concepts}, 7\textsuperscript{a} edizione.
+\newblock McGraw-Hill, 2019. ISBN 978-0-07-802215-9.
+\newblock \url{https://www.db-book.com/}
+
+% --- filtri e similarità ---------------------------------------------
+\bibitem{bloom}
+B. H. Bloom.
+\newblock \emph{Space/Time Trade-offs in Hash Coding with Allowable Errors}.
+\newblock Communications of the ACM 13(7):422--426, 1970.
+\newblock \href{https://doi.org/10.1145/362686.362692}{doi:10.1145/362686.362692}
+
+% verificato sul record Crossref (IEEE Xplore blocca l'accesso automatico).
+\bibitem{broder}
+A. Z. Broder.
+\newblock \emph{On the Resemblance and Containment of Documents}.
+\newblock Proceedings of Compression and Complexity of SEQUENCES 1997,
+  IEEE, pp. 21--29, 1997.
+\newblock \href{https://doi.org/10.1109/SEQUEN.1997.666900}{doi:10.1109/SEQUEN.1997.666900}
+
+\bibitem{lsh}
+P. Indyk, R. Motwani.
+\newblock \emph{Approximate Nearest Neighbors: Towards Removing the Curse of
+  Dimensionality}.
+\newblock Proceedings of STOC '98, ACM, pp. 604--613, 1998.
+\newblock \href{https://doi.org/10.1145/276698.276876}{doi:10.1145/276698.276876}
+
+\bibitem{jaccard}
+P. Jaccard.
+\newblock \emph{Étude comparative de la distribution florale dans une portion
+  des Alpes et du Jura}.
+\newblock Bulletin de la Société Vaudoise des Sciences Naturelles
+  37:547--579, 1901.
+\newblock \url{https://www.e-periodica.ch/view/bsv-002/1901/37/790}
+\newblock \emph{(Il DOI spesso citato per questo articolo non si risolve:
+  si cita l'URL dell'archivio.)}
+
+% --- tempo e integrità ------------------------------------------------
+\bibitem{timingwheel}
+G. Varghese, T. Lauck.
+\newblock \emph{Hashed and Hierarchical Timing Wheels: Data Structures for the
+  Efficient Implementation of a Timer Facility}.
+\newblock Proceedings of SOSP '87, ACM, pp. 25--38, 1987.
+\newblock \href{https://doi.org/10.1145/41457.37504}{doi:10.1145/41457.37504}
+
+\bibitem{peterson}
+W. W. Peterson, D. T. Brown.
+\newblock \emph{Cyclic Codes for Error Detection}.
+\newblock Proceedings of the IRE 49(1):228--235, 1961.
+\newblock \href{https://doi.org/10.1109/JRPROC.1961.287814}{doi:10.1109/JRPROC.1961.287814}
+
+\bibitem{koopman}
+P. Koopman.
+\newblock \emph{32-Bit Cyclic Redundancy Codes for Internet Applications}.
+\newblock DSN 2002, IEEE, pp. 459--468, 2002.
+\newblock \href{https://doi.org/10.1109/DSN.2002.1028931}{doi:10.1109/DSN.2002.1028931}
+
+% --- protocolli -------------------------------------------------------
+\bibitem{jsonrpc}
+JSON-RPC Working Group.
+\newblock \emph{JSON-RPC 2.0 Specification}. 2010, revisione 2013.
+\newblock \url{https://www.jsonrpc.org/specification}
+
+\bibitem{mcp}
+Model Context Protocol.
+\newblock \emph{Specification}, revisione 2026-07-28.
+\newblock \url{https://modelcontextprotocol.io/specification/2026-07-28}
+
+% --- statistica -------------------------------------------------------
+\bibitem{mcnemar}
+Q. McNemar.
+\newblock \emph{Note on the Sampling Error of the Difference Between
+  Correlated Proportions or Percentages}.
+\newblock Psychometrika 12(2):153--157, 1947.
+\newblock \href{https://doi.org/10.1007/BF02295996}{doi:10.1007/BF02295996}
+
+\bibitem{cohen}
+J. Cohen.
+\newblock \emph{Statistical Power Analysis for the Behavioral Sciences},
+  2\textsuperscript{a} edizione.
+\newblock Lawrence Erlbaum Associates, 1988. ISBN 0-8058-0283-5.
+
+% --- documentazione viva (citare con la data di accesso) --------------
+\bibitem{promptcaching}
+Anthropic.
+\newblock \emph{Prompt caching}, Claude Platform Docs. Consultato il 5
+  dicembre 2026.
+\newblock \url{https://platform.claude.com/docs/en/build-with-claude/prompt-caching}
+\newblock \emph{(Documento vivo: i moltiplicatori di costo cambiano nel tempo.)}
+
+\bibitem{claudehooks}
+Anthropic.
+\newblock \emph{Claude Code: how to configure hooks}. Consultato il 6
+  dicembre 2026.
+\newblock \url{https://claude.com/resources/articles/how-to-configure-hooks}
+\newblock \emph{(I campi comuni del payload: \texttt{session\_id},
+  \texttt{transcript\_path}, \texttt{cwd}, \texttt{hook\_event\_name}.)}
+
+\end{thebibliography}

@@ -1,0 +1,75 @@
+\chapter*{Conclusione: cosa resta, e cosa manca}
+\addcontentsline{toc}{chapter}{Conclusione: cosa resta, e cosa manca}
+
+\section*{Il progetto in cinque righe}
+
+ddbb è un motore di memoria per agenti: un file su disco con un log
+strutturato e un indice in RAM, un layer che lo espone come strumento via
+MCP, tre modi di presentarsi (deterministico, addestrato, small), una lavagna
+per più agenti con un solo padrone, e un prefetcher che mette le chiavi
+davanti alla porta prima che il modello le chieda. È scritto in C11 senza
+dipendenze oltre la libreria standard: il binario del server sta in circa
+115 KB.
+
+\section*{I tre numeri che riassumono la tesi}
+
+\begin{enumerate}
+  \item \textbf{113 su 120} --- task risolti dallo 0,5B con la memoria davanti
+        alla porta, contro 61 con il contesto pieno, su 120 coppie appaiate
+        ($p<10^{-5}$). La memoria non serve solo ai modelli grandi.
+  \item \textbf{165 byte} di prompt per task risolto, contro 10\,160: $-97\%$
+        a parità di compito. È l'argomento che conta su un agente locale con
+        finestra piccola.
+  \item \textbf{0{,}1 ms} per chiudere 20\,000 scadenze nello stesso tick,
+        senza leggere una chiave. È il tipo di numero che rende un motore
+        usabile invece che teorico.
+\end{enumerate}
+
+\section*{I limiti, tutti insieme}
+
+Nessuno di questi è una sorpresa: ognuno è stato dichiarato nel suo capitolo.
+
+\begin{itemize}
+  \item \textbf{forma, non significato}: i sinonimi non si trovano;
+  \item \textbf{65\,536 chiavi vive}: oltre, \texttt{MOTORE\_ERR\_PIENO};
+  \item \textbf{TTL dentro una finestra di 4096 tick}, e nessun clock
+        persistente nel formato attuale;
+  \item \textbf{un padrone per file}: la scala si fa per partizione, non per
+        processi;
+  \item \textbf{nessuna autenticazione} sulla porta, che vive solo su
+        localhost;
+  \item \textbf{il prefetch non è più intelligente del motore}: eredita i
+        suoi limiti;
+  \item \textbf{i numeri sui modelli} vengono da un banco con 100--120 fatti:
+        su migliaia di fatti non sono stati misurati.
+\end{itemize}
+
+\section*{Le tre cose che ho imparato costruendolo}
+
+\begin{enumerate}
+  \item \textbf{Le decisioni architetturali sono decisioni su chi paga.} Un
+        B-tree sposta il costo sulle scritture, un log sulle letture, un
+        indice in RAM sul riavvio. Non esiste ``il più veloce'': esiste il
+        profilo d'uso.
+  \item \textbf{L'onestà è una funzione del prodotto, non un tono.} La
+        confidenza dichiarata, il ``forse'' distinto dal ``no'', il silenzio
+        invece dell'invenzione: sono API. Un client può costruirci sopra solo
+        se sono vere.
+  \item \textbf{Il collo di bottiglia era un altro.} Per mesi il progetto ha
+        ottimizzato il database, che costava microsecondi, mentre il costo
+        vero era un giro di modello da centinaia di millisecondi. Guardare il
+        numero assoluto, non il componente che ci sta simpatico, è l'unica
+        disciplina che ha cambiato il risultato.
+\end{enumerate}
+
+\section*{Dove andare da qui}
+
+Le direzioni sono già scritte e non sono promesse: il formato \texttt{PDB2}
+col clock, l'evizione delle sole chiavi sacrificabili, l'handover e il lease
+formalizzati nel gateway, il prefetch tarato sul cold start dei turni, la
+versione opzionale con una piccola rete accanto al nucleo. Ognuna ha un
+motivo e un costo noto; ognuna, quando arriverà, dovrà portare la sua misura.
+
+Se questo libro è servito, ha fatto una cosa sola: ha reso \emph{contestabili}
+le scelte. Un progetto si migliora litigando bene con sé stesso, e per
+litigare bene bisogna sapere dove sono i numeri, i contratti e i limiti.

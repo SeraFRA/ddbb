@@ -1,0 +1,124 @@
+\chapter{Misurare: preregistrazione, coppie, potenza}
+
+\epigraph{\emph{Il numero onesto è quello che hai scritto prima di sapere se ti
+dà ragione.}}{}
+
+\section{Il problema: chiunque può vincere con sé stesso}
+
+Un progetto sperimentale si inganna in tre modi, tutti eleganti:
+
+\begin{enumerate}
+  \item \textbf{si guarda il risultato e poi si sceglie la metrica} (``il
+        braccio nuovo perde in accuratezza, ma guarda la latenza''!);
+  \item \textbf{si sceglie il seme dopo aver visto le due corse} (``con
+        questo seme andava meglio, usiamo quello'');
+  \item \textbf{si confrontano medie di esiti diversi} invece dei singoli
+        casi appaiati, dove la varianza del compito si mangia l'effetto.
+\end{enumerate}
+
+Il rimedio non è la buona volontà: sono le procedure. ddbb ne usa tre, e le
+ha scritte prima di misurare.
+
+\section{Preregistrazione: i criteri prima della corsa}
+
+Il file \texttt{didattica/preregistrazione.md} dichiara, \emph{prima} di
+eseguire: quali bracci si confrontano, quanti task, con che seme, quale
+soglia rende un risultato ``deciso'', e quali valori (i ``numeri attesi'')
+ne farebbero un fallimento. I criteri hanno nomi: \texttt{C1}--\texttt{C3}
+per il comportamento, \texttt{K1}--\texttt{K5} per la qualità della misura.
+
+Il punto non è burocratico: è che un criterio scritto prima impedisce di
+cambiare la domanda dopo. Quando la fase 8 ha dato un risultato che non
+quadrava con la fase 7, la preregistrazione è stata comunque rispettata: si
+è aggiunta una fase nuova, con criteri nuovi, non si è reinterpretata quella
+vecchia.
+
+\section{Le coppie appaiate, e perché l'appaiamento è tutto}
+
+Se misuro il braccio A e il braccio B su task diversi, la differenza che
+vedo contiene anche la differenza fra i task: il rumore del compito
+domina l'effetto. Con le \textbf{coppie appaiate} ogni task viene
+affrontato da tutti i bracci, e il confronto si fa \emph{dentro} la coppia.
+
+Il conteggio che risulta è una tabella $2\times2$ sui casi:
+
+\begin{center}\small
+\begin{tabular}{@{}lcc@{}}
+\toprule
+ & B risolve & B non risolve \\
+\midrule
+A risolve & concordanti (entrambi sì) & $b$ (solo A) \\
+A non risolve & $c$ (solo B) & concordanti (entrambi no) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+I concordanti si buttano: non dicono niente su chi è meglio. Restano $b$ e
+$c$, e il test di \textbf{McNemar} (1947) chiede: se non ci fosse differenza,
+$b$ e $c$ sarebbero due lanci di monete uguali. La versione \emph{esatta}
+(senza approssimazione normale) è quella giusta per numeri piccoli, ed è
+quella che il progetto usa.
+
+Applicato alla fase 9: \texttt{prefill} contro contesto pieno dà $b=56$,
+$c=4$, e la probabilità di uno sbilanciamento così grande se i due bracci
+fossero equivalenti è sotto $10^{-5}$. Questo si può scrivere.
+
+\section{La potenza: quanti task servono, deciso prima}
+
+Un test statistico su 48 task può dire ``non deciso'' anche se l'effetto è
+reale: la \textbf{potenza} è la probabilità di accorgersene. Con 48 task, un
+effetto di 12,5 punti e un tasso di discordanti intorno al 25\%, la potenza
+era $0{,}39$: meno di quattro volte su dieci. Il progetto l'ha scritto in
+preregistrazione (``a 120 task la potenza arriva a 0,80'') e \emph{poi} ha
+eseguito la fase 9 con 120 task. Il risultato non è stato ``più fortunato'': è
+stato \emph{meglio dimensionato}.
+
+Questo è il passaggio che distingue un banco di prova da un esperimento:
+sapere, prima, quanto grande deve essere il campione per poter concludere
+qualcosa.
+
+\section{I due casi in cui il righello ci ha smentiti}
+
+Un libro che racconta solo le vittorie è un depliant. Due episodi, invece,
+sono il motivo per cui il registro dei post mortem esiste.
+
+\subsection*{Il righello sulle date}
+
+Uno strumento di verifica sulle date (che doveva dire se un certo appunto
+era aggiornato) era scritto con una tolleranza sbagliata, e faceva apparire
+più recente un gruppo di risultati. Corretto il righello, una ``vittoria''
+misurata è diventata un \emph{pareggio}. La lezione non è ``attenzione ai
+bug'': è che \textbf{lo strumento di misura è codice}, e va verificato con la
+stessa severità del prodotto. Un righello sbagliato non rende i dati più
+belli: rende tutte le misure inutili.
+
+\subsection*{Il gate che si dava rosso da solo}
+
+Il gate dei segreti cercava chiavi e indirizzi nei file tracciati e in tutta
+la storia del repository. In locale era verde; in CI, sullo stesso commit,
+è diventato rosso accusando un indirizzo che \emph{stava dentro il gate
+stesso}, nella sua lista degli autori di servizio. Il test era stato
+eseguito mentre il file era ancora non tracciato: il soggetto del test non
+esisteva, quindi il test non poteva fallire.
+
+Lezione: \textbf{un gate va provato su un albero in cui il gate è già
+tracciato}. E, in generale: ogni strumento che cerca stringhe prima o poi
+cerca anche sé stesso.
+
+\section{Come si legge un numero di questo libro}
+
+Tre domande, sempre, nell'ordine:
+
+\begin{enumerate}
+  \item \textbf{Contro cosa?} Un'accuratezza da sola non vuol dire niente;
+        serve il braccio di confronto giusto (contesto pieno, non ``nessuna
+        memoria'').
+  \item \textbf{Con che dispersione?} Percentili e coppie, non medie; e il
+        numero di casi, perché 5 task non sono una tendenza.
+  \item \textbf{A che prezzo?} Un braccio può vincere in accuratezza e
+        perdere in byte, in latenza o in complessità. Il criterio K3 (byte
+        per task risolto) esiste per non dimenticarlo.
+\end{enumerate}
+
+Se una delle tre manca, il numero è un aneddoto. Va bene lo stesso, purché
+sia chiamato aneddoto.

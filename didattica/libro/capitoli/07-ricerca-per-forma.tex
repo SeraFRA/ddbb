@@ -1,0 +1,158 @@
+\chapter{Ricerca per forma: il refuso, non il sinonimo}
+
+\epigraph{\emph{Un indice risponde ``no''. Un filtro risponde ``forse''. Una
+memoria deve sapere quale dei due sta parlando.}}{}
+
+\section{Che problema è, esattamente}
+
+Un agente scrive \texttt{secrets/password-aws} e più tardi cerca
+\texttt{password-aws}, oppure \texttt{grafna}. Nella testa di chi ha scritto
+la nota, quelle tre stringhe sono ``la stessa cosa''. Per una tabella hash
+sono tre chiavi diverse: due delle tre non esistono.
+
+La domanda è quindi: dato un testo di ricerca, quali chiavi sono
+\emph{probabilmente} quella giusta? E la sotto-domanda che decide tutto:
+quale definizione di ``probabilmente''?
+
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+famiglia & cosa sa fare & cosa costa \\
+\midrule
+esatta (hash) & trova, o dice di no & niente: è il caso base \\
+per forma & refusi, separatori, minuscole & un indice di grammi \\
+per significato & sinonimi e parafrasi & un modello da decine di MB \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+ddbb sceglie la seconda, dichiara di non fare la terza, e spiega perché nel
+capitolo~13 (obitorio). La ragione in una riga: \emph{un modello di
+embedding risponde sempre}, anche quando non sa; un indice per forma può
+dire ``non c'è'', e il ``non c'è'' sincero è più utile di un ``forse''
+inventato quando il client è un agente che deve decidere se fidarsi.
+
+\section{Normalizzare prima di confrontare}
+
+Il primo passo non è intelligente ed è quello che conta di più: ridurre
+entrambe le stringhe a una forma canonica.
+
+\begin{itemize}
+  \item \textbf{case folding}: \texttt{AWS} e \texttt{aws} sono la stessa
+        cosa (si usa il folding Unicode, non un \texttt{tolower} ingenuo);
+  \item \textbf{separatori unificati}: \texttt{secrets/password-aws} e
+        \texttt{secrets.password.aws} hanno gli stessi ``pezzi'', e cercano
+        la stessa cosa;
+  \item \textbf{namespace}: la parte prima dell'ultima barra è un contesto,
+        e va trattata come tale (chi cerca \texttt{password-aws} senza
+        namespace deve trovare \texttt{secrets/password-aws}).
+\end{itemize}
+
+Omettere la normalizzazione è il modo più comune di avere un sistema di
+ricerca che ``non funziona'' senza avere un bug: funziona, sulla forma
+sbagliata.
+
+\section{La distanza di un carattere}
+
+Il refuso tipico è \emph{uno}: una lettera saltata, una scambiata, una in
+più. Formalmente è la distanza di Levenshtein $\le 1$, e per calcolarla
+davvero servirebbe confrontare la query con tutte le chiavi: $O(n)$ per
+ricerca, con 65\,536 chiavi diventa una passeggiata che si sente.
+
+Ci sono due strade intelligenti:
+
+\begin{enumerate}
+  \item \textbf{BK-tree} (albero metrico): sfrutta la disuguaglianza
+        triangolare per potare; con distanza 1 il guadagno è però modesto e
+        l'implementazione delicata.
+  \item \textbf{grammi e firme}: rappresentare ogni chiave con l'insieme dei
+        suoi $n$-grammi e confrontare \emph{insiemi} invece di stringhe. È
+        la strada del progetto perché lo stesso indice serve a tre cose:
+        refusi, sottostringhe e ordinamento per confidenza.
+\end{enumerate}
+
+\section{MinHash e LSH in due paragrafi}
+
+Confrontare insiemi di grammi con la formula di Jaccard,
+$J(A,B) = |A \cap B| / |A \cup B|$, costa quanto l'insieme intero. Per
+renderlo economico si usa \textbf{MinHash} (Broder, 1997): si applicano $k$
+permutazioni casuali all'insieme e si tiene il minimo per ciascuna. Il
+risultato è una firma di $k$ numeri con una proprietà notevole:
+\[
+  \Pr\big[\text{firma uguale in una posizione}\big] = J(A,B).
+\]
+Cioè: \emph{la frazione di posizioni uguali stima la similarità}. Con $k=128$
+la stima ha un errore di pochi punti percentuali, e la firma occupa 512 byte.
+
+Poi c'è il problema di \emph{trovare i candidati} senza confrontare tutto:
+\textbf{LSH con banding} (Indyk \& Motwani, 1998). Si spezza la firma in $b$
+bande di $r$ righe; due insiemi diventano candidati se \emph{almeno una}
+banda è identica. La probabilità che una coppia con similarità $s$ diventi
+candidata è
+\[
+  P_{\text{cand}}(s) = 1 - \left(1 - s^{r}\right)^{b}.
+\]
+Con $b = 16$, $r = 8$ si ottiene una curva ripida: quasi tutti i pari sopra
+$s=0{,}8$ diventano candidati, quasi nessuno sotto $s=0{,}4$. È così che si
+passa da $O(n)$ confronti a un pugno di candidati.
+
+Nel percorso didattico la teoria e la misura si incontrano: la curva di
+banding prediceva quanti refusi finissero fra i candidati, e il banco ha
+misurato quella quantità. Quando i due numeri coincidono, l'indice non è
+``un'euristica che sembra andare'': è una macchina di cui si conosce il
+comportamento.
+
+\section{La confidenza è un numero, non un aggettivo}
+
+Ogni risposta della ricerca porta con sé una confidenza fra 0 e 1. Non è
+decorazione: è il contratto \texttt{[M3]} del layer MCP, e viene usata dai
+client per decidere se fidarsi.
+
+Le regole, in ordine di importanza:
+
+\begin{itemize}
+  \item \texttt{get} su chiave esatta: confidenza $1{,}0$. È un indice, non
+        un filtro: se risponde, è vero.
+  \item \texttt{chiedi}/\texttt{cerca}: confidenza \emph{mai} $1{,}0$,
+        proporzionale alla forma condivisa. Un refuso di un carattere scende
+        (nelle misure del banco: $0{,}95$ per una query esatta con namespace
+        omesso, $0{,}70$ per un refuso).
+  \item \texttt{presente}: risponde ``vivo'', ``morto'', oppure
+        ``\emph{forse}'' --- il forse del filtro di Bloom, dichiarato come
+        tale.
+\end{itemize}
+
+Quest'ultimo è il punto filosofico del capitolo. Un'API che fonde ``no'' e
+``forse'' in un unico booleano è comoda e disonesta; un'API che li distingue
+costa una parola in più nella documentazione e permette al client di
+comportarsi bene. Nel banco: 32 chiavi vive su 32 rispondono ``vivo'';
+29 alieni su 32 rispondono ``forse'' --- cioè il filtro è conservativo e non
+mente mai nella direzione pericolosa.
+
+\section{I numeri, e il limite}
+
+Misure del percorso didattico (refusi di una cifra su chiavi reali):
+
+\begin{center}\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+cosa & valore \\
+\midrule
+risposte con una dichiarazione (non silenzio) & 99{,}9\% \\
+verità presente nel top-8 & 94{,}2\% \\
+ampiezza del gruppo dei pari-merito & 4{,}9 voci \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+L'ultima riga è la più interessante e la meno rassicurante: quando la query
+è ambigua, il sistema restituisce \textbf{un gruppo di pari merito}, invece
+di fingere di sapere quale sia il primo. L'ambiguità è del refuso, non del
+database; il database la dichiara.
+
+E il limite, in chiaro: \textbf{i sinonimi non si trovano}. \texttt{chiave}
+non trova \texttt{password}; \texttt{automobile} non trova \texttt{macchina}.
+Per i sinonimi serve un modello semantico, che il progetto ha scelto di non
+includere nel nucleo. Il capitolo~9 racconta la terza via --- imparare i pesi
+dai giudizi dell'utente, senza portarsi dietro una rete neurale --- e il
+capitolo~13 dice perché la rete, per ora, resta fuori.
