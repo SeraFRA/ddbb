@@ -64,16 +64,15 @@ il bianco delle lettere, e il logotipo è uscito «vuoto» al primo tentativo.
 Un filtro scritto sul colore va provato su **tutte** le cose che devono
 sopravvivere, non solo su quella che si vuole togliere.
 
-## Il marchio precedente (archiviato)
+## Il marchio precedente (scartato, non archiviato)
 
-`ddbb.svg`, `ddbb-mono.svg`, `ddbb-quattro.svg`, `ddbb-512.png`,
-`ddbb-quattro-1200.png`, `ddbb-quattro-1400.png` sono i **quattro
-coniglietti candidi** proposti prima: le lettere con le orecchie, quattro
-colori diversi, uno per lettera. L'idea era che la differenza non è
-decorazione — ogni coniglietto dichiara il proprio colore invece di fingere
-di essere identico agli altri — ma alle taglie piccole non reggeva, e la
-carota dice una cosa più precisa: *questo è un database che mette radici*.
+Prima della carota c'era un'altra proposta: le lettere `d` e `b` con le
+orecchie, quattro coniglietti di colori diversi, uno per lettera. L'idea era
+che la differenza non è decorazione — ognuno dichiara il proprio colore
+invece di fingere di essere identico agli altri.
 
-Restano qui perché una scelta scartata col motivo scritto vale quanto una
-tenuta: se un giorno servisse un marchio a un colore solo, il coniglietto
-mono è già pronto.
+È stata **scartata e rimossa**: alle taglie piccole le orecchie diventano
+rumore e `dd`/`bb` non si distinguono più, che è il difetto peggiore per un
+marchio che deve vivere in 32 pixel. Non resta il file, resta il motivo —
+che è la parte che serve la prossima volta.
+
