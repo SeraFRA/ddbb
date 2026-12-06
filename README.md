@@ -2,6 +2,8 @@
 
 [![ci](https://github.com/SeraFRA/ddbb/actions/workflows/ci.yml/badge.svg)](https://github.com/SeraFRA/ddbb/actions/workflows/ci.yml)
 
+![ddbb — MCP database for small LLMs](marchio/ddbb-social-1280x640.png)
+
 **Working memory for AI agents, in C11 you can read.** An in-memory key-value
 store where TTL is a contract, a write-ahead log inks every put, one owner holds
 the db, and an MCP layer turns it into tools an agent calls: fifteen verbs, or
