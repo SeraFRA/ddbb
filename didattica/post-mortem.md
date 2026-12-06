@@ -487,6 +487,45 @@ e chi scrive un file che cerca stringhe deve ricordarsi che prima o poi
 cercherà anche sé stesso. Il rimedio non è escludere il file (sarebbe un
 punto cieco): è comporre le stringhe e dichiarare le eccezioni.
 
+**Il livello POSIX dichiarato più vecchio del codice** — riparato in
+`dopo`, alla prima corsa del rilascio su macOS. Il job `macos-arm64` muore
+al passo "compila i tre eseguibili" con clang `-Werror` e **sei** errori
+tutti uguali nella forma: `implicit function declaration`. Tre volte
+`snprintf` (`mcp_server.c:681`, `json.c:124`, `prefetch.c:680`) e tre
+volte la famiglia del disco (`fsync` e `ftruncate`: `motore.c:1195`,
+`wal.c:193/200/254/279/281/341`), tutte dentro macro (`sincronizza`,
+`tronca`) che ne nascondono il nome alla lettura veloce.
+
+La diagnosi comoda sarebbe "manca un `#include`". Falso: `<stdio.h>` e
+`<unistd.h>` sono in testa a ogni file che ne ha bisogno, riga e ordine
+giusti. Il colpevole era il **define del Makefile**:
+`-D_POSIX_C_SOURCE=199309L`. Il codice usa anche `snprintf` (C99),
+`fsync` e `ftruncate` (POSIX.1-2001); a livello 1993 i header di **Darwin
+non li dichiarano**, e le chiamate restano implicithe. glibc, dall'altra
+parte, li dichiara lo stesso: su Linux il compilatore non ha mai avuto
+niente da dire, per tutti i commit di questo repo.
+
+Che cosa era rotto davvero: niente, nei numeri. Una chiamata implicita
+presume `int f(...)` e i valori passati bastavano — il motore ha sempre
+scritto e `fsync`ato quello che doveva. Era **UB latente**: una promessa
+("questo è C11 + POSIX") che nessun compilatore di Linux poteva
+falsificare, perché il compilatore di Linux è indulgente per costruzione.
+Era creduta, non verificata.
+
+Rimedio, in due pezzi. Il primo è un numero solo: `199309L` → `200809L`
+in `Makefile`, `ci.yml`, `rilascio.yml`, `compila-rilascio.sh` (il livello
+dichiarato deve essere quello che il codice usa: 1993 era una comodità).
+Il secondo è il pezzo che conta: un job **`darwin`** in CI, su
+`macos-latest`, che compila tutto con `clang -Werror` e fa girare due
+banchi veri a ogni push. Il rilascio non è più l'unico posto dove scoprire
+che Darwin dichiara meno: lì costa un tag, un log da leggere (senza `gh` e
+senza token, il log lo legge l'umano) e un giro di macchina.
+
+Lezione: **un livello dichiarato è un contratto come gli altri, e un
+contratto che il compilatore di casa non può violare non è un gate — è una
+convinzione.** Il secondo sistema operativo costa un minuto di CI e vale
+tutti i "funziona da me" che non abbiamo mai fatto.
+
 ---
 
 *Fine del registro fino al 6-12-2026. Le voci nuove entrano in italiano

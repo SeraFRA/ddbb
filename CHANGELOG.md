@@ -14,6 +14,18 @@ mai quella di un LLM.
 
 ## [Unreleased]
 
+- **Il livello POSIX dichiarato ora e' quello che il codice usa** (7-12).
+  `-D_POSIX_C_SOURCE=199309L` diventa `200809L` in `Makefile`, CI, rilascio e
+  `compila-rilascio.sh`. Il codice chiama `snprintf`, `fsync` e `ftruncate`,
+  che a livello 1993 i header di **Darwin non dichiarano** — e le chiamate
+  restano implicite (UB latente, non un conto sbagliato). glibc li dichiara
+  lo stesso, quindi Linux non ha mai avuto niente da dire: il difetto e'
+  emerso alla prima corsa del rilascio su macOS, sei errori con clang
+  `-Werror`. La CI ora ha un job **`darwin`** (`macos-latest`, clang
+  `-Werror`, compila tutto e fa girare `motore_demo` e `demo_mcp`): il
+  secondo sistema operativo e' un gate, e macOS non e' piu' l'unico posto
+  dove scoprirlo — li' costa un tag e un log da leggere.
+
 - **Il gate dell'igiene: chiavi, token, password, email** (6-12).
   `strumenti/cerca-segreti.py` guarda i file tracciati **e ogni blob della
   history** (una volta sola: 417 blob per 122 commit, meno di due secondi) e
