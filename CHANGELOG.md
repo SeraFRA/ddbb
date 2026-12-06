@@ -14,6 +14,20 @@ mai quella di un LLM.
 
 ## [Unreleased]
 
+- **Il manuale tecnico in inglese: `docs/`, nove pagine, zero racconto**
+  (6-12). La documentazione che mancava a chi arriva da fuori e non vuole
+  il percorso didattico: `docs/engine.md` (arena, indice a offset, anello
+  TTL, firme, compattazione), `docs/storage.md` (i byte di PDB1, il CRC,
+  il salvataggio atomico, il WAL e cosa costa un crash),
+  `docs/wire.md` (JSON-RPC, i codici, il budget `byte_max`),
+  `docs/verbs.md` (ogni verbo, parametri, limiti), `docs/modes.md`
+  (deterministico | addestrata | small e l'errore che insegna),
+  `docs/prefetch.md` (hook, staging, bilancio onesto),
+  `docs/gateway.md` (un padrone, N clienti, il viewer),
+  `docs/python-client.md` (comandi, variabili, guasti). Link dalla
+  sezione "Where to read more". Nessun numero nuovo: quelli sono in
+  `BENCHMARK.md`, e qui si spiega solo come funziona.
+
 - **Il primo padrone CREA il db, e il client trova la cache anche su macOS**
   (6-12). Tre difetti veri, trovati scrivendo il quickstart per chi arriva da
   fuori: (1) `mcp_server memoria.db` moriva su un percorso che non esisteva
