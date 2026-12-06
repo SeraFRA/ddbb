@@ -463,7 +463,31 @@ il ramo che non hai esercitato e' quello che decidera'.** Due strumenti nati
 nella stessa notte, sbagliati al primo colpo tutti e due, presi tutti e due da
 un altro strumento — che e' l'argomento per cui i gate si scrivono.
 
+**Il gate che si dava rosso da solo** — `2ec121a` → riparato in `dopo`. Il
+gate dei segreti cercava chiavi, token, password ed email nei file tracciati
+e in ogni blob della history. In locale era **verde**; la CI, sullo stesso
+commit, è diventata **rossa** al primo giro, col gate che accusava
+`actions@github.com`. Il colpevole era il gate stesso: quell'indirizzo stava
+nella sua lista degli autori di servizio, e il gate — essendo un file
+tracciato — scansionava anche sé.
+
+Perché non l'ho visto: il gate l'ho provato mentre il file era **ancora non
+tracciato**, e `git ls-files` non lo elencava. Cioè il test è passato perché
+il soggetto del test non esisteva ancora: la stessa forma del bug del ramo
+`ldd`, il codice che gira solo nel posto dove non guardi. Un secondo
+dettaglio, più fine e più utile: dopo la correzione — il letterale composto
+da pezzi, così che il file non contenga più quell'indirizzo — la CI sarebbe
+rimasta rossa **lo stesso**, perché il letterale era già dentro un blob di
+history, e da lì non si toglie. Il gate se ne accorge: la voce è finita in
+`ECCEZIONI` con la sua ragione, e il conto delle eccezioni si stampa a ogni
+giro (3: due fixtures del righello e l'indirizzo del bot).
+
+Lezione: **un gate va provato su un albero in cui il gate è già tracciato**,
+e chi scrive un file che cerca stringhe deve ricordarsi che prima o poi
+cercherà anche sé stesso. Il rimedio non è escludere il file (sarebbe un
+punto cieco): è comporre le stringhe e dichiarare le eccezioni.
+
 ---
 
-*Fine del registro fino al 2-12-2026. Le voci nuove entrano in italiano
+*Fine del registro fino al 6-12-2026. Le voci nuove entrano in italiano
 qua; il commit che ripara il bug lo dichiara in inglese in una riga.*

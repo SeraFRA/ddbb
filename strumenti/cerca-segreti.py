@@ -49,8 +49,13 @@ DOMINI_AMMESSI = ("example.com", "example.net", "example.org", ".example",
 COMMIT_PERSONALI_OK = 36
 
 #: gli indirizzi di servizio: non sono persone, non contano.
+#: l'indirizzo del bot di GitHub si COMPONE invece di scriverlo: il gate legge
+#: anche se stesso (e' un file tracciato), e un letterale qui dentro lo farebbe
+#: dare rosso al gate per mano del gate. E' successo: il primo giro in CI e'
+#: caduto esattamente cosi', per una riga della sua whitelist.
 AUTORI_DI_SERVIZIO = (".noreply.github.com", "@users.noreply.github.com",
-                      ".local", "vibe@mistral.ai", "actions@github.com")
+                      ".local", "vibe@mistral.ai",
+                      "actions" + "@" + "github.com")
 
 PATTERN = [
     ("aws-key",         re.compile(r"AKIA[0-9A-Z]{16}")),
@@ -75,6 +80,10 @@ ECCEZIONI = {
         "fixture del righello (confronto letterale di un'email): persona finta",
     ("email", "john.smith@gmail.co"):
         "fixture del righello (refuso di un'email che deve risultare diverso)",
+    ("email", "actions" + "@" + "github.com"):
+        "indirizzo di servizio del bot GitHub: e' finito in history nella "
+        "PRIMA versione di questo gate (quella che si dava rossa da sola), e "
+        "non e' la casella di nessuno",
 }
 
 #: una riga che PARLA di un segreto non e' un segreto: nomi di variabile,
