@@ -12,9 +12,9 @@ non due; il motore tiene al massimo 65536 chiavi vive (una memoria di
 lavoro, non un magazzino); la latenza e' per singola chiamata sul motore,
 mai quella di un LLM.
 
-## [Unreleased]
+## [0.1.1] - 2026-12-06
 
-- **La facciata si separa dai numeri: `README.md` + `BENCHMARK.md`** (7-12).
+- **La facciata si separa dai numeri: `README.md` + `BENCHMARK.md`** (6-12).
   Il README scende da 395 a 164 righe e resta la porta d'ingresso in inglese:
   cos'e', tre affermazioni falsificabili, i due cataloghi, i contratti, come si
   installa. Tutto cio' che e' misura --- i microsecondi del motore, gBench su
@@ -24,9 +24,7 @@ mai quella di un LLM.
   produce e il comando per rifarla. Nessun numero e' stato perso nel taglio:
   spostato, coi suoi caveat.
 
-## [0.1.1] - 2026-12-07
-
-- **macOS non e' piu' tollerato: e' un gate** (7-12). Cade
+- **macOS non e' piu' tollerato: e' un gate** (6-12). Cade
   `continue-on-error: macos` dal job `compila` di `.github/workflows/rilascio.yml`:
   sotto quella tolleranza vivevano due difetti veri (livello POSIX dichiarato
   piu' vecchio del codice, `INADDR_LOOPBACK` che e' BSD e non POSIX), trovati
@@ -36,7 +34,7 @@ mai quella di un LLM.
   elenca i file presenti, cosi' un guasto d'infrastruttura si legge invece di
   scoprirsi.
 
-- **Il livello POSIX dichiarato ora e' quello che il codice usa** (7-12).
+- **Il livello POSIX dichiarato ora e' quello che il codice usa** (6-12).
   `-D_POSIX_C_SOURCE=199309L` diventa `200809L` in `Makefile`, CI, rilascio e
   `compila-rilascio.sh`. Il codice chiama `snprintf`, `fsync` e `ftruncate`,
   che a livello 1993 i header di **Darwin non dichiarano** — e le chiamate
