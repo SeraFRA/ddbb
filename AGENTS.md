@@ -102,10 +102,14 @@ Per l'AI che ci lavora e per l'umano che la guida. Nasce da dieci capitoli
   arabo dentro un messaggio — motivo per cui il gate è una WHITELIST:
   una blacklist è sempre in ritardo sull'alfabeto successivo.
   Permesso solo: latino esteso, greco, punteggiatura, frecce,
-  matematica, euro):
+  matematica, euro). Il `next if -B $f` è la riga che salta i file
+  binari: da quando il repo ha le immagini del marchio, un gate che
+  legge tutto è un gate che muore su un PNG ("Malformed UTF-8,
+  fatal") — e muore **prima** di dire PULITO, che è peggio di un
+  falso negativo perché sembra un problema di contenuto:
 
   ```bash
-  perl -CSD -e 'my $h=0; for my $f (@ARGV) { open my $F,"<",$f or next;
+  perl -CSD -e 'my $h=0; for my $f (@ARGV) { next if -B $f; open my $F,"<",$f or next;
     my $n=0; while(<$F>){$n++; utf8::decode($_);
       while(/([^\x00-\x7F])/g){ my $c=$1;
         unless($c =~ /^[\x{00A0}-\x{00FF}\x{00C0}-\x{024F}\x{0370}-\x{03FF}\x{2010}-\x{2027}\x{2190}-\x{21FF}\x{2200}-\x{22FF}\x{20AC}]$/){

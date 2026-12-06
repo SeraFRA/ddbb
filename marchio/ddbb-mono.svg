@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="8 0 72 94" width="72" height="94" role="img" aria-labelledby="t3 d3">
+  <title id="t3">ddbb</title>
+  <desc id="d3">Il coniglietto in monocromia, per documenti e terminale.</desc>
+  <g fill="currentColor">
+    <circle cx="17" cy="77" r="6.5"/>
+    <circle cx="33" cy="75" r="18"/>
+    <rect x="46" y="0" width="10" height="42" rx="5"/>
+    <rect x="63" y="2" width="10" height="42" rx="5"/>
+    <circle cx="57" cy="54" r="13.5"/>
+  </g>
+</svg>

@@ -77,3 +77,7 @@ didattica/libro/*.aux
 didattica/libro/*.log
 didattica/libro/*.toc
 didattica/libro/*.out
+
+# la tavola originale del marchio (2,3 MB) non si traccia: e' la fonte,
+# non un asset. Gli asset derivati stanno in marchio/ e si ricavano da lei.
+marchio/tavola-*.jpg
