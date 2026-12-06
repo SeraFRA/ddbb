@@ -259,6 +259,9 @@ pip install ./python && python -m ddbb validate
 # 2. prebuilt binaries (no compiler), verified by SHA256 in the release assets
 #    Windows x86_64 -> ddbb-0.1.0-windows-x86_64.zip
 #    Linux x86_64   -> ddbb-0.1.0-linux-x86_64.tar.gz
+#    macOS arm64    -> ddbb-0.1.0-macos-arm64.tar.gz
+#    built by .github/workflows/rilascio.yml on ubuntu/windows/macos-14 runners,
+#    each one verified on the wire before it is attached
 # 3. from source: one binary, gcc and make
 make mcp_server
 ```

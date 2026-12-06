@@ -146,8 +146,10 @@ else
     echo "   SALTATO: wsl non c'e' (dichiarato, non nascosto)"
 fi
 
-verbo "macOS"
-echo "   SALTATO: nessuna macchina Apple qui — chi la ha compila dai sorgenti"
+verbo "macOS arm64"
+echo "   SALTATO qui: nessuna macchina Apple. Il binario lo compila il job"
+echo "   `rilascio` di .github/workflows/rilascio.yml sul runner macos-14,"
+echo "   a ogni tag — stessa verifica sul filo, stesso SHA256."
 
 # ------------------------------------------------------------ le impronte
 verbo "SHA256"

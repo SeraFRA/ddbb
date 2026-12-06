@@ -44,16 +44,27 @@ def _sistema() -> tuple[str, str]:
     return s, platform.machine().lower()
 
 
+#: le piattaforme che il rilascio copre, con la grafia degli allegati.
+#: La chiave e' platform.machine() normalizzata; il valore e' il nome che il
+#: job `rilascio` (GitHub Actions, anche macos-14) allega davvero.
+ARCHI = {"x86_64": "x86_64", "amd64": "x86_64", "arm64": "arm64",
+         "aarch64": "arm64"}
+
 def nome_allegato(versione: str = VERSIONE) -> str:
-    sistema, _ = _sistema()
-    if sistema == "windows":
+    sistema, macchina = _sistema()
+    arch = ARCHI.get(macchina.lower())
+    if sistema == "windows" and arch == "x86_64":
         return f"mcp_server-{versione}-windows-x86_64.exe"
-    if sistema == "linux":
+    if sistema == "linux" and arch == "x86_64":
         return f"mcp_server-{versione}-linux-x86_64"
+    if sistema == "macos" and arch == "arm64":
+        # il binario Apple Silicon: fino a ieri mancava, e il README lo diceva
+        return f"mcp_server-{versione}-macos-arm64"
     raise ErroreBinario(
-        f"nessun binario precompilato per '{sistema}': i rilasci coprono "
-        "windows-x86_64 e linux-x86_64. Da qui si compila dai sorgenti: "
-        "make mcp_server (una riga, nessuna dipendenza oltre gcc)")
+        f"nessun binario precompilato per '{sistema}-{macchina}': i rilasci "
+        "coprono windows-x86_64, linux-x86_64 e macos-arm64. Da qui si compila "
+        "dai sorgenti: make mcp_server (una riga, nessuna dipendenza oltre "
+        "gcc/clang)")
 
 
 def _cache() -> Path:

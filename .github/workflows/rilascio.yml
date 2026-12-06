@@ -1,0 +1,212 @@
+# Il rilascio, su tre sistemi invece di uno.
+#
+# Perche' esiste: `strumenti/compila-rilascio.sh` compila Windows qui e Linux
+# via WSL, e macOS lo dichiara SALTATO — "nessuna macchina Apple qui". Un
+# rilascio che manca una piattaforma intera chiede a metà del pubblico di
+# compilarsi il binario da solo. Le macchine Apple non le abbiamo; GitHub
+# Actions le presta per pochi minuti a ogni tag.
+#
+# COSA PRODUCE, coi nomi che il client Python si aspetta (python/ddbb/binario.py):
+#   mcp_server-<ver>-<sistema>-<arch>       il binario che `ddbb scarica` prende
+#   mcp_gateway-<ver>-...                   la porta TCP (cap. 14)
+#   prefetch_hook-<ver>-...                 l'hook pre_agent (cap. 12)
+#   ddbb-<ver>-<sistema>-<arch>.zip|tar.gz  il pacchetto con LICENSE e CHANGELOG
+#   SHA256SUMS-<ver>.txt                    le impronte di TUTTO quanto sopra
+#
+# LA VERIFICA NON E' UN ORNAMENTO: ogni binario compilato deve rispondere sul
+# filo vero (una riga `ping`, una `tools/list`) e dichiarare almeno 14 verbi
+# elencati. Un binario che non parla non si allega — la prima release di
+# questo repo e' nata rotta proprio cosi', con un allegato che non partiva.
+#
+# QUELLO CHE NON FA: non pubblica se i banchi non passano (li corre `ci.yml`,
+# e questo workflow ricompila da zero), e non inventa un numero di versione:
+# lo legge da VERSION, e il tag deve coincidere — un rilascio v0.1.1 con
+# dentro il VERSION 0.1.0 e' una bugia confezionata con cura.
+name: rilascio
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:      # prova senza tag: compila e verifica, non pubblica
+
+permissions:
+  contents: write         # serve a creare la release col token del job
+
+jobs:
+  compila:
+    name: ${{ matrix.sistema }}-${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - sistema: linux
+            arch: x86_64
+            runner: ubuntu-latest
+            cc: gcc
+            ext: ""
+            archivio: tar.gz
+          - sistema: windows
+            arch: x86_64
+            runner: windows-latest
+            cc: gcc
+            ext: ".exe"
+            archivio: zip
+          - sistema: macos
+            arch: arm64
+            runner: macos-14      # Apple Silicon: e' l'architettura che manca
+            cc: clang
+            ext: ""
+            archivio: tar.gz
+    steps:
+      - uses: actions/checkout@v4
+
+      # MinGW non e' detto che sia nel PATH del runner: l'azione ufficiale lo
+      # mette dove serve, poi glielo si dice esplicitamente (la shell dei passi
+      # e' bash ovunque, perche' un workflow con tre shell diverse e' un
+      # workflow che si rompe in tre modi diversi).
+      - uses: msys2/setup-msys2@v2
+        if: matrix.sistema == 'windows'
+        with:
+          msystem: MINGW64
+          update: false
+          install: mingw-w64-x86_64-gcc make
+
+      - name: MinGW nel PATH
+        if: matrix.sistema == 'windows'
+        shell: bash
+        run: |
+          echo "C:/msys64/mingw64/bin" >> "$GITHUB_PATH"
+          export PATH="/c/msys64/mingw64/bin:$PATH"
+          gcc --version | head -1
+          make --version | head -1
+
+      - name: la versione, e il tag deve dirla uguale
+        shell: bash
+        run: |
+          v=$(tr -d ' \t\r\n' < VERSION)
+          echo "VERSIONE=$v" >> "$GITHUB_ENV"
+          echo "versione: $v"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "${GITHUB_REF_NAME}" != "v$v" ]; then
+            echo "ROTTO: il tag ${GITHUB_REF_NAME} non e' v$v (VERSION dice $v)"
+            exit 1
+          fi
+
+      # Il compilatore e' quello dichiarato nella matrice; il Makefile usa $(CC)
+      # e non conosce -Werror di default, quindi glielo si passa da fuori.
+      # LIBS_PORTA non si passa: il Makefile la sceglie da OS=Windows_NT.
+      - name: compila i tre eseguibili del prodotto, con -Werror
+        shell: bash
+        run: |
+          make CC="${{ matrix.cc }}" \
+               CFLAGS="-Wall -Wextra -Wpedantic -Werror -std=c11 -D_POSIX_C_SOURCE=199309L -O2 -I." \
+               LDLIBS="-lm" \
+               mcp_server mcp_gateway prefetch_hook
+
+      # Il nome che il client Python cerca, e nient'altro: se qui si sbaglia,
+      # `ddbb scarica` non trova l'allegato e il rilascio e' rotto in silenzio.
+      - name: battezza i binari col nome del rilascio
+        shell: bash
+        run: |
+          mkdir -p dist/bin
+          for b in mcp_server mcp_gateway prefetch_hook; do
+            cp "$b${{ matrix.ext }}" \
+               "dist/bin/$b-$VERSIONE-${{ matrix.sistema }}-${{ matrix.arch }}${{ matrix.ext }}"
+          done
+          ls -l dist/bin
+
+      - name: il filo vero (ping + tools/list, almeno 14 verbi)
+        shell: bash
+        run: |
+          bin="dist/bin/mcp_server-$VERSIONE-${{ matrix.sistema }}-${{ matrix.arch }}${{ matrix.ext }}"
+          out=$(printf '%s\n%s\n' \
+            '{"jsonrpc":"2.0","id":1,"method":"ping"}' \
+            '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | "$bin")
+          echo "$out" | grep -q '"id":1'
+          n=$(echo "$out" | grep -o '"name":"[a-z_]*"' | wc -l)
+          echo "verbi elencati: $n"
+          if [ "$n" -lt 14 ]; then
+            echo "ROTTO: il binario elenca $n verbi, sotto i 14 del contratto"
+            exit 1
+          fi
+
+      - name: il gateway parte e resta vivo
+        shell: bash
+        run: |
+          bin="dist/bin/mcp_gateway-$VERSIONE-${{ matrix.sistema }}-${{ matrix.arch }}${{ matrix.ext }}"
+          # senza argomenti il motore nasce in RAM: nessun file, nessun lucchetto
+          "$bin" & pid=$!
+          sleep 2
+          if kill -0 "$pid" 2>/dev/null; then
+            kill "$pid" 2>/dev/null || true
+            echo "gateway: vivo"
+          else
+            echo "ROTTO: il gateway e' morto subito"
+            exit 1
+          fi
+
+      - name: l'archivio del pacchetto
+        shell: bash
+        run: |
+          d="dist/pacchetto"
+          mkdir -p "$d"
+          cp dist/bin/* "$d"/
+          cp LICENSE CHANGELOG.md "$d"/
+          base="dist/ddbb-$VERSIONE-${{ matrix.sistema }}-${{ matrix.arch }}"
+          if [ "${{ matrix.archivio }}" = "zip" ]; then
+            ( cd "$d" && python -m zipfile -c "../$(basename "$base").zip" ./* )
+          else
+            ( cd "$d" && tar czf "../$(basename "$base").tar.gz" ./* )
+          fi
+          ls -l dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ddbb-${{ matrix.sistema }}-${{ matrix.arch }}
+          path: |
+            dist/bin/*
+            dist/ddbb-*
+
+  pubblica:
+    needs: compila
+    runs-on: ubuntu-latest
+    if: github.ref_type == 'tag'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: la versione
+        run: echo "VERSIONE=$(tr -d ' \t\r\n' < VERSION)" >> "$GITHUB_ENV"
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: scaricati
+          merge-multiple: true
+
+      - name: le impronte, di tutto cio' che si scarica
+        run: |
+          cd scaricati
+          ls -l
+          # i binari sciolti sono quelli che `ddbb scarica` prende, e la loro
+          # riga in SHA256SUMS e' l'unica cosa che rende il download sicuro
+          sha256sum ddbb-* mcp_server-* mcp_gateway-* prefetch_hook-* \
+            > "SHA256SUMS-${VERSIONE}.txt"
+          cat "SHA256SUMS-${VERSIONE}.txt"
+
+      - name: la release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: ddbb ${{ env.VERSIONE }}
+          body: |
+            Binari per **linux-x86_64**, **windows-x86_64** e **macos-arm64**,
+            compilati dai sorgenti di questo tag con `-Werror`, verificati sul
+            filo (`ping` + `tools/list`) e con le impronte in
+            `SHA256SUMS-${{ env.VERSIONE }}.txt`.
+            Il racconto della versione e' in CHANGELOG.md; il metodo e i numeri
+            in didattica/README.md e didattica/preregistrazione.md.
+          files: |
+            scaricati/ddbb-*
+            scaricati/mcp_server-*
+            scaricati/mcp_gateway-*
+            scaricati/prefetch_hook-*
+            scaricati/SHA256SUMS-*.txt
+          fail_on_unmatched_files: true
