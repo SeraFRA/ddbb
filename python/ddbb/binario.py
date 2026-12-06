@@ -46,7 +46,7 @@ def _sistema() -> tuple[str, str]:
 
 #: le piattaforme che il rilascio copre, con la grafia degli allegati.
 #: La chiave e' platform.machine() normalizzata; il valore e' il nome che il
-#: job `rilascio` (GitHub Actions, anche macos-14) allega davvero.
+#: job `rilascio` (GitHub Actions, anche macos-latest) allega davvero.
 ARCHI = {"x86_64": "x86_64", "amd64": "x86_64", "arm64": "arm64",
          "aarch64": "arm64"}
 
@@ -90,8 +90,17 @@ def trova_binario(versione: str = VERSIONE) -> str:
     nel_path = shutil.which("mcp_server")
     if nel_path:
         return nel_path
-    nome = nome_allegato(versione) if _sistema()[0] in ("windows", "linux") \
-        else None
+    # La cache vale su OGNI piattaforma che ha un allegato, macOS compreso:
+    # prima si chiedeva il nome solo su windows/linux, e su macOS la cache
+    # non veniva mai consultata (chi aveva appena fatto `scarica` sentiva
+    # dire che il binario non c'era). Su una piattaforma senza allegato
+    # `nome_allegato` alza l'errore che spiega come compilare: qui diventa
+    # un `None` e si finisce nel messaggio generico, che le tre vie le
+    # elenca tutte.
+    try:
+        nome = nome_allegato(versione)
+    except ErroreBinario:
+        nome = None
     if nome:
         candidato = _cache() / nome
         if candidato.is_file():

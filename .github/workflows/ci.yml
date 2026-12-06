@@ -57,6 +57,15 @@ jobs:
           python -m pip install --quiet pyflakes
           python -m pyflakes banco/*.py strumenti/*.py strumenti/bench/*.py
 
+      # Il client Python e' la prima cosa che tocca chi arriva da fuori, e il
+      # suo banco non era in CI: cosi' e' invecchiato in silenzio (chiamava
+      # ancora `apri` con `byte_max`, rimosso da [S9], e usciva 1 senza che
+      # nessuno lo vedesse). Ora parla col server vero a ogni push.
+      - name: il client Python parla il filo vero (27 gate)
+        run: |
+          cd python
+          python prova_fumo.py
+
       # Un segreto committato una volta e' pubblico per sempre: il gate guarda i
       # file tracciati E ogni blob della history, e non deve crescere il conto
       # dei commit firmati con un indirizzo personale.

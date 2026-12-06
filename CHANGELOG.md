@@ -12,6 +12,28 @@ non due; il motore tiene al massimo 65536 chiavi vive (una memoria di
 lavoro, non un magazzino); la latenza e' per singola chiamata sul motore,
 mai quella di un LLM.
 
+## [Unreleased]
+
+- **Il primo padrone CREA il db, e il client trova la cache anche su macOS**
+  (6-12). Tre difetti veri, trovati scrivendo il quickstart per chi arriva da
+  fuori: (1) `mcp_server memoria.db` moriva su un percorso che non esisteva
+  ancora — `motore_apri_da` sa leggere un file che c'e', e ogni db appena
+  battezzato rispondeva "file non leggibile", cioe' il primo comando di
+  chiunque provi il prodotto. Ora un percorso assente viene creato e scritto
+  subito, un file che c'e' ma non si legge viene rifiutato **intatto** (gate
+  [M20], provato togliendo il fix: `EXIT=1`). (2) `trova_binario` consultava
+  la cache locale solo su windows e linux: su macOS `python -m ddbb scarica`
+  scaricava e poi il comando diceva che il binario non c'era. (3) il banco del
+  client Python era fermo a prima di `[S9]` (chiamava `apri` con `byte_max`,
+  che nel profilo small e' un errore che insegna) e usciva 1 senza che nessuno
+  lo vedesse, perche' **non era in CI**: ora gira a ogni push, 27 gate.
+
+- **Il quickstart si prova da zero** (6-12). Il README parte da `git clone`
+  (il pacchetto non e' su PyPI, quindi `pip install ./python` senza clone era
+  un errore garantito), scrive una nota con `ricorda` prima di leggerla con
+  `apri`, e dice la regola del primo `--db`: un percorso assente e' un
+  database nuovo, un file illeggibile non si sovrascrive.
+
 ## [0.1.1] - 2026-12-06
 
 - **La facciata si separa dai numeri: `README.md` + `BENCHMARK.md`** (6-12).

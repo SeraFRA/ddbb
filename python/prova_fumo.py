@@ -48,7 +48,45 @@ def binario_di_casa() -> str:
                      "metti DDBB_BIN")
 
 
+def gate_cache_su_macos() -> None:
+    """[0] la cache si consulta su OGNI piattaforma che ha un allegato.
+
+    Il bug del 6-12: `trova_binario` chiedeva il nome dell'allegato solo su
+    windows e linux, quindi su macOS la cache non veniva mai guardata —
+    `python -m ddbb scarica` scaricava, e il comando dopo diceva che il
+    binario non c'era. Qui si finge un Mac con una cache temporanea: se la
+    cache non viene consultata, il gate chiude il processo.
+    """
+    import tempfile
+
+    from ddbb import binario as b
+
+    sistema_vero, cache_vera, which_vero = b._sistema, b._cache, b.shutil.which
+    bin_vero = os.environ.pop("DDBB_BIN", None)
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            nome = "mcp_server-9.9.9-macos-arm64"
+            finto = Path(tmp) / nome
+            finto.write_bytes(b"finto")
+            b._sistema = lambda: ("macos", "arm64")      # type: ignore[assignment]
+            b._cache = lambda: Path(tmp)                 # type: ignore[assignment]
+            b.shutil.which = lambda _: None              # type: ignore[assignment]
+            try:
+                trovato = b.trova_binario("9.9.9")
+            except ErroreBinario:
+                trovato = ""
+            gate("la cache si consulta anche su macOS",
+                 Path(trovato or "/non") == finto, f"(trovato: {trovato!r})")
+    finally:
+        b._sistema, b._cache, b.shutil.which = sistema_vero, cache_vera, which_vero
+        if bin_vero is not None:
+            os.environ["DDBB_BIN"] = bin_vero
+
+
 def main() -> int:
+    print("[0] la cache del binario, su tutte le piattaforme con un allegato")
+    gate_cache_su_macos()
+
     os.environ.setdefault("DDBB_BIN", binario_di_casa())
     try:
         print(f"binario: {trova_binario()}")
@@ -127,13 +165,25 @@ def main() -> int:
         gate("i tre sono cerca, apri, ricorda",
              sorted(verbi) == ["apri", "cerca", "ricorda"], str(verbi))
         c.tool("ricorda", chiave="nota/tastiera-meccanica", valore="60 euro")
-        anteprima = c.tool("apri", chiave="nota/tastiera-meccanica",
-                           byte_max=2)
-        gate("apri col budget taglia e lo dichiara",
+        # [S9]: in small il budget NON e' una manopola del client — lo decide
+        # il layer, con un tetto fisso di 128 byte. Mandarlo e' un errore che
+        # insegna, e il banco lo pretende: era il gate che mancava.
+        try:
+            c.tool("apri", chiave="nota/tastiera-meccanica", byte_max=2)
+            gate("in small byte_max e' rifiutato", False, "(non ha rotto)")
+        except ErroreTool as e:
+            gate("in small byte_max e' rifiutato e insegna il perche'",
+                 "byte_max" in e.messaggio and "128" in e.messaggio,
+                 e.messaggio)
+        lungo = "x" * 300
+        c.tool("ricorda", chiave="nota/lunga", valore=lungo)
+        anteprima = c.tool("apri", chiave="nota/lunga")
+        gate("apri taglia al tetto del layer (128 byte) e lo dichiara",
              anteprima.get("troncato") is True and
-             anteprima.get("byte_totali") == 7, str(anteprima))
+             anteprima.get("byte_totali") == 300 and
+             len(anteprima.get("valore", "")) == 128, str(anteprima))
         intero = c.tool("apri", chiave="nota/tastiera-meccanica")
-        gate("apri senza budget (byte_max 0) torna tutto",
+        gate("apri un valore corto lo torna tutto e non troncato",
              intero.get("troncato") is False and
              intero.get("valore") == "60 euro", str(intero))
 
