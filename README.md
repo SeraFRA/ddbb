@@ -63,7 +63,8 @@ into mechanics, every post mortem — is in Italian in
   single-owner TCP gateway where N clients share one blackboard.
 - **What it is not**: no SQL, no schema, no embeddings (similarity is
   syntactic: it catches typos, not synonyms), no replication, no threads, one
-  file. macOS is not shipped because we own no Apple machine.
+  file. Our machines are Linux and Windows: the macOS arm64 binaries are
+  built and verified by CI, not by us.
 - **Who it's for**: agent working memory — a lot of writes, selective reads, a
   small window. A `put` is microseconds and zero LLM calls; extraction-based
   memory pays an LLM round per ingested message.
@@ -316,7 +317,7 @@ pip install ./python && python -m ddbb validate
 #    Windows x86_64 -> ddbb-0.1.0-windows-x86_64.zip
 #    Linux x86_64   -> ddbb-0.1.0-linux-x86_64.tar.gz
 #    macOS arm64    -> ddbb-0.1.0-macos-arm64.tar.gz
-#    built by .github/workflows/rilascio.yml on ubuntu/windows/macos-14 runners,
+#    built by .github/workflows/rilascio.yml on ubuntu/windows/macos-latest runners,
 #    each one verified on the wire before it is attached
 # 3. from source: one binary, gcc and make
 make mcp_server

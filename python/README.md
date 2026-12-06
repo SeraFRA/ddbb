@@ -39,7 +39,7 @@ fallisce e lo dice, con la via d'uscita (`make mcp_server`, una riga di
 gcc).
 
 I rilasci coprono **windows-x86_64**, **linux-x86_64** e **macos-arm64**
-(Apple Silicon). Il binario macOS lo compila la CI su un runner `macos-14`
+(Apple Silicon). Il binario macOS lo compila la CI su un runner `macos-latest`
 (`.github/workflows/rilascio.yml`): non abbiamo la macchina, quindi non lo
 compiliamo noi a mano — lo compila chi ce l'ha, e lo verifica sul filo prima
 di allegarlo. Un macOS Intel resta fuori, dichiarato: si compila dai

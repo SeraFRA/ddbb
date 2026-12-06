@@ -23,6 +23,11 @@
 # account. Un rilascio e' rosso anche quando il rosso e' dell'infrastruttura:
 # va diagnosticato dal log del job, non dal colore del badge.
 #
+# IL GIRO DEL 7-12: macOS compila anche lui, e senza rete. La tolleranza
+# (`continue-on-error`) e' caduta perche' ha smesso di servire: due difetti
+# veri vivevano sotto il silenzio, e li ha trovati il job `darwin` di ci.yml
+# — che costa un minuto a ogni push invece di un tag.
+#
 # QUELLO CHE NON FA: non pubblica se i banchi non passano (li corre `ci.yml`,
 # e questo workflow ricompila da zero), e non inventa un numero di versione:
 # lo legge da VERSION, e il tag deve coincidere — un rilascio v0.1.1 con
@@ -41,12 +46,15 @@ jobs:
   compila:
     name: ${{ matrix.sistema }}-${{ matrix.arch }}
     runs-on: ${{ matrix.runner }}
-    # Il runner macOS non e' garantito come gli altri due: se GitHub non lo
-    # da' (e' successo il 6-12 con `macos-14`), il job muore senza colpa del
-    # codice. Le altre due piattaforme non devono pagarla, e il rilascio non
-    # deve tacere: `pubblica` scrive nel corpo la lista dei file PRESENTI.
-    # Un allegato mancante si legge, non si scopre.
-    continue-on-error: ${{ matrix.sistema == 'macos' }}
+    # Tre sistemi, tre gate veri: nessun `continue-on-error`. Fino al 7-12
+    # macOS era tollerato (`continue-on-error: macos`) perche' il runner non
+    # era garantito; poi il job `darwin` di ci.yml ha mostrato che sotto
+    # c'erano DUE bug veri (livello POSIX dichiarato piu' vecchio del codice
+    # e `INADDR_LOOPBACK`, BSD e non POSIX). Un gate che si puo' permettere
+    # di essere rosso li avrebbe nascosti per sempre: ora se macOS cade, il
+    # rilascio e' rosso e si guarda il log. Il resto resta com'e': `pubblica`
+    # scrive nel corpo la lista dei file PRESENTI, cosi' un allegato mancante
+    # si legge invece di scoprirsi.
     strategy:
       fail-fast: false
       matrix:
@@ -186,8 +194,10 @@ jobs:
   pubblica:
     needs: compila
     runs-on: ubuntu-latest
-    # non `if: success()`: se il leg macOS cade per infrastruttura, pubblicare
-    # gli altri due e' meglio che non pubblicare niente — a patto di dirlo.
+    # non `if: success()`: se un leg cade per infrastruttura (un runner che
+    # GitHub non concede), pubblicare gli altri e' meglio che non pubblicare
+    # niente — a patto di dirlo, e il corpo della release elenca i file che
+    # ci sono davvero. Un leg rosso per il CODICE resta rosso e si legge.
     if: always() && github.ref_type == 'tag'
     steps:
       - uses: actions/checkout@v4

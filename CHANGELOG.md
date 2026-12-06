@@ -14,6 +14,16 @@ mai quella di un LLM.
 
 ## [Unreleased]
 
+- **macOS non e' piu' tollerato: e' un gate** (7-12). Cade
+  `continue-on-error: macos` dal job `compila` di `.github/workflows/rilascio.yml`:
+  sotto quella tolleranza vivevano due difetti veri (livello POSIX dichiarato
+  piu' vecchio del codice, `INADDR_LOOPBACK` che e' BSD e non POSIX), trovati
+  dal job `darwin` di `ci.yml` in due giri. Se macOS cade adesso, il rilascio
+  e' rosso e si legge il log: un gate che si puo' permettere di essere rosso
+  non e' un gate. `pubblica` resta `if: always()` e il corpo della release
+  elenca i file presenti, cosi' un guasto d'infrastruttura si legge invece di
+  scoprirsi.
+
 - **Il livello POSIX dichiarato ora e' quello che il codice usa** (7-12).
   `-D_POSIX_C_SOURCE=199309L` diventa `200809L` in `Makefile`, CI, rilascio e
   `compila-rilascio.sh`. Il codice chiama `snprintf`, `fsync` e `ftruncate`,
@@ -44,7 +54,8 @@ mai quella di un LLM.
 
 - **Il rilascio copre tre piattaforme invece di due** (6-12).
   `.github/workflows/rilascio.yml` compila `mcp_server`, `mcp_gateway` e
-  `prefetch_hook` su `ubuntu-latest`, `windows-latest` e **`macos-14`**, con
+  `prefetch_hook` su `ubuntu-latest`, `windows-latest` e **`macos-latest`**
+  (Apple Silicon), con
   `-Werror`, e prima di allegare ognuno fa parlare il binario sul filo vero
   (`ping` + `tools/list`, almeno 14 verbi) e controlla che il gateway resti
   vivo. Gli allegati hanno i nomi che `python -m ddbb scarica` cerca
