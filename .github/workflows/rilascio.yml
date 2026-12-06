@@ -18,6 +18,11 @@
 # elencati. Un binario che non parla non si allega — la prima release di
 # questo repo e' nata rotta proprio cosi', con un allegato che non partiva.
 #
+# IL PRIMO GIRO VERO (6-12): Windows e Linux verdi tutti e nove i passi, macOS
+# cancellato prima di partire perche' il runner chiesto non esisteva su questo
+# account. Un rilascio e' rosso anche quando il rosso e' dell'infrastruttura:
+# va diagnosticato dal log del job, non dal colore del badge.
+#
 # QUELLO CHE NON FA: non pubblica se i banchi non passano (li corre `ci.yml`,
 # e questo workflow ricompila da zero), e non inventa un numero di versione:
 # lo legge da VERSION, e il tag deve coincidere — un rilascio v0.1.1 con
@@ -36,6 +41,12 @@ jobs:
   compila:
     name: ${{ matrix.sistema }}-${{ matrix.arch }}
     runs-on: ${{ matrix.runner }}
+    # Il runner macOS non e' garantito come gli altri due: se GitHub non lo
+    # da' (e' successo il 6-12 con `macos-14`), il job muore senza colpa del
+    # codice. Le altre due piattaforme non devono pagarla, e il rilascio non
+    # deve tacere: `pubblica` scrive nel corpo la lista dei file PRESENTI.
+    # Un allegato mancante si legge, non si scopre.
+    continue-on-error: ${{ matrix.sistema == 'macos' }}
     strategy:
       fail-fast: false
       matrix:
@@ -54,7 +65,12 @@ jobs:
             archivio: zip
           - sistema: macos
             arch: arm64
-            runner: macos-14      # Apple Silicon: e' l'architettura che manca
+            runner: macos-latest  # Apple Silicon. `macos-14` NON e' offerto a
+                                  # questo account ("configuration
+                                  # macos-14-arm64-us-default is not
+                                  # supported"): il job veniva cancellato senza
+                                  # mai partire, e il rilascio era rosso per
+                                  # infra, non per codice
             cc: clang
             ext: ""
             archivio: tar.gz
@@ -68,16 +84,16 @@ jobs:
       - uses: msys2/setup-msys2@v2
         if: matrix.sistema == 'windows'
         with:
-          msystem: MINGW64
+          msystem: UCRT64      # MINGW64 e' deprecato da msys2
           update: false
-          install: mingw-w64-x86_64-gcc make
+          install: mingw-w64-ucrt-x86_64-gcc make
 
       - name: MinGW nel PATH
         if: matrix.sistema == 'windows'
         shell: bash
         run: |
-          echo "C:/msys64/mingw64/bin" >> "$GITHUB_PATH"
-          export PATH="/c/msys64/mingw64/bin:$PATH"
+          echo "C:/msys64/ucrt64/bin" >> "$GITHUB_PATH"
+          export PATH="/c/msys64/ucrt64/bin:$PATH"
           gcc --version | head -1
           make --version | head -1
 
@@ -170,7 +186,9 @@ jobs:
   pubblica:
     needs: compila
     runs-on: ubuntu-latest
-    if: github.ref_type == 'tag'
+    # non `if: success()`: se il leg macOS cade per infrastruttura, pubblicare
+    # gli altri due e' meglio che non pubblicare niente — a patto di dirlo.
+    if: always() && github.ref_type == 'tag'
     steps:
       - uses: actions/checkout@v4
 
@@ -181,6 +199,30 @@ jobs:
         with:
           path: scaricati
           merge-multiple: true
+
+      # Le due piattaforme che non si negoziano: se una delle due manca, il
+      # rilascio NON si pubblica (o si pubblicherebbe un prodotto monco).
+      - name: linux e windows ci sono?
+        run: |
+          manca=""
+          for pre in linux windows; do
+            ls scaricati/mcp_server-*-$pre-* >/dev/null 2>&1 || manca="$manca $pre"
+          done
+          if [ -n "$manca" ]; then
+            echo "ROSSO: manca$manca — non si pubblica un rilascio monco"
+            exit 1
+          fi
+          echo "linux e windows ci sono"
+
+      - name: quali piattaforme ci sono davvero
+        run: |
+          cd scaricati
+          p=""
+          for pre in linux windows macos; do
+            if ls mcp_server-*-$pre-* >/dev/null 2>&1; then p="$p $pre"; fi
+          done
+          echo "PIATTAFORME=$(echo $p)" >> "$GITHUB_ENV"
+          echo "piattaforme allegate:$p"
 
       - name: le impronte, di tutto cio' che si scarica
         run: |
@@ -197,10 +239,15 @@ jobs:
         with:
           name: ddbb ${{ env.VERSIONE }}
           body: |
-            Binari per **linux-x86_64**, **windows-x86_64** e **macos-arm64**,
-            compilati dai sorgenti di questo tag con `-Werror`, verificati sul
-            filo (`ping` + `tools/list`) e con le impronte in
-            `SHA256SUMS-${{ env.VERSIONE }}.txt`.
+            Piattaforme allegate: **${{ env.PIATTAFORME }}**.
+
+            La riga qui sopra e' generata dai FILE presenti nel rilascio, non da
+            una promessa: se una piattaforma manca, il suo job e' rosso (o
+            assente) nel run del tag, e la riga lo dice. I binari sono compilati
+            dai sorgenti di questo tag con `-Werror`, ognuno verificato sul filo
+            (`ping` + `tools/list`, almeno 14 verbi) prima di essere allegato, e
+            le impronte sono in `SHA256SUMS-${{ env.VERSIONE }}.txt`.
+
             Il racconto della versione e' in CHANGELOG.md; il metodo e i numeri
             in didattica/README.md e didattica/preregistrazione.md.
           files: |
