@@ -210,6 +210,21 @@ jobs:
           path: scaricati
           merge-multiple: true
 
+      # upload-artifact@v4 conserva i PERCORSI RELATIVI alla radice comune
+      # dei file caricati: `dist/bin/*` + `dist/ddbb-*` hanno radice `dist`,
+      # quindi dentro l'artefatto i binari arrivano in `bin/`. Il primo run
+      # del tag v0.1.1 si e' fermato proprio qui: il guardiano cercava
+      # `scaricati/mcp_server-*` e trovava `scaricati/bin/mcp_server-*`.
+      # Si raddrizza la forma invece di indovinarla, e si stampa com'e'.
+      - name: raddrizza la forma (l'artefatto conserva i percorsi)
+        run: |
+          cd scaricati
+          find . -mindepth 2 -type f -print0 | while IFS= read -r -d '' f; do
+            mv "$f" .
+          done
+          find . -mindepth 1 -type d -empty -delete
+          ls -l
+
       # Le due piattaforme che non si negoziano: se una delle due manca, il
       # rilascio NON si pubblica (o si pubblicherebbe un prodotto monco).
       - name: linux e windows ci sono?
@@ -220,6 +235,8 @@ jobs:
           done
           if [ -n "$manca" ]; then
             echo "ROSSO: manca$manca — non si pubblica un rilascio monco"
+            echo "--- cosa c'e' davvero in scaricati:"
+            ls -lR scaricati | head -60
             exit 1
           fi
           echo "linux e windows ci sono"
