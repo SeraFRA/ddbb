@@ -41,8 +41,8 @@ pip install ./python
 python -m ddbb validate                 # the binary answers: ping + verb list
 python -m ddbb --modo small tools       # what a small model actually sees: 3 verbs
 # the small profile's two verbs: write a note, read it back
-python -m ddbb --modo small --db memoria.db call ricorda chiave=nota/prova valore="prima nota"
-python -m ddbb --modo small --db memoria.db call apri chiave=nota/prova
+python -m ddbb --modo small --db memoria.db call remember chiave=nota/prova valore="prima nota"
+python -m ddbb --modo small --db memoria.db call open chiave=nota/prova
 ```
 
 The first `--db memoria.db` creates the file: an absent path is a new database,
@@ -87,21 +87,23 @@ red.
 `MOTORE_MCP_MODO` chooses at startup; the mode belongs to the client, not to the
 build.
 
-| mode | verbs | `cerca` default | learns |
+| mode | verbs | `search` default | learns |
 |---|---|---|---|
 | `deterministico` (default) | 14 | `esatta` | **never** — a stale lexicon stays inert |
 | `addestrata` | 15 | `addestrata` | from judgments, lexicon version in every answer |
-| `small` | 3 — `cerca`, `apri`, `ricorda` | `esatta` | no: a small model does not judge |
+| `small` | 3 — `search`, `open`, `remember` | `esatta` | no: a small model does not judge |
 
 In `small` an excluded verb answers an **error that teaches** its twin (`get` →
-`apri`, `chiedi` → `cerca`, `put` → `ricorda`), and the budget is the layer's
-decision: a fixed 128-byte ceiling, always declared. Why: on the 0.5B, one verb
-solves 38 tasks where two solve 88 — a catalog is a ladder, not a weight.
+`open`/`apri`, `chiedi` → `search`/`cerca`, `put` → `remember`/`ricorda`), and the
+budget is the layer's decision: a fixed 128-byte ceiling, always declared. Why:
+on the 0.5B, one verb solves 38 tasks where two solve 88 — a catalog is a ladder,
+not a weight.
 
-The verb names are Italian, and the wire takes an English alias for each of them
-(`search` for `cerca`, `open` for `apri`, `write` for `put`): same payload, same
-limits, same error. The catalogue itself never advertises an alias — see
-[docs/verbs.md](docs/verbs.md#english-aliases).
+The catalogue the server **announces** is Italian (`cerca`, `apri`, `ricorda`),
+and every verb also answers to an English alias — same payload, same limits,
+same error — so this page uses the English names. The full table is in
+[docs/verbs.md](docs/verbs.md#english-aliases); `tools/list` never advertises an
+alias, because in `small` every advertised word is a token per turn.
 
 ## Contracts, not slogans
 
@@ -114,9 +116,9 @@ limits, same error. The catalogue itself never advertises an alias — see
   distinct from the index's *no*.
 - **The clock belongs to the caller [I8]** — no wall-clock time inside a
   decision.
-- **The window belongs to the layer [M12]..[M15]** — `sbircia` previews with
+- **The window belongs to the layer [M12]..[M15]** — `peek` previews with
   exact size and declared truncation, `byte_max` fits any list to a budget,
-  `tutto_di` answers value + expiry + neighbours in one round, and bad arguments
+  `describe` answers value + expiry + neighbours in one round, and bad arguments
   get an error that names the argument, the type and the value.
 
 ## Install
