@@ -640,7 +640,7 @@ contratto, `demo_gateway` per il dato. Ed e' la terza volta che questo repo
 paga la regola della fonte sola — qui la fonte era lo schema, e la copia
 era la lista `required` che nessuno legge finche' non e' troppo tardi.
 
-**L'ordine che non c'era** (10-12-2026). Questo non e' un bug del codice:
+**L'ordine che non c'era** — `c4f4178` (10-12-2026). Questo non e' un bug del codice:
 e' un bug dell'AI, ed e' il piu' grave che sia successo in questo repo,
 perche' non ha rotto una funzione — ha rotto la parola.
 
