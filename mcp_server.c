@@ -43,7 +43,7 @@
  *       se l'agente lo muove. Senza questo il banco di prova non
  *       sarebbe deterministico e le scadenze non sarebbero testabili.
  *  [M7] AUDIT E' UN TOOL. Il contratto rotto e' visibile anche
- *       all'agente: audit torna vive, dichiarate e "coerente". Un
+ *       all'agente: audit torna vive, dichiarate e "coherent". Un
  *       agente puo' non fidarsi dei dati e verificare.
  *  [M8] I LIMITI SONO LA DESCRIZIONE. La similarita' e' SINTATTICA
  *       (bigrammi posizionali + MinHash), non semantica: capisce i
@@ -154,7 +154,7 @@
  *       danno la stessa classifica.
  *       N (k, intero 1..32, default 5) e byte_max (intero
  *       0..1048576, 0 = nessun limite) si rispettano: col budget la
- *       forma diventa {"trovate":[..],"omessi":N} e il peso di ogni
+ *       forma diventa {"matches":[..],"omitted":N} e il peso di ogni
  *       voce si MISURA sul buffer [M13] — ma qui non c'e' un valore
  *       da tagliare, quindi l'unico ramo e' l'OMISSIONE dichiarata
  *       (una chiave tagliata non aiuterebbe nessuno). Si torna il
@@ -222,8 +222,8 @@
  *       ARGOMENTI: `traccia` (stringa, REQUIRED: il testo del turno
  *       dell'agente) e `byte_max` (intero 0..4096, default 1024;
  *       0 = nessun limite dichiarato).
- *       RISPOSTA: {"voci":[{"chiave":"...","valore":"...",
- *       "confidenza":0.923}],"byte":N,"troncato":true|false}.
+ *       RISPOSTA: {"entries":[{"key":"...","value":"...",
+ *       "confidence":0.923}],"byte":N,"truncated":true|false}.
  *       LE CHIAVI LE SCEGLIE IL PREFETCHER, NON IL MODELLO: la
  *       decisione RELATIVA del turno [P12], cioe' la porta
  *       prefetch_predici_relativo di prefetch.h — lo STESSO cuore dei
@@ -232,7 +232,7 @@
  *       Nessun secondo motore e nessuna soglia nuova qui dentro: il
  *       layer serve, il prefetcher decide.
  *       VUOTO = SILENZIO ONESTO [M4]: pacco di 0 voci, "byte":0,
- *       "troncato":false. Il turno che non parla di niente non riceve
+ *       "truncated":false. Il turno che non parla di niente non riceve
  *       un'invenzione: la distribuzione piatta non stacca la prima
  *       chiave [P12] e la risposta e' il silenzio.
  *       E' UNA PREDIZIONE, NON UNA CERTEZZA (il "forse" del filtro
@@ -382,7 +382,7 @@
  *                         ogni chiamata), `giudica` e `dimentica` sono
  *                         serviti, e la forma a OGGETTO arriva sempre,
  *                         perche' il modo c'e' sempre e va dichiarato.
- *                         `modo:"esatta"` resta la via di fuga per
+ *                         `modo:"exact"` resta la via di fuga per
  *                         confrontare, sullo stesso db, prima e dopo.
  *         small           il profilo di [M17] (tre verbi: cerca, apri,
  *                         ricorda) per un modello che non regge la
@@ -463,7 +463,7 @@
  *       non ha un lessico e non impara: pubblicare `modo` nello schema di
  *       `cerca` e' un invito a chiederlo — misurato nella fase 4
  *       (`francescoseragni/ddbb-fase4`): il 3B ha chiesto
- *       `modo:"addestrata"` 49 volte su 126 chiamate, e ogni giro si
+ *       `modo:"trained"` 49 volte su 126 chiamate, e ogni giro si
  *       paga. E le MANOPOLE DEI BUDGET sono lo STESSO difetto con un
  *       altro nome: `valore_max` documenta 0 come "nessun valore" mentre
  *       `byte_max` documenta 0 come "nessun limite" — due polarita'
@@ -474,7 +474,7 @@
  *       (1) nel profilo small `tools/list` serve la FACCIA SMALL di
  *           `cerca` (tabella `FACCIA_SMALL[]`) e la faccia unica di
  *           `apri`: nessun `modo`, nessun `valore_max`, nessun
- *           `byte_max` nello schema, nessuna parola "addestrata" nella
+ *           `byte_max` nello schema, nessuna parola "trained" nella
  *           descrizione, e gli argomenti che quel profilo ha davvero.
  *           Chi non compare nella tabella ha una faccia sola (ed e' il
  *           caso di `apri` e `ricorda`, serviti SOLO qui: la loro
@@ -504,7 +504,7 @@
  *       [S9] lo inchioda per uguaglianza: schemi senza `modo`, senza
  *       `valore_max`, senza `byte_max` (`query`/`k`/`con_valori` per
  *       `cerca`, `chiave`/`risolvi` per `apri`), descrizioni senza
- *       "addestrata" e senza le due manopole, il tetto 128 provato su un
+ *       "trained" e senza le due manopole, il tetto 128 provato su un
  *       valore di 300 byte (128 mostrati, byte_totali 300, troncato
  *       vero), e nei modi pieni le tre manopole ancora pubblicate e
  *       ancora in funzione.
@@ -845,9 +845,9 @@ static unsigned long ricerca_indice(const ricerca_t *r);
 static const char *modo_nome(int modo)
 {
     switch (modo) {
-    case MCP_MODO_ADDESTRATA: return "addestrata";
+    case MCP_MODO_ADDESTRATA: return "trained";
     case MCP_MODO_SMALL:      return "small";
-    default:                  return "deterministico";
+    default:                  return "deterministic";
     }
 }
 
@@ -857,9 +857,9 @@ static int modo_da_testo(const char *t)
 {
     if (!t)
         return -1;
-    if (strcmp(t, "deterministico") == 0)
+    if (strcmp(t, "deterministic") == 0)
         return MCP_MODO_DETERMINISTICO;
-    if (strcmp(t, "addestrata") == 0)
+    if (strcmp(t, "trained") == 0)
         return MCP_MODO_ADDESTRATA;
     if (strcmp(t, "small") == 0)
         return MCP_MODO_SMALL;
@@ -1114,9 +1114,9 @@ static const char *msg_motore(int codice)
 /* il payload di errore: codice + parola, niente prosa [M2] */
 static void payload_errore(jbuf_t *out, int codice, const char *msg)
 {
-    JBUF_LIT(out, "{\"errore\":\"");
+    JBUF_LIT(out, "{\"error\":\"");
     jbuf_testo(out, msg, strlen(msg));
-    JBUF_LIT(out, "\",\"codice\":");
+    JBUF_LIT(out, "\",\"code\":");
     jbuf_num(out, (double)codice);
     JBUF_LIT(out, "}");
 }
@@ -1132,7 +1132,7 @@ static void payload_errore(jbuf_t *out, int codice, const char *msg)
 static void payload_errore_arg(jbuf_t *out, const char *nome,
                                const char *atteso, const jval_t *v)
 {
-    JBUF_LIT(out, "{\"errore\":\"l'argomento '");
+    JBUF_LIT(out, "{\"error\":\"l'argomento '");
     jbuf_testo(out, nome, strlen(nome));
     JBUF_LIT(out, "' deve essere ");
     jbuf_testo(out, atteso, strlen(atteso));
@@ -1152,7 +1152,7 @@ static void payload_errore_arg(jbuf_t *out, const char *nome,
         }
         jbuf_libera(&tmp);
     }
-    JBUF_LIT(out, "\",\"codice\":");
+    JBUF_LIT(out, "\",\"code\":");
     jbuf_num(out, (double)-32602);
     JBUF_LIT(out, "}");
 }
@@ -1260,16 +1260,16 @@ static void scrivi_item_taglio(jbuf_t *out, const motore_risposta_t *r,
 {
     char conf[32];
     snprintf(conf, sizeof conf, "%.3f", r->confidenza);
-    JBUF_LIT(out, "{\"chiave\":\"");
+    JBUF_LIT(out, "{\"key\":\"");
     jbuf_testo(out, (const char *)r->chiave, r->chiave_len);
-    JBUF_LIT(out, "\",\"valore\":\"");
+    JBUF_LIT(out, "\",\"value\":\"");
     jbuf_testo(out, (const char *)r->valore, mostra);
-    JBUF_LIT(out, "\",\"confidenza\":");
+    JBUF_LIT(out, "\",\"confidence\":");
     jbuf_add(out, conf, strlen(conf));
     if (troncato) {
-        JBUF_LIT(out, ",\"byte_totali\":");
+        JBUF_LIT(out, ",\"total_bytes\":");
         jbuf_num(out, (double)r->valore_len);
-        JBUF_LIT(out, ",\"troncato\":true");
+        JBUF_LIT(out, ",\"truncated\":true");
     }
     JBUF_LIT(out, "}");
 }
@@ -1285,7 +1285,7 @@ static void scrivi_item(jbuf_t *out, const motore_risposta_t *r,
     scrivi_item_taglio(out, r, mostra, troncato);
 }
 
-/* la coda che il chiamante scrive dopo la lista: "],"omessi":N}" —
+/* la coda che il chiamante scrive dopo la lista: "],"omitted":N}" —
  * il budget la riserva PRIMA di far entrare le voci, o la coda
  * stessa romperebbe il patto [M13] */
 #define BUDGET_CODA 32
@@ -1299,7 +1299,7 @@ static void scrivi_item(jbuf_t *out, const motore_risposta_t *r,
  * ricerca del mostra piu' lungo che sta e' BINARIA (il peso cresce
  * col mostra: un confronto per bit, non un byte per byte).
  * `coda` e' quanto il chiamante deve ancora scrivere DOPO la lista
- * (es. "],\"omessi\":N}"): il budget la riserva prima, o la coda stessa
+ * (es. "],\"omitted\":N}"): il budget la riserva prima, o la coda stessa
  * romperebbe il patto. `troncate` (se non NULL) conta le voci entrate
  * col valore TAGLIATO: e' il numero che il pacco del prefill [M18] deve
  * dichiarare, e si CONTA dove il taglio accade — dedurlo dal peso
@@ -1383,10 +1383,10 @@ static void scrivi_lista_budget(jbuf_t *out, const motore_risposta_t *risp,
 static int tool_put(mcp_t *s, const jval_t *arg, jbuf_t *out)
 {
     size_t kl = 0, vl = 0;
-    const char *chiave = arg_stringa(out, arg, "chiave", &kl);
+    const char *chiave = arg_stringa(out, arg, "key", &kl);
     if (!chiave)
         return 1;
-    const char *valore = arg_stringa(out, arg, "valore", &vl);
+    const char *valore = arg_stringa(out, arg, "value", &vl);
     if (!valore)
         return 1;
     double ttl = 0;
@@ -1429,7 +1429,7 @@ static int tool_put(mcp_t *s, const jval_t *arg, jbuf_t *out)
             payload_errore(out, r, msg_motore(r));
         return 1;
     }
-    JBUF_LIT(out, "{\"scritto\":true,\"ttl\":");
+    JBUF_LIT(out, "{\"written\":true,\"ttl\":");
     jbuf_num(out, ttl);
     JBUF_LIT(out, "}");
     return 0;
@@ -1438,7 +1438,7 @@ static int tool_put(mcp_t *s, const jval_t *arg, jbuf_t *out)
 static int tool_get(mcp_t *s, const jval_t *arg, jbuf_t *out)
 {
     size_t kl = 0;
-    const char *chiave = arg_stringa(out, arg, "chiave", &kl);
+    const char *chiave = arg_stringa(out, arg, "key", &kl);
     if (!chiave)
         return 1;
     uint32_t vl = 0;
@@ -1473,7 +1473,7 @@ static int tool_get(mcp_t *s, const jval_t *arg, jbuf_t *out)
 static int tool_sbircia(mcp_t *s, const jval_t *arg, jbuf_t *out)
 {
     size_t kl = 0;
-    const char *chiave = arg_stringa(out, arg, "chiave", &kl);
+    const char *chiave = arg_stringa(out, arg, "key", &kl);
     if (!chiave)
         return 1;
     double bd = 0;
@@ -1496,13 +1496,13 @@ static int tool_sbircia(mcp_t *s, const jval_t *arg, jbuf_t *out)
     size_t mostra = 0;
     int troncato = 0;
     taglia(vl, (size_t)bd, &mostra, &troncato);
-    JBUF_LIT(out, "{\"chiave\":\"");
+    JBUF_LIT(out, "{\"key\":\"");
     jbuf_testo(out, chiave, kl);
-    JBUF_LIT(out, "\",\"valore\":\"");
+    JBUF_LIT(out, "\",\"value\":\"");
     jbuf_testo(out, (const char *)v, mostra);
-    JBUF_LIT(out, "\",\"byte_totali\":");
+    JBUF_LIT(out, "\",\"total_bytes\":");
     jbuf_num(out, (double)vl);
-    JBUF_LIT(out, ",\"troncato\":");
+    JBUF_LIT(out, ",\"truncated\":");
     if (troncato)
         JBUF_LIT(out, "true");
     else
@@ -1517,7 +1517,7 @@ static int tool_sbircia(mcp_t *s, const jval_t *arg, jbuf_t *out)
 static int tool_tutto_di(mcp_t *s, const jval_t *arg, jbuf_t *out)
 {
     size_t kl = 0;
-    const char *chiave = arg_stringa(out, arg, "chiave", &kl);
+    const char *chiave = arg_stringa(out, arg, "key", &kl);
     if (!chiave)
         return 1;
     double bd = 0;
@@ -1526,7 +1526,7 @@ static int tool_tutto_di(mcp_t *s, const jval_t *arg, jbuf_t *out)
                    0.0, 1048576.0, 0, 0.0, &bd) != 0)
         return 1;
     double vd = 0;
-    if (arg_intero(out, arg, "vicini", "un intero 1..64",
+    if (arg_intero(out, arg, "neighbours", "un intero 1..64",
                    1.0, 64.0, 0, 8.0, &vd) != 0)
         return 1;
     uint32_t vl = 0;
@@ -1574,13 +1574,13 @@ static int tool_tutto_di(mcp_t *s, const jval_t *arg, jbuf_t *out)
     size_t n = motore_intervallo(s->mo, chiave, plen, tetto, plen + 4,
                                  (size_t)vd, risp, &totali, NULL);
     free(tetto);
-    JBUF_LIT(out, "{\"chiave\":\"");
+    JBUF_LIT(out, "{\"key\":\"");
     jbuf_testo(out, chiave, kl);
-    JBUF_LIT(out, "\",\"valore\":\"");
+    JBUF_LIT(out, "\",\"value\":\"");
     jbuf_testo(out, (const char *)v, mostra);
-    JBUF_LIT(out, "\",\"byte_totali\":");
+    JBUF_LIT(out, "\",\"total_bytes\":");
     jbuf_num(out, (double)vl);
-    JBUF_LIT(out, ",\"troncato\":");
+    JBUF_LIT(out, ",\"truncated\":");
     /* MAI un ternario di literal dentro JBUF_LIT: sizeof("true":"false")
      * degrada a sizeof(char*) e il buffer ingoia NUL — la storia sta in
      * post-mortem.md; qui il ramo si scrive esplicito */
@@ -1588,16 +1588,16 @@ static int tool_tutto_di(mcp_t *s, const jval_t *arg, jbuf_t *out)
         JBUF_LIT(out, "true");
     else
         JBUF_LIT(out, "false");
-    JBUF_LIT(out, ",\"scadenza\":");
+    JBUF_LIT(out, ",\"expires\":");
     if (ha_scadenza)
         jbuf_num(out, (double)morte);
     else
         JBUF_LIT(out, "null");      /* l'anomalia dichiarata, mai taciuta */
-    JBUF_LIT(out, ",\"vicini\":{\"prefisso\":\"");
+    JBUF_LIT(out, ",\"neighbours\":{\"prefix\":\"");
     jbuf_testo(out, chiave, plen);
-    JBUF_LIT(out, "\",\"totali\":");
+    JBUF_LIT(out, "\",\"total\":");
     jbuf_num(out, (double)totali);
-    JBUF_LIT(out, ",\"trovate\":[");
+    JBUF_LIT(out, ",\"matches\":[");
     for (size_t i = 0; i < n; i++) {
         if (i)
             JBUF_LIT(out, ",");
@@ -1646,10 +1646,10 @@ static int tool_chiedi(mcp_t *s, const jval_t *arg, jbuf_t *out)
     /* [M13] col budget la forma cambia: l'array taceva sulle voci che
      * non salgono, l'oggetto le conta in omessi — il troncamento si
      * dichiara, mai si mente per omissione */
-    JBUF_LIT(out, "{\"trovate\":[");
+    JBUF_LIT(out, "{\"matches\":[");
     size_t omessi = 0;
     scrivi_lista_budget(out, risp, n, (size_t)bd, &omessi);
-    JBUF_LIT(out, "],\"omessi\":");
+    JBUF_LIT(out, "],\"omitted\":");
     jbuf_num(out, (double)omessi);
     JBUF_LIT(out, "}");
     return 0;
@@ -1683,9 +1683,9 @@ static int tool_intervallo(mcp_t *s, const jval_t *arg, jbuf_t *out)
                                  &totali, NULL);
     if (bd == 0) {
         /* nessun budget: il batch PIU' il totale [M2], di sempre */
-        JBUF_LIT(out, "{\"totali\":");
+        JBUF_LIT(out, "{\"total\":");
         jbuf_num(out, (double)totali);
-        JBUF_LIT(out, ",\"trovate\":[");
+        JBUF_LIT(out, ",\"matches\":[");
         for (size_t i = 0; i < n; i++) {
             if (i)
                 JBUF_LIT(out, ",");
@@ -1696,12 +1696,12 @@ static int tool_intervallo(mcp_t *s, const jval_t *arg, jbuf_t *out)
     }
     /* [M13] col budget: il totale dichiara quante corrispondenze ci
      * sono, omessi quante il budget ha lasciato a terra */
-    JBUF_LIT(out, "{\"totali\":");
+    JBUF_LIT(out, "{\"total\":");
     jbuf_num(out, (double)totali);
-    JBUF_LIT(out, ",\"trovate\":[");
+    JBUF_LIT(out, ",\"matches\":[");
     size_t omessi = 0;
     scrivi_lista_budget(out, risp, n, (size_t)bd, &omessi);
-    JBUF_LIT(out, "],\"omessi\":");
+    JBUF_LIT(out, "],\"omitted\":");
     jbuf_num(out, (double)omessi);
     JBUF_LIT(out, "}");
     return 0;
@@ -1709,9 +1709,9 @@ static int tool_intervallo(mcp_t *s, const jval_t *arg, jbuf_t *out)
 
 static int tool_presente(mcp_t *s, const jval_t *arg, jbuf_t *out)
 {
-    const jval_t *arr = json_get(arg, "chiavi");
+    const jval_t *arr = json_get(arg, "keys");
     if (!arr || arr->tipo != J_ARR || arr->n == 0) {
-        payload_errore_arg(out, "chiavi",
+        payload_errore_arg(out, "keys",
                            "un array di stringhe non vuoto", arr);
         return 1;
     }
@@ -1744,7 +1744,7 @@ static int tool_presente(mcp_t *s, const jval_t *arg, jbuf_t *out)
 static int tool_del(mcp_t *s, const jval_t *arg, jbuf_t *out)
 {
     size_t kl = 0;
-    const char *chiave = arg_stringa(out, arg, "chiave", &kl);
+    const char *chiave = arg_stringa(out, arg, "key", &kl);
     if (!chiave)
         return 1;
     /* la vittima si fotografa PRIMA (la get e' a costo ~zero): se il
@@ -1786,18 +1786,18 @@ static int tool_del(mcp_t *s, const jval_t *arg, jbuf_t *out)
                           " scrittura si rifiuta");
         return 1;
     }
-    JBUF_LIT(out, "{\"cancellata\":true}");
+    JBUF_LIT(out, "{\"deleted\":true}");
     return 0;
 }
 
 static int tool_avanza(mcp_t *s, const jval_t *arg, jbuf_t *out)
 {
     double td = 0;
-    if (arg_intero(out, arg, "adesso", "un intero 0..4294967295",
+    if (arg_intero(out, arg, "now", "un intero 0..4294967295",
                    0.0, 4294967295.0, 1, 0.0, &td) != 0)
         return 1;
     motore_avanza(s->mo, (uint32_t)td);   /* l'orologio e' tuo [M6][I8] */
-    JBUF_LIT(out, "{\"adesso\":");
+    JBUF_LIT(out, "{\"now\":");
     jbuf_num(out, (double)motore_adesso(s->mo));
     JBUF_LIT(out, "}");
     return 0;
@@ -1808,11 +1808,11 @@ static int tool_audit(mcp_t *s, const jval_t *arg, jbuf_t *out)
     (void)arg;                            /* audit non prende ordini   */
     size_t dichiarate = 0;
     size_t vive = motore_audit(s->mo, &dichiarate);
-    JBUF_LIT(out, "{\"vive\":");
+    JBUF_LIT(out, "{\"live\":");
     jbuf_num(out, (double)vive);
-    JBUF_LIT(out, ",\"dichiarate\":");
+    JBUF_LIT(out, ",\"declared\":");
     jbuf_num(out, (double)dichiarate);
-    JBUF_LIT(out, ",\"coerente\":");
+    JBUF_LIT(out, ",\"coherent\":");
     if (vive == dichiarate)
         JBUF_LIT(out, "true}");
     else
@@ -1867,12 +1867,12 @@ static const char *nome_di_salvataggio(const mcp_t *s, const char *nome,
 
 static int tool_salva(mcp_t *s, const jval_t *arg, jbuf_t *out)
 {
-    const jval_t *jv = json_get(arg, "nome");
+    const jval_t *jv = json_get(arg, "name");
     const char *nome = NULL;
     if (jv && jv->tipo == J_NULL) {
         jv = NULL;                       /* null = "non l'ho dato" */
     } else if (jv && (jv->tipo != J_STR || jv->str_len == 0)) {
-        payload_errore_arg(out, "nome",
+        payload_errore_arg(out, "name",
                            "una stringa non vuota, oppure niente per salvare"
                            " sul file del db", jv);
         return 1;
@@ -1922,7 +1922,7 @@ static int tool_salva(mcp_t *s, const jval_t *arg, jbuf_t *out)
             return 1;
         }
     }
-    JBUF_LIT(out, "{\"salvato\":true}");
+    JBUF_LIT(out, "{\"saved\":true}");
     return 0;
 }
 
@@ -1962,7 +1962,7 @@ static int tool_salva(mcp_t *s, const jval_t *arg, jbuf_t *out)
 static int tool_come_vive(mcp_t *s, const jval_t *arg, jbuf_t *out)
 {
     size_t kl = 0;
-    const char *chiave = arg_stringa(out, arg, "chiave", &kl);
+    const char *chiave = arg_stringa(out, arg, "key", &kl);
     if (!chiave)
         return 1;
     motore_carta_t c;
@@ -1972,15 +1972,15 @@ static int tool_come_vive(mcp_t *s, const jval_t *arg, jbuf_t *out)
                        " carta non sarebbe vera");
         return 1;
     }
-    JBUF_LIT(out, "{\"chiave\":\"");
+    JBUF_LIT(out, "{\"key\":\"");
     jbuf_testo(out, chiave, kl);
-    JBUF_LIT(out, "\",\"stato\":\"");
+    JBUF_LIT(out, "\",\"state\":\"");
     if (c.stato == MOTORE_CARTA_VIVA)
-        JBUF_LIT(out, "viva");
+        JBUF_LIT(out, "alive");
     else if (c.stato == MOTORE_CARTA_SCADUTA)
-        JBUF_LIT(out, "scaduta_non_sepolta");
+        JBUF_LIT(out, "expired_unburied");
     else
-        JBUF_LIT(out, "assente");
+        JBUF_LIT(out, "absent");
     JBUF_LIT(out, "\",\"bloom\":");
     if (c.bloom)
         JBUF_LIT(out, "true");
@@ -1990,42 +1990,42 @@ static int tool_come_vive(mcp_t *s, const jval_t *arg, jbuf_t *out)
     jbuf_num(out, (double)motore_adesso(s->mo));
     if (c.stato == MOTORE_CARTA_ASSENTE) {
         if (c.bloom)
-            JBUF_LIT(out, ",\"nota\":\"il bloom lo dichiara PRESENTE ma la"
+            JBUF_LIT(out, ",\"note\":\"il bloom lo dichiara PRESENTE ma la"
                          " chiave non c'e': falsa positiva (0,777% misurato)"
                          " o filtro stantio fino alla prossima"
                          " ricomposizione [I9]\"");
         JBUF_LIT(out, "}");
         return 0;
     }
-    JBUF_LIT(out, ",\"dove\":\"");
+    JBUF_LIT(out, ",\"region\":\"");
     if (c.ordinata)
-        JBUF_LIT(out, "ordinata");
+        JBUF_LIT(out, "sorted");
     else
-        JBUF_LIT(out, "giovane");
-    JBUF_LIT(out, "\",\"nato\":");
+        JBUF_LIT(out, "young");
+    JBUF_LIT(out, "\",\"born\":");
     jbuf_num(out, (double)c.nato);
     JBUF_LIT(out, ",\"ttl\":");
     jbuf_num(out, (double)c.ttl);
-    JBUF_LIT(out, ",\"scadenza\":");
+    JBUF_LIT(out, ",\"expires\":");
     jbuf_num(out, (double)c.scadenza);
-    JBUF_LIT(out, ",\"firma\":");
+    JBUF_LIT(out, ",\"signature\":");
     if (c.firma)
         JBUF_LIT(out, "true");
     else
         JBUF_LIT(out, "false");
-    JBUF_LIT(out, ",\"byte\":{\"header\":24,\"chiave\":");
+    JBUF_LIT(out, ",\"byte\":{\"header\":24,\"key\":");
     jbuf_num(out, (double)c.chiave_len);
-    JBUF_LIT(out, ",\"valore\":");
+    JBUF_LIT(out, ",\"value\":");
     jbuf_num(out, (double)c.valore_len);
     JBUF_LIT(out, ",\"record\":");
     jbuf_num(out, (double)c.byte_record);
-    JBUF_LIT(out, ",\"firma\":");
+    JBUF_LIT(out, ",\"signature\":");
     jbuf_num(out, (double)c.byte_firma);
-    JBUF_LIT(out, ",\"arena_mille\":");
+    JBUF_LIT(out, ",\"arena_per_mille\":");
     jbuf_num(out, (double)c.arena_mille);
     JBUF_LIT(out, "}");
     if (c.stato == MOTORE_CARTA_SCADUTA)
-        JBUF_LIT(out, ",\"nota\":\"il TTL l'ha uccisa: la sepoltura avviene"
+        JBUF_LIT(out, ",\"note\":\"il TTL l'ha uccisa: la sepoltura avviene"
                      " alla prima lettura che la incontra [I3], o al"
                      " prossimo avanza\"");
     JBUF_LIT(out, "}");
@@ -2039,46 +2039,46 @@ static int tool_metriche(mcp_t *s, const jval_t *arg, jbuf_t *out)
     motore_metriche(s->mo, &v);
     size_t dichiarate = 0;
     size_t contate = motore_audit(s->mo, &dichiarate);
-    JBUF_LIT(out, "{\"arena\":{\"usato\":");
+    JBUF_LIT(out, "{\"arena\":{\"used\":");
     jbuf_num(out, (double)v.usato);
-    JBUF_LIT(out, ",\"capacita\":");
+    JBUF_LIT(out, ",\"capacity\":");
     jbuf_num(out, (double)v.capacita);
-    JBUF_LIT(out, ",\"capacita_max\":");
+    JBUF_LIT(out, ",\"capacity_max\":");
     jbuf_num(out, (double)v.capacita_max);
-    JBUF_LIT(out, ",\"spazzatura\":");
+    JBUF_LIT(out, ",\"garbage\":");
     jbuf_num(out, (double)v.spazzatura);
-    JBUF_LIT(out, "},\"vive\":{\"contate\":");
+    JBUF_LIT(out, "},\"live\":{\"counted\":");
     jbuf_num(out, (double)contate);
-    JBUF_LIT(out, ",\"dichiarate\":");
+    JBUF_LIT(out, ",\"declared\":");
     jbuf_num(out, (double)dichiarate);
-    JBUF_LIT(out, ",\"coerente\":");
+    JBUF_LIT(out, ",\"coherent\":");
     if (contate == dichiarate)
         JBUF_LIT(out, "true");
     else
         JBUF_LIT(out, "false");
-    JBUF_LIT(out, "},\"voci\":");
+    JBUF_LIT(out, "},\"entries\":");
     jbuf_num(out, (double)v.voci);
-    JBUF_LIT(out, ",\"slot\":{\"totale\":");
+    JBUF_LIT(out, ",\"slots\":{\"total\":");
     jbuf_num(out, (double)v.slot);
     JBUF_LIT(out, ",\"entry\":");
     jbuf_num(out, (double)v.entry);
-    JBUF_LIT(out, ",\"tomb\":");
+    JBUF_LIT(out, ",\"tombstones\":");
     jbuf_num(out, (double)v.tomb);
     JBUF_LIT(out, ",\"load_factor_x10\":");
     jbuf_num(out, (double)v.load_factor_x10);
-    JBUF_LIT(out, "},\"bloom\":{\"bit\":");
+    JBUF_LIT(out, "},\"bloom\":{\"bits\":");
     jbuf_num(out, (double)v.bloom_m);
-    JBUF_LIT(out, ",\"sonde_risparmiate\":");
+    JBUF_LIT(out, ",\"probes_saved\":");
     jbuf_num(out, (double)v.sonde_risparmiate);
-    JBUF_LIT(out, "},\"tempo\":{\"scadute_batch\":");
+    JBUF_LIT(out, "},\"time\":{\"expired_batch\":");
     jbuf_num(out, (double)v.scadute_batch);
-    JBUF_LIT(out, "},\"ordine\":{\"fino\":");
+    JBUF_LIT(out, "},\"order\":{\"sorted_until\":");
     jbuf_num(out, (double)v.ordinato_fino);
-    JBUF_LIT(out, ",\"recinto\":");
+    JBUF_LIT(out, ",\"fence\":");
     jbuf_num(out, (double)v.recinto);
     JBUF_LIT(out, "},\"tick\":");
     jbuf_num(out, (double)v.tick);
-    JBUF_LIT(out, ",\"guasto\":");
+    JBUF_LIT(out, ",\"fault\":");
     if (v.guasto)
         JBUF_LIT(out, "true");
     else
@@ -2101,17 +2101,17 @@ static int tool_prefetch_stat(mcp_t *s, const jval_t *arg, jbuf_t *out)
     prefetch_stat(s->pf, s->richieste, &parcheggiate, &vive, &hit,
                   &morte, &spesa, &risparmio,
                   &hit_libere, &hit_indotte, &risparmio_libero);
-    JBUF_LIT(out, "{\"parcheggiate\":");
+    JBUF_LIT(out, "{\"staged\":");
     jbuf_num(out, (double)parcheggiate);
-    JBUF_LIT(out, ",\"vive\":");
+    JBUF_LIT(out, ",\"live\":");
     jbuf_num(out, (double)vive);
     JBUF_LIT(out, ",\"hit\":");
     jbuf_num(out, (double)hit);
-    JBUF_LIT(out, ",\"hit_libere\":");
+    JBUF_LIT(out, ",\"hit_free\":");
     jbuf_num(out, (double)hit_libere);
-    JBUF_LIT(out, ",\"hit_indotte\":");
+    JBUF_LIT(out, ",\"hit_induced\":");
     jbuf_num(out, (double)hit_indotte);
-    JBUF_LIT(out, ",\"morte\":");
+    JBUF_LIT(out, ",\"deaths\":");
     jbuf_num(out, (double)morte);
     JBUF_LIT(out, ",\"hit_rate\":");
     if (parcheggiate > 0)
@@ -2119,15 +2119,15 @@ static int tool_prefetch_stat(mcp_t *s, const jval_t *arg, jbuf_t *out)
     else
         JBUF_LIT(out, "null");        /* nessuna predizione: nessun
                                           tasso, non zero finto [M4] */
-    JBUF_LIT(out, ",\"spesa_handle\":");
+    JBUF_LIT(out, ",\"handle_cost\":");
     jbuf_num(out, (double)spesa);
-    JBUF_LIT(out, ",\"risparmio\":");
+    JBUF_LIT(out, ",\"saved_bytes\":");
     jbuf_num(out, (double)risparmio);
-    JBUF_LIT(out, ",\"risparmio_libero\":");
+    JBUF_LIT(out, ",\"saved_bytes_free\":");
     jbuf_num(out, (double)risparmio_libero);
-    JBUF_LIT(out, ",\"soglia\":");
+    JBUF_LIT(out, ",\"threshold\":");
     jbuf_num(out, prefetch_soglia_corrente(s->pf));
-    JBUF_LIT(out, ",\"bilancio\":");
+    JBUF_LIT(out, ",\"balance\":");
     /* il bilancio e' SIGNED: senza colpi la spesa vince, e il
      * numero deve dirlo (risparmio - spesa tra uint64_t faceva
      * il giro di 2^64: 1.8e19 invece di -108 — post mortem) */
@@ -2147,14 +2147,14 @@ static int tool_prefetch_stat(mcp_t *s, const jval_t *arg, jbuf_t *out)
 #define PREFILL_BYTE_MAX   4096   /* il tetto dichiarato dell'argomento  */
 #define PREFILL_BYTE_DEF   1024   /* il default della description        */
 #define PREFILL_CODA         40   /* la coda che il pacco scrive DOPO la
-                                   * lista — ],"byte":NNNN,"troncato":true}
+                                   * lista — ],"byte":NNNN,"truncated":true}
                                    * — riservata PRIMA [M13]: il conto
                                    * peggiore sono 37 byte              */
 
 static int tool_prefill(mcp_t *s, const jval_t *arg, jbuf_t *out)
 {
     size_t tl = 0;
-    const char *traccia = arg_stringa(out, arg, "traccia", &tl);
+    const char *traccia = arg_stringa(out, arg, "trace", &tl);
     if (!traccia)
         return 1;
     double bd = 0;
@@ -2191,7 +2191,7 @@ static int tool_prefill(mcp_t *s, const jval_t *arg, jbuf_t *out)
         nv++;
     }
 
-    JBUF_LIT(out, "{\"voci\":[");
+    JBUF_LIT(out, "{\"entries\":[");
     size_t inizio = out->n;      /* il pacco comincia qui: "byte" e' la
                                   * sua dimensione MISURATA sul buffer */
     size_t omessi = 0, troncate = 0;
@@ -2209,7 +2209,7 @@ static int tool_prefill(mcp_t *s, const jval_t *arg, jbuf_t *out)
     size_t byte = out->n - inizio;
     JBUF_LIT(out, "],\"byte\":");
     jbuf_num(out, (double)byte);
-    JBUF_LIT(out, ",\"troncato\":");
+    JBUF_LIT(out, ",\"truncated\":");
     /* il troncato e' SEMPRE dichiarato [M13]: una voce tagliata o una
      * voce omessa sono due tagli, e il pacco lo dice in un campo solo
      * perche' al chiamante serve una risposta sola: e' completo? */
@@ -2741,23 +2741,23 @@ static void scrivi_voce_cerca(jbuf_t *out, const cerca_voce_t *v,
 {
     char conf[32];
     snprintf(conf, sizeof conf, "%.3f", v->confidenza);
-    JBUF_LIT(out, "{\"chiave\":\"");
+    JBUF_LIT(out, "{\"key\":\"");
     jbuf_testo(out, (const char *)v->chiave, v->chiave_len);
-    JBUF_LIT(out, "\",\"valore_byte\":");
+    JBUF_LIT(out, "\",\"value_bytes\":");
     jbuf_num(out, (double)v->valore_len);
-    JBUF_LIT(out, ",\"confidenza\":");
+    JBUF_LIT(out, ",\"confidence\":");
     jbuf_add(out, conf, strlen(conf));
     if (valore_max > 0) {
         size_t mostra = 0;
         int troncato = 0;
         taglia(v->valore_len, valore_max, &mostra, &troncato);
-        JBUF_LIT(out, ",\"valore\":\"");
+        JBUF_LIT(out, ",\"value\":\"");
         jbuf_testo(out, (const char *)(v->valore ? v->valore
                                                 : (const uint8_t *)""),
                    mostra);
-        JBUF_LIT(out, "\",\"byte_totali\":");
+        JBUF_LIT(out, "\",\"total_bytes\":");
         jbuf_num(out, (double)v->valore_len);
-        JBUF_LIT(out, ",\"troncato\":");
+        JBUF_LIT(out, ",\"truncated\":");
         /* NON con JBUF_LIT: la macro misura sizeof del letterale, e un
          * ternario non e' un letterale — scriverebbe len 8 su "true"
          * (il banco l'ha preso al primo giro: un NUL e una 't' dentro il
@@ -2918,10 +2918,10 @@ static int tool_cerca(mcp_t *s, const jval_t *arg, jbuf_t *out)
     size_t valore_max = (size_t)vmax;
     int con_valori = small ? 1 : 0;
     {
-        const jval_t *jc = json_get(arg, "con_valori");
+        const jval_t *jc = json_get(arg, "with_values");
         if (jc) {
             if (jc->tipo != J_BOOL) {
-                payload_errore_arg(out, "con_valori", "true o false", jc);
+                payload_errore_arg(out, "with_values", "true o false", jc);
                 return 1;
             }
             con_valori = jc->booleano;
@@ -2938,13 +2938,13 @@ static int tool_cerca(mcp_t *s, const jval_t *arg, jbuf_t *out)
     int addestrata = (modo_db == MCP_MODO_ADDESTRATA);
     int con_modo = addestrata;
     {
-        const jval_t *jm = json_get(arg, "modo");
+        const jval_t *jm = json_get(arg, "mode");
         /* [S9] il profilo small non ha il modo: e' una scelta d'AVVIO, non
          * un argomento per chiamata. Chi lo manda lo stesso riceve
          * l'errore che insegna dove si sceglie, non un silenzio che
          * finge di aver imparato. */
         if (jm && small) {
-            payload_errore_arg(out, "modo",
+            payload_errore_arg(out, "mode",
                                "assente in questo profilo: il modo small non "
                                "ha un lessico e non impara, quindi non c'e' "
                                "niente da scegliere (per il modo addestrata "
@@ -2957,20 +2957,20 @@ static int tool_cerca(mcp_t *s, const jval_t *arg, jbuf_t *out)
         }
         if (jm) {
             const char *md = json_str(jm, NULL);
-            if (md && strcmp(md, "addestrata") == 0) {
+            if (md && strcmp(md, "trained") == 0) {
                 if (modo_db != MCP_MODO_ADDESTRATA) {
                     char atteso[256];
                     snprintf(atteso, sizeof atteso,
-                             "\"esatta\": questo db e' in modo %s e non"
+                             "\"exact\": questo db e' in modo %s e non"
                              " impara (per il modo addestrata:"
                              " MOTORE_MCP_MODO=addestrata)",
                              modo_nome(modo_db));
-                    payload_errore_arg(out, "modo", atteso, jm);
+                    payload_errore_arg(out, "mode", atteso, jm);
                     return 1;
                 }
                 addestrata = 1;
-            } else if (!md || strcmp(md, "esatta") != 0) {
-                payload_errore_arg(out, "modo",
+            } else if (!md || strcmp(md, "exact") != 0) {
+                payload_errore_arg(out, "mode",
                                    "\"esatta\" o \"addestrata\"", jm);
                 return 1;
             } else {
@@ -3026,7 +3026,7 @@ static int tool_cerca(mcp_t *s, const jval_t *arg, jbuf_t *out)
     }
     /* la forma a OGGETTO: col budget dichiara le omesse [M13], col modo
      * dichiara il modo e la VERSIONE dell'indice [S4] */
-    JBUF_LIT(out, "{\"trovate\":[");
+    JBUF_LIT(out, "{\"matches\":[");
     size_t omessi = 0;
     if (bd == 0) {
         for (size_t i = 0; i < nv; i++) {
@@ -3038,17 +3038,17 @@ static int tool_cerca(mcp_t *s, const jval_t *arg, jbuf_t *out)
         scrivi_lista_cerca_budget(out, voci, nv, (size_t)bd, valore_max,
                                   &omessi);
     }
-    JBUF_LIT(out, "],\"omessi\":");
+    JBUF_LIT(out, "],\"omitted\":");
     jbuf_num(out, (double)omessi);
     if (con_modo) {
         char hex[16];
         snprintf(hex, sizeof hex, "%08lx", ricerca_indice(s->ric));
-        const char *md = addestrata ? "addestrata" : "esatta";
-        JBUF_LIT(out, ",\"modo\":\"");
+        const char *md = addestrata ? "trained" : "exact";
+        JBUF_LIT(out, ",\"mode\":\"");
         jbuf_add(out, md, strlen(md));
-        JBUF_LIT(out, "\",\"modo_db\":\"");
+        JBUF_LIT(out, "\",\"db_mode\":\"");
         jbuf_add(out, modo_nome(modo_db), strlen(modo_nome(modo_db)));
-        JBUF_LIT(out, "\",\"indice\":\"");
+        JBUF_LIT(out, "\",\"index\":\"");
         jbuf_add(out, hex, strlen(hex));
         JBUF_LIT(out, "\"");
     }
@@ -3242,7 +3242,7 @@ static void payload_errore_profilo(const mcp_t *s, jbuf_t *out,
             break;
         }
     (void)s;                        /* il testo vale in tutti e tre i modi */
-    JBUF_LIT(out, "{\"errore\":\"il verbo '");
+    JBUF_LIT(out, "{\"error\":\"il verbo '");
     jbuf_testo(out, verbo, strlen(verbo));
     if (g && g->gemello) {
         JBUF_LIT(out, "' non e' servito in questo modo: usa '");
@@ -3262,10 +3262,10 @@ static void payload_errore_profilo(const mcp_t *s, jbuf_t *out,
                       " gemello qui: serve il profilo pieno"
                       " (modo deterministico o addestrata)");
     }
-    JBUF_LIT(out, "\",\"codice\":");
+    JBUF_LIT(out, "\",\"code\":");
     jbuf_num(out, (double)-32602);
     if (g && g->gemello) {
-        JBUF_LIT(out, ",\"suggerito\":\"");
+        JBUF_LIT(out, ",\"hint\":\"");
         jbuf_testo(out, g->gemello, strlen(g->gemello));
         JBUF_LIT(out, "\"");
     }
@@ -3283,7 +3283,7 @@ static void payload_errore_profilo(const mcp_t *s, jbuf_t *out,
 static int tool_apri(mcp_t *s, const jval_t *arg, jbuf_t *out)
 {
     size_t kl = 0;
-    const char *chiave = arg_stringa(out, arg, "chiave", &kl);
+    const char *chiave = arg_stringa(out, arg, "key", &kl);
     if (!chiave)
         return 1;
     double bd = 0;
@@ -3309,10 +3309,10 @@ static int tool_apri(mcp_t *s, const jval_t *arg, jbuf_t *out)
     double conf_risolta = -1.0;
     int risolvi = 1;
     {
-        const jval_t *jr = json_get(arg, "risolvi");
+        const jval_t *jr = json_get(arg, "resolve");
         if (jr) {
             if (jr->tipo != J_BOOL) {
-                payload_errore_arg(out, "risolvi", "true o false", jr);
+                payload_errore_arg(out, "resolve", "true o false", jr);
                 return 1;
             }
             risolvi = jr->booleano;
@@ -3357,7 +3357,7 @@ static int tool_apri(mcp_t *s, const jval_t *arg, jbuf_t *out)
     size_t mostra = 0;
     int troncato = 0;
     taglia(vl, (size_t)bd, &mostra, &troncato);
-    JBUF_LIT(out, "{\"chiave\":\"");
+    JBUF_LIT(out, "{\"key\":\"");
     jbuf_testo(out, chiave_vera, chiave_vera_len);
     JBUF_LIT(out, "\"");
     if (chiave_vera != chiave) {
@@ -3367,16 +3367,16 @@ static int tool_apri(mcp_t *s, const jval_t *arg, jbuf_t *out)
          * porta dietro una virgoletta di troppo (rotto al primo giro) */
         char conf[40];
         snprintf(conf, sizeof conf, "%.3f", conf_risolta);
-        JBUF_LIT(out, ",\"risolto_da\":\"");
+        JBUF_LIT(out, ",\"resolved_from\":\"");
         jbuf_testo(out, chiave, kl);
-        JBUF_LIT(out, "\",\"confidenza\":");
+        JBUF_LIT(out, "\",\"confidence\":");
         jbuf_add(out, conf, strlen(conf));
     }
-    JBUF_LIT(out, ",\"valore\":\"");
+    JBUF_LIT(out, ",\"value\":\"");
     jbuf_testo(out, (const char *)v, mostra);
-    JBUF_LIT(out, "\",\"byte_totali\":");
+    JBUF_LIT(out, "\",\"total_bytes\":");
     jbuf_num(out, (double)vl);
-    JBUF_LIT(out, ",\"troncato\":");
+    JBUF_LIT(out, ",\"truncated\":");
     if (troncato)
         JBUF_LIT(out, "true");
     else
@@ -3418,12 +3418,12 @@ static int tool_giudica(mcp_t *s, const jval_t *arg, jbuf_t *out)
         return 1;
     }
     size_t kl = 0;
-    const char *chiave = arg_stringa(out, arg, "chiave", &kl);
+    const char *chiave = arg_stringa(out, arg, "key", &kl);
     if (!chiave)
         return 1;
-    const jval_t *ju = json_get(arg, "utile");
+    const jval_t *ju = json_get(arg, "useful");
     if (!ju || ju->tipo != J_BOOL) {
-        payload_errore_arg(out, "utile", "true o false", ju);
+        payload_errore_arg(out, "useful", "true o false", ju);
         return 1;
     }
     const jval_t *jq = json_get(arg, "query");
@@ -3443,9 +3443,9 @@ static int tool_giudica(mcp_t *s, const jval_t *arg, jbuf_t *out)
     ricerca_conta(s->ric, chiave, kl, tok, tl, nt, ju->booleano);
     char hex[16];
     snprintf(hex, sizeof hex, "%08lx", ricerca_indice(s->ric));
-    JBUF_LIT(out, "{\"giudicato\":true,\"token\":");
+    JBUF_LIT(out, "{\"judged\":true,\"tokens\":");
     jbuf_num(out, (double)nt);
-    JBUF_LIT(out, ",\"indice\":\"");
+    JBUF_LIT(out, ",\"index\":\"");
     jbuf_testo(out, hex, strlen(hex));
     JBUF_LIT(out, "\"}");
     return 0;
@@ -3464,9 +3464,9 @@ static int tool_dimentica(mcp_t *s, const jval_t *arg, jbuf_t *out)
     (void)motore_del(s->mo, RICERCA_LOG_CHIAVE, RICERCA_LOG_CHIAVE_LEN);
     char hex[16];
     snprintf(hex, sizeof hex, "%08lx", ricerca_indice(s->ric));
-    JBUF_LIT(out, "{\"voci_dimenticate\":");
+    JBUF_LIT(out, "{\"entries_forgotten\":");
     jbuf_num(out, (double)prima);
-    JBUF_LIT(out, ",\"indice\":\"");
+    JBUF_LIT(out, ",\"index\":\"");
     jbuf_testo(out, hex, strlen(hex));
     JBUF_LIT(out, "\"}");
     return 0;
@@ -3480,8 +3480,8 @@ static const tool_t CATALOGO[] = {
   "0 = per sempre. Sovrascrive la chiave esistente. Oltre 4096 tick il TTL "
   "viene rifiutato (e' la finestra dell'anello di scadenze).",
   "{\"type\":\"object\",\"properties\":{"
-  "\"chiave\":{\"type\":\"string\"},"
-  "\"valore\":{\"type\":\"string\"},"
+  "\"key\":{\"type\":\"string\"},"
+  "\"value\":{\"type\":\"string\"},"
   "\"ttl\":{\"type\":\"integer\",\"description\":"
   "\"vita in tick; 0 = per sempre (default 0)\"}"
   "},\"required\":[\"chiave\",\"valore\"]}",
@@ -3493,7 +3493,7 @@ static const tool_t CATALOGO[] = {
   "usa chiedi. Se il valore e' grande e ti basta un'idea, usa sbircia "
   "(paga solo l'anteprima, non tutto).",
   "{\"type\":\"object\",\"properties\":{"
-  "\"chiave\":{\"type\":\"string\"}"
+  "\"key\":{\"type\":\"string\"}"
   "},\"required\":[\"chiave\"]}",
   tool_get },
 
@@ -3506,7 +3506,7 @@ static const tool_t CATALOGO[] = {
   "stato tagliato e quanto resta. Chiave assente -> null (il silenzio "
   "e' onesto). Se serve tutto il valore, usa get.",
   "{\"type\":\"object\",\"properties\":{"
-  "\"chiave\":{\"type\":\"string\"},"
+  "\"key\":{\"type\":\"string\"},"
   "\"byte_max\":{\"type\":\"integer\",\"description\":"
   "\"byte del valore da mostrare (1..4096; default 128)\"}"
   "},\"required\":[\"chiave\"]}",
@@ -3523,10 +3523,10 @@ static const tool_t CATALOGO[] = {
   "limite); vicini quanti nomi al massimo (1..64, default 8), col "
   "totale vero anche oltre il cap. Chiave assente -> null.",
   "{\"type\":\"object\",\"properties\":{"
-  "\"chiave\":{\"type\":\"string\"},"
+  "\"key\":{\"type\":\"string\"},"
   "\"byte_max\":{\"type\":\"integer\",\"description\":"
   "\"byte del valore da mostrare (0..1048576; 0 = nessun limite)\"},"
-  "\"vicini\":{\"type\":\"integer\",\"description\":"
+  "\"neighbours\":{\"type\":\"integer\",\"description\":"
   "\"max nomi di vicini (1..64; default 8)\"}"
   "},\"required\":[\"chiave\"]}",
   tool_tutto_di },
@@ -3576,14 +3576,14 @@ static const tool_t CATALOGO[] = {
   "prossima compattazione — e' un filtro, non un indice). Usalo per "
   "decidere SE val la pena chiamare get o chiedi.",
   "{\"type\":\"object\",\"properties\":{"
-  "\"chiavi\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}"
+  "\"keys\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}"
   "},\"required\":[\"chiavi\"]}",
   tool_presente },
 
 { "del",
   "Cancella una chiave. Errore MANCA se la chiave non esiste.",
   "{\"type\":\"object\",\"properties\":{"
-  "\"chiave\":{\"type\":\"string\"}"
+  "\"key\":{\"type\":\"string\"}"
   "},\"required\":[\"chiave\"]}",
   tool_del },
 
@@ -3592,7 +3592,7 @@ static const tool_t CATALOGO[] = {
   "in batch. L'orologio e' del chiamante: il server non ha un orologio "
   "da muro, il tempo si muove solo se lo muovi tu.",
   "{\"type\":\"object\",\"properties\":{"
-  "\"adesso\":{\"type\":\"integer\",\"description\":\"tick assoluto\"}"
+  "\"now\":{\"type\":\"integer\",\"description\":\"tick assoluto\"}"
   "},\"required\":[\"adesso\"]}",
   tool_avanza },
 
@@ -3613,7 +3613,7 @@ static const tool_t CATALOGO[] = {
   " altrove resta possibile, ma allora il WAL non si taglia: e' il log di"
   " un altro db.",
   "{\"type\":\"object\",\"properties\":{"
-  "\"nome\":{\"type\":\"string\",\"description\":"
+  "\"name\":{\"type\":\"string\",\"description\":"
   "\"dove salvare; assente = il file del db\"}"
   "}}",
   tool_salva },
@@ -3650,12 +3650,12 @@ static const tool_t CATALOGO[] = {
   " + chiave + valore), quanto pesa il suo derivato semantico, se il bloom"
   " lo dichiara presente e che quota dell'arena viva occupa. Una chiave"
   " ASSENTE ha la sua carta lo stesso (\"assente\"), e una SCADUTA ma non"
-  " ancora sepolta si vede come \"scaduta_non_sepolta\": la diagnosi e' la"
+  " ancora sepolta si vede come \"expired_unburied\": la diagnosi e' la"
   " risposta, e una lettura che la consumasse cancellerebbe la prova."
   " READ-ONLY: non scrive, non muove l'orologio, non conta sonde. Verbo di"
   " SERVIZIO: risponde in ogni modo e non compare in tools/list (non e' un"
   " verbo del modello, e' il verbo di chi guarda).",
-  "{\"type\":\"object\",\"properties\":{\"chiave\":{\"type\":\"string\"}},"
+  "{\"type\":\"object\",\"properties\":{\"key\":{\"type\":\"string\"}},"
   "\"required\":[\"chiave\"]}",
   tool_come_vive },
 
@@ -3682,7 +3682,7 @@ static const tool_t CATALOGO[] = {
   "il catalogo che il modello legge resta quello del suo profilo (tre "
   "verbi in small), e questa porta e' del BANCO.",
   "{\"type\":\"object\",\"properties\":{"
-  "\"traccia\":{\"type\":\"string\",\"description\":"
+  "\"trace\":{\"type\":\"string\",\"description\":"
   "\"il testo del turno dell'agente (cio' che sta per pensare o chiedere)\"},"
   "\"byte_max\":{\"type\":\"integer\",\"description\":"
   "\"budget del payload in byte (0..4096; default 1024; 0 = nessun "
@@ -3718,13 +3718,13 @@ static const tool_t CATALOGO[] = {
   "\"max nomi (1..32; default 5)\"},"
   "\"byte_max\":{\"type\":\"integer\",\"description\":"
   "\"budget della risposta in byte (0..1048576; 0 = nessun limite)\"},"
-  "\"con_valori\":{\"type\":\"boolean\",\"description\":"
+  "\"with_values\":{\"type\":\"boolean\",\"description\":"
   "\"porta il valore delle voci (default: true nel modo small, false "
   "nei modi pieni)\"},"
   "\"valore_max\":{\"type\":\"integer\",\"description\":"
   "\"budget in byte del valore di ogni voce (0..4096; default 128; "
   "0 = nessun valore)\"},"
-  "\"modo\":{\"type\":\"string\",\"description\":"
+  "\"mode\":{\"type\":\"string\",\"description\":"
   "\"esatta oppure addestrata: il secondo pesa i token col lessico "
   "imparato dai giudizi, e dichiara la VERSIONE della tabella (indice). "
   "Senza giudizi i due modi sono identici. Il DEFAULT e' quello del db "
@@ -3744,8 +3744,8 @@ static const tool_t CATALOGO[] = {
   "SERVITO SOLO NEL MODO ADDESTRATA: in modo deterministico la memoria "
   "non impara e il verbo non compare in tools/list.",
   "{\"type\":\"object\",\"properties\":{"
-  "\"chiave\":{\"type\":\"string\"},"
-  "\"utile\":{\"type\":\"boolean\"},"
+  "\"key\":{\"type\":\"string\"},"
+  "\"useful\":{\"type\":\"boolean\"},"
   "\"query\":{\"type\":\"string\"}},"
   "\"required\":[\"chiave\",\"utile\"]}",
   tool_giudica },
@@ -3776,8 +3776,8 @@ static const tool_t CATALOGO[] = {
   "onesto, mai bugie). Se non ricordi il nome esatto, apri risolve da "
   "solo; cerca serve a vedere le alternative.",
   "{\"type\":\"object\",\"properties\":{"
-  "\"chiave\":{\"type\":\"string\"},"
-  "\"risolvi\":{\"type\":\"boolean\",\"description\":"
+  "\"key\":{\"type\":\"string\"},"
+  "\"resolve\":{\"type\":\"boolean\",\"description\":"
   "\"risolvi la chiave permissivamente se non esiste (default true)\"}"
   "},\"required\":[\"chiave\"]}",
   tool_apri },
@@ -3791,8 +3791,8 @@ static const tool_t CATALOGO[] = {
   "scadenze). Chiavi a namespace (in-corso/..., nota/...): cerca le "
   "intervalla per prefisso.",
   "{\"type\":\"object\",\"properties\":{"
-  "\"chiave\":{\"type\":\"string\"},"
-  "\"valore\":{\"type\":\"string\"},"
+  "\"key\":{\"type\":\"string\"},"
+  "\"value\":{\"type\":\"string\"},"
   "\"ttl\":{\"type\":\"integer\",\"description\":"
   "\"vita in tick; 0 = per sempre (default 0)\"}"
   "},\"required\":[\"chiave\",\"valore\"]}",
@@ -3805,7 +3805,7 @@ static const tool_t CATALOGO[] = {
  * Il profilo small non ha un lessico e non impara: annunciargli un argomento
  * `modo` significa farglielo chiedere, e un modello piccolo paga ogni turno.
  * Misurato nella fase 4 (`francescoseragni/ddbb-fase4`): con lo schema che
- * pubblicava `modo`, il 3B ha chiesto `modo:"addestrata"` 49 volte su 126
+ * pubblicava `modo`, il 3B ha chiesto `modo:"trained"` 49 volte su 126
  * chiamate; l'errore che insegna lo salvava, ma il costo era reale.
  * Le MANOPOLE DEL BUDGET sono lo stesso difetto con un altro nome:
  * `valore_max: 0` vuol dire "nessun valore" e `byte_max: 0` vuol dire
@@ -3845,7 +3845,7 @@ static const faccia_t FACCIA_SMALL[] = {
   "\"query\":{\"type\":\"string\"},"
   "\"k\":{\"type\":\"integer\",\"description\":"
   "\"max nomi (1..32; default 5)\"},"
-  "\"con_valori\":{\"type\":\"boolean\",\"description\":"
+  "\"with_values\":{\"type\":\"boolean\",\"description\":"
   "\"porta il valore delle voci (default: true in questo profilo)\"}"
   "},\"required\":[\"query\"]}" },
 };
@@ -3999,7 +3999,7 @@ int mcp_gestisci(mcp_t *s, const char *richiesta, size_t len,
                          "\",\"capabilities\":{\"tools\":{}},"
                          "\"serverInfo\":{\"name\":\"" SERVER_NOME
                          "\",\"version\":\"" SERVER_VERSIONE
-                         "\",\"modo\":\"");
+                         "\",\"mode\":\"");
             jbuf_add(&b, modo_nome(s->modo), strlen(modo_nome(s->modo)));
             JBUF_LIT(&b, "\"}}}");
         } else if (strcmp(metodo, "ping") == 0) {

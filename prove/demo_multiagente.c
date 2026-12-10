@@ -179,8 +179,8 @@ static const struct { const char *w1, *w2; } TEMI[N_TEMI] = {
     { "wal",         "trittico" },
     { "lucchetto",   "padrone" },
     { "prefetch",    "speculativo" },
-    { "arena",       "ordinata" },
-    { "recinto",     "campioni" },
+    { "arena",       "sorted" },
+    { "fence",     "campioni" },
     { "bloom",       "forse" },
     { "anello",      "timing" },
     { "crash",       "replay" },
@@ -395,10 +395,10 @@ static uint64_t esegui_sessione(int on, int brevi, int s_idx,
                 byte_in_attesa = 0;
             }
             proposto = parcheggiata[tem][f];
-            snprintf(args, sizeof args, "{\"chiave\":\"%s\"}", chiave);
+            snprintf(args, sizeof args, "{\"key\":\"%s\"}", chiave);
             jval_t *p = tool(m, "get", args);
             size_t vl = 0;
-            const char *v = json_str(json_get(p, "valore"), &vl);
+            const char *v = json_str(json_get(p, "value"), &vl);
             if (!v || vl == 0) {
                 fprintf(stderr, "GATE ROTTO: il compito non si completa"
                         " (%s)\n", chiave);
@@ -438,8 +438,8 @@ static uint64_t esegui_sessione(int on, int brevi, int s_idx,
         jval_t *p = tool(m, "prefetch_stat", "{}");
         int hv = 0, sv = 0;
         hit_filo = (uint64_t)json_num(json_get(p, "hit"), &hv);
-        spesa_filo = (uint64_t)json_num(json_get(p, "spesa_handle"), &sv);
-        bilancio = json_num(json_get(p, "bilancio"), NULL);
+        spesa_filo = (uint64_t)json_num(json_get(p, "handle_cost"), &sv);
+        bilancio = json_num(json_get(p, "balance"), NULL);
         json_libera(p);
         if (!on)
             hit_filo = spesa_filo = 0;    /* il filo li' conta, il banco no */
@@ -528,8 +528,8 @@ int main(void)
             return 1;
         }
         jval_t *p = tool(s, "salva",
-                         "{\"nome\":\"" DB "\"}");
-        const jval_t *sv = json_get(p, "salvato");
+                         "{\"name\":\"" DB "\"}");
+        const jval_t *sv = json_get(p, "saved");
         int fatto = (sv && sv->tipo == J_BOOL && sv->booleano);
         json_libera(p);
         mcp_chiudi(s);
@@ -550,13 +550,13 @@ int main(void)
                 chiave_fatto(chiave, sizeof chiave, t, f);
                 valore_fatto(valore, sizeof valore, t, f);
                 snprintf(args, sizeof args,
-                         "{\"chiave\":\"%s\",\"valore\":\"%s\"}",
+                         "{\"key\":\"%s\",\"value\":\"%s\"}",
                          chiave, valore);
                 jval_t *p = tool(s, "put", args);
                 json_libera(p);
             }
-        p = tool(s, "salva", "{\"nome\":\"" DB "\"}");
-        const jval_t *sv2 = json_get(p, "salvato");
+        p = tool(s, "salva", "{\"name\":\"" DB "\"}");
+        const jval_t *sv2 = json_get(p, "saved");
         int fatto2 = (sv2 && sv2->tipo == J_BOOL && sv2->booleano);
         json_libera(p);
         mcp_chiudi(s);

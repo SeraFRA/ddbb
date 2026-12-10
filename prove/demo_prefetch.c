@@ -459,7 +459,7 @@ int main(void)
     /* il file strappato: meta' JSON, spazzatura. Silenzio [P3] */
     FILE *f = fopen(staging, "wb");
     if (f) {
-        fputs("{\"gen\":\"turn-3\",\"handle\":99,\"voci\":[{\"k\":\"x",
+        fputs("{\"gen\":\"turn-3\",\"handle\":99,\"entries\":[{\"k\":\"x",
               f);
         fclose(f);
     }
@@ -808,25 +808,25 @@ int main(void)
         return 1;
     }
     jval_t *r = tool(s, "get",
-                     "{\"chiave\":\"in-corso/capitolo-12\"}");
+                     "{\"key\":\"in-corso/capitolo-12\"}");
     size_t vl = 0;
-    const char *v = json_str(json_get(r, "valore"), &vl);
+    const char *v = json_str(json_get(r, "value"), &vl);
     if (!v || vl == 0) {
         fprintf(stderr, "GATE [P6] ROTTO: il get end-to-end e' muto\n");
         return 1;
     }
     json_libera(r);
-    r = tool(s, "get", "{\"chiave\":\"in-corso/mcp-layer\"}");
+    r = tool(s, "get", "{\"key\":\"in-corso/mcp-layer\"}");
     json_libera(r);                     /* il miss: niente di finto  */
     r = tool(s, "prefetch_stat", "{}");
     int hv = 0;
     hit = (uint64_t)json_num(json_get(r, "hit"), &hv);
     int sv = 0;
-    spesa = (uint64_t)json_num(json_get(r, "spesa_handle"), &sv);
+    spesa = (uint64_t)json_num(json_get(r, "handle_cost"), &sv);
     int rv = 0;
-    ris = (uint64_t)json_num(json_get(r, "risparmio"), &rv);
+    ris = (uint64_t)json_num(json_get(r, "saved_bytes"), &rv);
     int bv = 0;
-    double bilancio = json_num(json_get(r, "bilancio"), &bv);
+    double bilancio = json_num(json_get(r, "balance"), &bv);
     int ratev = 0;
     double hit_rate = json_num(json_get(r, "hit_rate"), &ratev);
     if (!hv || !sv || !rv || !bv || !ratev) {
@@ -871,7 +871,7 @@ int main(void)
     json_libera(r);
     r = tool(s2, "prefetch_stat", "{}");
     int bv2 = 0;
-    double bilancio2 = json_num(json_get(r, "bilancio"), &bv2);
+    double bilancio2 = json_num(json_get(r, "balance"), &bv2);
     int hv2 = 0;
     uint64_t hit2 = (uint64_t)json_num(json_get(r, "hit"), &hv2);
     if (!bv2 || !hv2) {
@@ -954,19 +954,19 @@ int main(void)
         snprintf(req, sizeof req,
                  "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"tools/call\","
                  "\"params\":{\"name\":\"put\",\"arguments\":"
-                 "{\"chiave\":\"p9/visibile\",\"valore\":\"salvata\"}}}");
+                 "{\"key\":\"p9/visibile\",\"value\":\"salvata\"}}}");
         jval_t *r = chiama(s3, req);
         json_libera(r);
         snprintf(req, sizeof req,
                  "{\"jsonrpc\":\"2.0\",\"id\":10,\"method\":\"tools/call\","
                  "\"params\":{\"name\":\"salva\",\"arguments\":"
-                 "{\"nome\":\"banco12.db\"}}}");
+                 "{\"name\":\"banco12.db\"}}}");
         r = chiama(s3, req);
         json_libera(r);
         snprintf(req, sizeof req,
                  "{\"jsonrpc\":\"2.0\",\"id\":11,\"method\":\"tools/call\","
                  "\"params\":{\"name\":\"put\",\"arguments\":"
-                 "{\"chiave\":\"p9/invisibile\",\"valore\":\"solo-viva\"}}}");
+                 "{\"key\":\"p9/invisibile\",\"value\":\"solo-viva\"}}}");
         r = chiama(s3, req);
         json_libera(r);
 
@@ -993,7 +993,7 @@ int main(void)
         char *grez = grezzo(s3,
             "{\"jsonrpc\":\"2.0\",\"id\":13,\"method\":\"tools/call\","
             "\"params\":{\"name\":\"get\",\"arguments\":"
-            "{\"chiave\":\"p9/invisibile\"}}}", &rl);
+            "{\"key\":\"p9/invisibile\"}}}", &rl);
         int il_padrone_vede = (grez && strstr(grez, "solo-viva")) ? 1 : 0;
         free(grez);
         if (totali != 1 || !vis || invis != NULL ||
@@ -1085,8 +1085,8 @@ int main(void)
             snprintf(req, sizeof req,
                      "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":"
                      "\"tools/call\",\"params\":{\"name\":\"put\","
-                     "\"arguments\":{\"chiave\":\"lavagna/voce-%03u\","
-                     "\"valore\":\"voce %u\"}}}", i, i);
+                     "\"arguments\":{\"key\":\"lavagna/voce-%03u\","
+                     "\"value\":\"voce %u\"}}}", i, i);
             jval_t *r = chiama(sc, req);
             json_libera(r);
         }
@@ -1094,8 +1094,8 @@ int main(void)
          * oltre la prima pagina (64 voci) per costruzione */
         snprintf(req, sizeof req,
                  "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\","
-                 "\"params\":{\"name\":\"put\",\"arguments\":{\"chiave\":"
-                 "\"zzz/marcato-fine\",\"valore\":\"il marcato chiude la"
+                 "\"params\":{\"name\":\"put\",\"arguments\":{\"key\":"
+                 "\"zzz/marcato-fine\",\"value\":\"il marcato chiude la"
                  " lavagna\"}}}");
         jval_t *rm = chiama(sc, req);
         json_libera(rm);
