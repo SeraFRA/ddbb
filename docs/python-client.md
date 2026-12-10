@@ -18,21 +18,21 @@ pip install ./python
 | `python -m ddbb repl` | the REPL, explicitly |
 | `python -m ddbb key KEY` | how that key lives: its identity card |
 | `python -m ddbb doctor` | the diagnosis: what is broken, and why |
-| `python -m ddbb dove` | the path of the binary it would use |
-| `python -m ddbb scarica [--forza]` | download the release asset, verifying `SHA256SUMS-<versione>` |
+| `python -m ddbb where` | the path of the binary it would use |
+| `python -m ddbb download [--force]` | download the release asset, verifying `SHA256SUMS-<versione>` |
 | `python -m ddbb validate` | `ping` + list the verbs: "is my setup alive?" |
 | `python -m ddbb tools` | the verbs served in this mode |
 | `python -m ddbb serve` | replace this process with the server (for real MCP client configs) |
 | `python -m ddbb call VERB k=v …` | call one verb, print the payload as JSON |
 
-Global options come before the command: `--db FILE`, `--modo M`, `--tick N`.
+Global options come before the command: `--db FILE`, `--mode M`, `--tick N`.
 Arguments to `call` are `key=value` — the wire's English names, which the
 client passes through untouched — interpreted as boolean, then integer, then
 string; anything that needs real JSON goes through the API instead.
 
 ```bash
-python -m ddbb --modo small --db memoria.db call remember key=nota/prova value="ciao"
-python -m ddbb --modo small --db memoria.db call search query=prova
+python -m ddbb --mode small --db memoria.db call remember key=nota/prova value="ciao"
+python -m ddbb --mode small --db memoria.db call search query=prova
 python -m ddbb --db memoria.db call range from=nota/ to=nota0 k=8
 ```
 
@@ -49,7 +49,7 @@ the client, so the prompt cannot advertise a verb that is not served.
 ```text
 ddbb[deterministic memoria.db]> put key=nota/alfa value=0123456789
 ddbb[deterministic memoria.db]> \encoding nota/alfa
-ddbb[deterministic memoria.db]> \verbi
+ddbb[deterministic memoria.db]> \verbs
 ddbb[deterministic memoria.db]> \stat
 ddbb[deterministic memoria.db]> \q
 ```
@@ -64,7 +64,7 @@ Three properties, and each one is a decision:
 - **Errors are printed whole**, with the server's own message: the teaching
   error is the product, not a detail to summarise.
 - **It reads stdin line by line**, so it works without a terminal:
-  `printf '\verbi\n' | python -m ddbb` is both a test and a way to use it.
+  `printf '\verbs\n' | python -m ddbb` is both a test and a way to use it.
 
 Completion is offered through `readline`, which the standard library ships on
 POSIX and not on Windows; where it is missing the prompt says so instead of
@@ -131,7 +131,7 @@ protocol — it sends and returns. Two behaviours are deliberate:
 
 1. **`DDBB_BIN`** — an explicit path. Whoever sets it knows what they are doing.
 2. **`mcp_server` on `PATH`**.
-3. **the package cache**, where `python -m ddbb scarica` puts the release asset
+3. **the package cache**, where `python -m ddbb download` puts the release asset
    after checking its SHA256 against `SHA256SUMS-<versione>`.
 
 `DDBB_CACHE` relocates that cache directory; `DDBB_NO_DOWNLOAD=1` forbids

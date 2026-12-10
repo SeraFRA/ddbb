@@ -7,13 +7,13 @@ niente.
 
 ```bash
 pip install ./python            # oppure: pipx install ./python
-python -m ddbb dove             # quale binario usero'
-python -m ddbb scarica          # l'allegato del rilascio, con SHA256
+python -m ddbb where            # quale binario usero'
+python -m ddbb download         # l'allegato del rilascio, con SHA256
 python -m ddbb validate         # ping + verbi elencati
 python -m ddbb                  # il REPL (da solo, con un terminale)
 python -m ddbb key nota/prova   # come vive quella chiave: la sua carta
 python -m ddbb doctor           # la diagnosi: cosa e' rotto, e perche'
-python -m ddbb --modo small tools
+python -m ddbb --mode small tools
 python -m ddbb --db memoria.db call search query=aws k=3
 ```
 

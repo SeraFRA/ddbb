@@ -122,7 +122,7 @@ def _aiuto(verbi: list[str]) -> str:
     return (
         "commands:\n"
         "  <verb> k=v ...       call a verb of the catalog\n"
-        f"  {_comando('verbi')}               the catalog served in THIS mode,"
+        f"  {_comando('verbs')}               the catalog served in THIS mode,"
         " with the types\n"
         f"  {_comando('stat')}                metrics + prefetcher measurement\n"
         f"  {_comando('encoding')} <key>   how that key lives (its card)\n"
@@ -138,7 +138,7 @@ def _completa(verbi: list[str]):
 
     def completer(testo: str, stato: int):
         if testo.startswith(BARRA):
-            return [c for c in (_comando("verbi"), _comando("stat"),
+            return [c for c in (_comando("verbs"), _comando("stat"),
                                 _comando("encoding"), _comando("help"),
                                 _comando("q")) if c.startswith(testo)]
         return [v for v in verbi if v.startswith(testo)]
@@ -199,7 +199,10 @@ def repl(c: Cliente, db: str | None) -> int:
                 pass
             print(_aiuto(verbi))
             continue
-        if riga == _comando("verbi"):
+        # [M21] il nome del contratto e il nome della 0.1 -- "\verbs" e
+        # "\verbi" -- sono lo stesso comando: l'alias si accetta e non si
+        # annuncia
+        if riga in (_comando("verbs"), _comando("verbi")):
             try:
                 schemi = c.schemi()
                 verbi = list(schemi)

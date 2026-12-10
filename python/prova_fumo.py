@@ -56,7 +56,7 @@ def gate_cache_su_macos() -> None:
 
     The bug of 6-12: `trova_binario` asked for the attachment name only on
     windows and linux, so on macOS the cache was never looked at --
-    `python -m ddbb scarica` downloaded, and the next command said the binary
+    `python -m ddbb download` downloaded, and the next command said the binary
     was not there. Here a Mac with a temporary cache is faked: if the cache is
     not consulted, the gate closes the process.
     """
