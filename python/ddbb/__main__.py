@@ -1,4 +1,4 @@
-"""python -m ddbb — la porta della riga di comando."""
+"""python -m ddbb -- the door of the command line."""
 
 import sys
 

@@ -1,17 +1,17 @@
-"""ddbb.cliente — il ponte verso il server, un oggetto JSON per riga.
+"""ddbb.cliente -- the bridge to the server, one JSON object per line.
 
-Il filo e' quello di `mcp_stdio.c`: JSON-RPC 2.0, una richiesta per riga
-su stdin, una risposta per riga su stdout, e TUTTO il resto (i pensieri
-del motore) su stderr. Qui non si reimplementa niente del protocollo:
-si manda, si legge, si restituisce.
+The wire is the one of `mcp_stdio.c`: JSON-RPC 2.0, one request per line on
+stdin, one response per line on stdout, and EVERYTHING else (the engine's
+thoughts) on stderr. Nothing of the protocol is reimplemented here: we send,
+we read, we return.
 
-Onesta' come API, anche di qua:
-  * se il server dichiara un errore di tool (`isError`), si solleva
-    `ErroreTool` col messaggio ITALIANO del server dentro — l'errore che
-    insegna non si appiattisce a "500";
-  * se il server chiude, si dice con che codice e con l'ultima riga di
-    stderr, non con un traceback vuoto;
-  * `chiudi()` e' idempotente, e il `with` la chiama sempre.
+Honesty as an API, on this side too:
+  * if the server declares a tool error (`isError`), an `ErroreTool` is
+    raised with the server's own message inside -- an error that teaches is
+    not flattened to "500";
+  * if the server closes, we say with which code and with the last stderr
+    line, not with an empty traceback;
+  * `chiudi()` is idempotent, and the `with` always calls it.
 """
 
 from __future__ import annotations
@@ -24,9 +24,19 @@ from typing import Any
 
 from .binario import percorso_eseguibile
 
+#: the three wire modes [S7], canonical spelling. The Italian names of the
+#: previous releases stay accepted HERE, as input aliases of the client: the
+#: environment of the server knows only the canonical ones
+#: (MOTORE_MCP_MODO=deterministic|trained|small), and an unknown value would
+#: quietly fall back to deterministic -- which is exactly the silent lie this
+#: table prevents.
+MODI = {"deterministic": "deterministic", "trained": "trained",
+        "small": "small",
+        "deterministico": "deterministic", "addestrata": "trained"}
+
 
 class ErroreTool(RuntimeError):
-    """Il server ha risposto `isError`: il suo messaggio e' la spiegazione."""
+    """The server answered `isError`: its message is the explanation."""
 
     def __init__(self, verbo: str, messaggio: str):
         super().__init__(f"{verbo}: {messaggio}")
@@ -35,14 +45,15 @@ class ErroreTool(RuntimeError):
 
 
 class Cliente:
-    """Un client sincrono. Un processo, un db, una conversazione.
+    """A synchronous client. One process, one db, one conversation.
 
-    Parametri dichiarati:
-      binario  percorso dell'eseguibile (default: lo trova/scarica);
-      db       file PDB1 da aprire (None = motore in RAM);
-      tick     tick iniziale dell'orologio del motore (default 0) [I8];
-      modo     "deterministico" | "addestrata" | "small" (None = lascia
-               decidere l'ambiente: e' il server a leggere MOTORE_MCP_MODO).
+    Declared parameters:
+      binario  path of the executable (default: it is found/downloaded);
+      db       PDB1 file to open (None = engine in RAM);
+      tick     initial tick of the engine clock (default 0) [I8];
+      modo     "deterministic" | "trained" | "small" (None = let the
+               environment decide: the server is the one that reads
+               MOTORE_MCP_MODO).
     """
 
     def __init__(self, binario: str | None = None, db: str | None = None,
@@ -56,11 +67,12 @@ class Cliente:
                 argomenti.append(str(tick))
         ambiente = dict(os.environ if env is None else env)
         if modo:
-            if modo not in ("deterministico", "addestrata", "small"):
+            canonico = MODI.get(modo)
+            if canonico is None:
                 raise ValueError(
-                    f"modo '{modo}' non esiste: deterministico | addestrata "
-                    "| small (i tre modi di [S7])")
-            ambiente["MOTORE_MCP_MODO"] = modo
+                    f"mode '{modo}' does not exist: deterministic | trained "
+                    "| small (the three modes of [S7])")
+            ambiente["MOTORE_MCP_MODO"] = canonico
         self._proc = subprocess.Popen(
             argomenti,
             stdin=subprocess.PIPE,
@@ -79,9 +91,9 @@ class Cliente:
             "clientInfo": {"name": "ddbb-python", "version": "0.1.1"},
         })
 
-    # ------------------------------------------------------- il filo
+    # ------------------------------------------------------- the wire
     def chiama(self, metodo: str, params: dict[str, Any] | None = None):
-        """Una richiesta JSON-RPC. Ritorna il campo `result`."""
+        """One JSON-RPC request. Returns the `result` field."""
         self._id += 1
         richiesta: dict[str, Any] = {"jsonrpc": "2.0", "id": self._id,
                                      "method": metodo}
@@ -94,21 +106,21 @@ class Cliente:
             self._proc.stdin.flush()
         except (BrokenPipeError, OSError) as e:
             raise RuntimeError(
-                f"il server non legge piu' (metodo {metodo}): {e}. "
+                f"the server no longer reads (method {metodo}): {e}. "
                 f"stderr: {self._coda_stderr()}") from e
         risposta = self._proc.stdout.readline()
         if not risposta:
-            # il server e' morto: si aspetta che esca DAVVERO, altrimenti
-            # _coda_stderr lo trova ancora vivo e restituisce "(vuoto)" —
-            # e il messaggio che serve (per esempio [I11], "gia' posseduto")
-            # e' proprio su quello stderr
+            # the server is dead: we wait for it to REALLY exit, otherwise
+            # _coda_stderr finds it still alive and returns "(empty)" -- and
+            # the message that matters (for example [I11], "already owned")
+            # lives exactly on that stderr
             try:
                 self._proc.wait(timeout=2)
             except subprocess.TimeoutExpired:
                 pass
             raise RuntimeError(
-                f"il server ha chiuso senza risposta (metodo {metodo}, "
-                f"codice {self._proc.poll()}). stderr: {self._coda_stderr()}")
+                f"the server closed without answering (method {metodo}, "
+                f"code {self._proc.poll()}). stderr: {self._coda_stderr()}")
         dato = json.loads(risposta)
         if "error" in dato:
             err = dato["error"]
@@ -116,13 +128,13 @@ class Cliente:
                                      f"{err.get('message')}")
         return dato.get("result")
 
-    # ------------------------------------------------------ i verbi
+    # ------------------------------------------------------ the verbs
     def tool(self, nome: str, **argomenti: Any):
-        """Chiama un verbo del catalogo e ritorna il payload DECODIFICATO.
+        """Calls a catalog verb and returns the DECODED payload.
 
-        Il layer risponde col payload dentro `content[0].text` [M2]: qui si
-        riapre una volta sola, e se il server ha dichiarato `isError` si
-        solleva `ErroreTool` col suo messaggio.
+        The layer answers with the payload inside `content[0].text` [M2]:
+        here it is reopened once, and if the server declared `isError` an
+        `ErroreTool` is raised with its message.
         """
         risultato = self.chiama("tools/call", {"name": nome,
                                                "arguments": argomenti})
@@ -134,16 +146,17 @@ class Cliente:
         except json.JSONDecodeError:
             payload = testo
         if (risultato or {}).get("isError"):
-            messaggio = payload.get("errore") if isinstance(payload, dict) \
+            messaggio = payload.get("error") if isinstance(payload, dict) \
                 else str(payload)
-            raise ErroreTool(nome, messaggio or testo or "errore senza testo")
+            raise ErroreTool(nome, messaggio or testo or "error with no text")
         return payload
 
     def schemi(self) -> dict[str, dict[str, Any]]:
-        """Il catalogo coi tipi: `tools/list` -> {verbo: inputSchema}.
+        """The catalog with the types: `tools/list` -> {verb: inputSchema}.
 
-        Serve a chi converte gli argomenti scritti a mano (la riga di
-        comando e il repl): i tipi li dichiara il server, non il client.
+        It serves whoever converts hand-written arguments (the command line
+        and the repl): the types are declared by the server, not by the
+        client.
         """
         risultato = self.chiama("tools/list")
         fuori: dict[str, dict[str, Any]] = {}
@@ -154,38 +167,37 @@ class Cliente:
         return fuori
 
     def catalogo(self) -> list[str]:
-        """I verbi serviti in QUESTO modo (tools/list non mente mai)."""
+        """The verbs served in THIS mode (tools/list never lies)."""
         risultato = self.chiama("tools/list")
         return [t["name"] for t in (risultato or {}).get("tools", [])]
 
-    # ------------------------------------------------------- la vita
+    # ------------------------------------------------------- the life
     @property
     def versione(self) -> str:
-        """La versione che il SERVER ha dichiarato nel saluto.
+        """The version the SERVER declared in its greeting.
 
-        Il dottore la confronta con quella del client: due versioni diverse
-        sullo stesso filo spiegano un verbo mancante meglio di qualunque
-        ipotesi.
+        The doctor compares it with the client's one: two different versions
+        on the same wire explain a missing verb better than any guess.
         """
         info = (self._benvenuto or {}).get("serverInfo", {})
         return str(info.get("version", "?"))
 
     @property
     def modo(self) -> str:
-        """Il modo che il server ha dichiarato nel saluto [S7]."""
+        """The mode the server declared in its greeting [S7]."""
         info = (self._benvenuto or {}).get("serverInfo", {})
-        return info.get("modo", "deterministico")
+        return info.get("mode", "deterministic")
 
     def _coda_stderr(self, righe: int = 5) -> str:
-        """Le ultime righe di stderr, se il processo e' gia' morto.
+        """The last stderr lines, if the process is already dead.
 
-        Non si legge stderr mentre il server vive: nessuno lo consuma, e un
-        buffer pieno bloccherebbe il figlio. Si legge solo alla fine.
+        stderr is not read while the server lives: nobody consumes it, and a
+        full buffer would block the child. It is read only at the end.
         """
         if self._proc.poll() is None or not self._proc.stderr:
-            return "(vuoto)"
+            return "(empty)"
         testo = self._proc.stderr.read() or ""
-        return " | ".join(testo.strip().splitlines()[-righe:]) or "(vuoto)"
+        return " | ".join(testo.strip().splitlines()[-righe:]) or "(empty)"
 
     def chiudi(self) -> None:
         if self._proc.poll() is None:
@@ -218,10 +230,10 @@ class Cliente:
 
 
 def valore_di_testo(testo: str):
-    """Il valore di un argomento scritto a mano: true/false, intero, stringa.
+    """The value of a hand-written argument: true/false, integer, string.
 
-    Una fonte sola per la riga di comando e per il repl: due parser
-    divergevano al primo `k=0`, e il gate del pacchetto lo vedrebbe tardi.
+    One source for the command line and for the repl: two parsers diverged
+    at the first `k=0`, and the package gate would see it late.
     """
     if testo == "true":
         return True
@@ -235,21 +247,21 @@ def valore_di_testo(testo: str):
 
 def argomenti_tipizzati(pezzi: list[str],
                         schema: dict[str, Any] | None) -> dict[str, Any]:
-    """Gli argomenti col tipo che il CATALOGO dichiara, non con un'euristica.
+    """The arguments with the type the CATALOG declares, not with a guess.
 
-    Il difetto che cura, visto al primo giro del repl: `valore=0123456789`
-    diventava il numero 123456789, e il server lo rifiutava ("valore deve
-    essere una stringa") per colpa del CLIENT. Il catalogo di `tools/list`
-    dichiara i tipi, quindi si legge da li' [M8]: stringa resta stringa,
-    intero diventa intero, booleano diventa booleano, array prova il JSON.
-    Senza schema (i verbi di servizio non sono in tools/list) si torna
-    all'euristica onesta di `valore_di_testo`.
+    The defect it cures, seen at the first repl round: `value=0123456789`
+    became the number 123456789, and the server refused it ("value must be a
+    string") because of the CLIENT. The catalog of `tools/list` declares the
+    types, so they are read from there [M8]: a string stays a string, an
+    integer becomes an integer, a boolean becomes a boolean, an array tries
+    JSON. Without a schema (the service verbs are not in tools/list) we fall
+    back to the honest guess of `valore_di_testo`.
     """
     proprieta = (schema or {}).get("properties") or {}
     fuori: dict[str, Any] = {}
     for pezzo in pezzi:
         if "=" not in pezzo:
-            raise ValueError(f"argomento '{pezzo}': mi serve chiave=valore")
+            raise ValueError(f"argument '{pezzo}': I need key=value")
         k, v = pezzo.split("=", 1)
         tipo = (proprieta.get(k) or {}).get("type")
         if tipo == "string":
@@ -258,7 +270,7 @@ def argomenti_tipizzati(pezzi: list[str],
             try:
                 fuori[k] = int(v)
             except ValueError:
-                fuori[k] = v          # il server dira' col suo errore
+                fuori[k] = v          # the server will say it with its error
         elif tipo == "boolean":
             fuori[k] = True if v == "true" else False if v == "false" else v
         elif tipo == "array":
@@ -272,27 +284,27 @@ def argomenti_tipizzati(pezzi: list[str],
 
 
 def argomenti_da_pezzi(pezzi: list[str]) -> dict[str, Any]:
-    """`["chiave=nota/x", "k=3"]` -> `{"chiave": "nota/x", "k": 3}`.
+    """`["key=nota/x", "k=3"]` -> `{"key": "nota/x", "k": 3}`.
 
-    Solleva ValueError su un pezzo senza `=`: chi chiama decide se e' un
-    errore da terminale (la riga di comando) o da prompt (il repl).
+    Raises ValueError on a piece without `=`: the caller decides whether that
+    is a terminal error (the command line) or a prompt error (the repl).
     """
     fuori: dict[str, Any] = {}
     for pezzo in pezzi:
         if "=" not in pezzo:
-            raise ValueError(f"argomento '{pezzo}': mi serve chiave=valore")
+            raise ValueError(f"argument '{pezzo}': I need key=value")
         k, v = pezzo.split("=", 1)
         fuori[k] = valore_di_testo(v)
     return fuori
 
 
 def servi(argv: list[str]) -> int:
-    """Sostituisce questo processo col server, per i client MCP veri.
+    """Replaces this process with the server, for real MCP clients.
 
-    Serve a una cosa sola: mettere in una configurazione MCP una riga
-    `python -m ddbb serve --modo small --db memoria.db` invece del
-    percorso assoluto del binario. Gli stdio si ereditano, quindi il filo
-    resta quello di sempre.
+    It serves one purpose: putting a line
+    `python -m ddbb serve --modo small --db memoria.db` in an MCP
+    configuration instead of the absolute path of the binary. The stdio
+    handles are inherited, so the wire stays the usual one.
     """
     eseguibile = percorso_eseguibile()
     comando = [eseguibile] + argv
@@ -300,5 +312,5 @@ def servi(argv: list[str]) -> int:
         return subprocess.call(comando, stdin=None, stdout=None,
                                stderr=None)
     os.execv(eseguibile, comando)                 # pragma: no cover
-    print("execv fallito", file=sys.stderr)       # pragma: no cover
+    print("execv failed", file=sys.stderr)        # pragma: no cover
     return 1                                      # pragma: no cover

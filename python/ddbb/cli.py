@@ -1,18 +1,18 @@
-"""ddbb.cli - la riga di comando, per chi non vuole scrivere Python.
+"""ddbb.cli - the command line, for whoever does not want to write Python.
 
-    python -m ddbb dove                       # quale binario sto usando
-    python -m ddbb scarica                    # l'allegato del rilascio
-    python -m ddbb --modo small tools         # i verbi di quel modo
-    python -m ddbb --db memoria.db call cerca query=aws k=3
-    python -m ddbb serve --db memoria.db --modo addestrata
+    python -m ddbb dove                       # which binary am I using
+    python -m ddbb scarica                    # the release attachment
+    python -m ddbb --modo small tools         # the verbs of that mode
+    python -m ddbb --db memoria.db call search query=aws k=3
+    python -m ddbb serve --db memoria.db --modo trained
 
-`call` stampa il payload JSON come l'ha dato il server: nessuna
-abbellitura che nasconda un campo (chi legge deve vedere anche
-`byte_totali`, `troncato`, `modo_db`, `omessi`).
+`call` prints the JSON payload exactly as the server gave it: no make-up
+that hides a field (who reads it must see `total_bytes`, `truncated`,
+`db_mode`, `omitted` too).
 
-Gli argomenti dei verbi si scrivono `chiave=valore`. Il valore si
-interpreta: `true`/`false` diventano booleani, un intero diventa intero,
-il resto resta stringa. Chi ha bisogno di JSON vero passi `--json`.
+The arguments of the verbs are written `key=value`. The value is
+interpreted: `true`/`false` become booleans, an integer becomes an integer,
+the rest stays a string. Whoever needs real JSON passes `--json`.
 """
 
 from __future__ import annotations
@@ -24,36 +24,36 @@ from .binario import (VERSIONE, ErroreBinario, percorso_eseguibile,
                       scarica, trova_binario)
 from .cliente import (Cliente, ErroreTool, argomenti_da_pezzi,
                       argomenti_tipizzati, servi)
-from .dottore import GUASTO, diagnosi, render
+from .dottore import FAULT, diagnosi, render
 from .repl import render_carta, repl
 
-USO = """ddbb %s - la memoria esterna, dalla riga di comando
+USO = """ddbb %s - the external memory, from the command line
 
-  ddbb [--modo M] [--db FILE] [--tick N] COMANDO [ARGOMENTI]
+  ddbb [--modo M] [--db FILE] [--tick N] COMMAND [ARGUMENTS]
 
-comandi:
-  repl                      il prompt interattivo (anche: `ddbb` da solo)
-  doctor                    la diagnosi: cosa e' rotto e perche'
-  key CHIAVE                come vive quella chiave: la sua carta
-  dove                      il percorso del binario che userei
-  scarica [--forza]         scarica l'allegato del rilascio (con SHA256)
-  validate                  il binario risponde? (ping + verbi elencati)
-  tools                     i verbi serviti in questo modo
-  serve [ARGS]              sostituisce questo processo col server MCP
-  call VERBO [k=v ...]      chiama un verbo e stampa il payload JSON
+commands:
+  repl                      the interactive prompt (also: `ddbb` alone)
+  doctor                    the diagnosis: what is broken and why
+  key KEY                   how that key lives: its card
+  dove                      the path of the binary I would use
+  scarica [--forza]         download the release attachment (with SHA256)
+  validate                  does the binary answer? (ping + verbs listed)
+  tools                     the verbs served in this mode
+  serve [ARGS]              replace this process with the MCP server
+  call VERB [k=v ...]       call a verb and print the JSON payload
 
-esempi:
+examples:
   ddbb --modo small tools
-  ddbb --db memoria.db call cerca query=aws k=3
-  ddbb --db memoria.db call apri chiave=nota/prova byte_max=128
+  ddbb --db memoria.db call search query=aws k=3
+  ddbb --db memoria.db call open key=nota/prova byte_max=128
 """ % VERSIONE
 
 
 def _argomenti(pezzi: list[str]) -> dict:
-    """Gli argomenti dalla riga di comando: ValueError diventa exit 2.
+    """The arguments from the command line: ValueError becomes exit 2.
 
-    Il parsing e' quello del client (`argomenti_da_pezzi`): una fonte sola
-    col repl, che invece stampa il messaggio e continua.
+    The parsing is the client's one (`argomenti_da_pezzi`): one source shared
+    with the repl, which instead prints the message and goes on.
     """
     try:
         return argomenti_da_pezzi(pezzi)
@@ -71,7 +71,7 @@ def main(argv: list[str] | None = None) -> int:
         opzione = resti.pop(0)
         def valore() -> str:
             if not resti:
-                print(f"{opzione} vuole un valore", file=sys.stderr)
+                print(f"{opzione} wants a value", file=sys.stderr)
                 sys.exit(2)
             return resti.pop(0)
         if opzione == "--modo":
@@ -87,15 +87,15 @@ def main(argv: list[str] | None = None) -> int:
             print(VERSIONE)
             return 0
         else:
-            print(f"opzione '{opzione}' sconosciuta\n\n{USO}", file=sys.stderr)
+            print(f"unknown option '{opzione}'\n\n{USO}", file=sys.stderr)
             return 2
 
     comando = resti.pop(0) if resti else None
     if not comando:
-        # senza comando: se c'e' un terminale si entra nel repl. E' la
-        # lezione di redis-cli - il prodotto si prova scrivendo, non
-        # leggendo. Senza terminale (pipe, CI) si stampa l'uso: un repl che
-        # legge uno stdin vuoto non deve sembrare un blocco.
+        # no command: with a terminal we enter the repl. It is the lesson of
+        # redis-cli - the product is tried by typing, not by reading. Without
+        # a terminal (pipe, CI) the usage is printed: a repl reading an empty
+        # stdin must not look like a hang.
         if sys.stdin.isatty():
             with Cliente(db=db, tick=tick, modo=modo) as c:
                 return repl(c, db)
@@ -118,13 +118,13 @@ def main(argv: list[str] | None = None) -> int:
         if comando == "validate":
             with Cliente(db=db, tick=tick, modo=modo) as c:
                 verbi = c.catalogo()
-                print(f"ok: modo {c.modo}, {len(verbi)} verbi: "
+                print(f"ok: mode {c.modo}, {len(verbi)} verbs: "
                       f"{', '.join(verbi)}")
             return 0
 
         if comando == "tools":
             with Cliente(db=db, tick=tick, modo=modo) as c:
-                print(f"modo: {c.modo}")
+                print(f"mode: {c.modo}")
                 for nome in c.catalogo():
                     print(f"  {nome}")
             return 0
@@ -132,16 +132,16 @@ def main(argv: list[str] | None = None) -> int:
         if comando == "doctor":
             esiti = diagnosi(db, modo)
             print(render(esiti, db))
-            return 1 if any(livello == GUASTO for livello, _, _ in esiti) else 0
+            return 1 if any(livello == FAULT for livello, _, _ in esiti) else 0
 
         if comando == "key":
             if not resti:
-                print("key vuole una chiave: ddbb key nota/prova",
+                print("key wants a key: ddbb key nota/prova",
                       file=sys.stderr)
                 return 2
             with Cliente(db=db, tick=tick, modo=modo) as c:
                 try:
-                    carta = c.tool("come_vive", chiave=resti[0])
+                    carta = c.tool("encoding", key=resti[0])
                 except ErroreTool as e:
                     print(f"{e}", file=sys.stderr)
                     return 1
@@ -154,7 +154,7 @@ def main(argv: list[str] | None = None) -> int:
 
         if comando == "call":
             if not resti:
-                print("call vuole un verbo", file=sys.stderr)
+                print("call wants a verb", file=sys.stderr)
                 return 2
             verbo = resti.pop(0)
             with Cliente(db=db, tick=tick, modo=modo) as c:
@@ -168,15 +168,15 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(payload, ensure_ascii=False, indent=2))
             return 0
 
-        print(f"comando '{comando}' sconosciuto\n\n{USO}", file=sys.stderr)
+        print(f"unknown command '{comando}'\n\n{USO}", file=sys.stderr)
         return 2
     except ErroreTool as e:
-        # l'errore del server e' una spiegazione, non un guasto: si stampa
-        # come sta, e si esce con 1
-        print(f"il server dice: {e}", file=sys.stderr)
+        # the server's error is an explanation, not a failure: it is printed
+        # as it is, and we exit with 1
+        print(f"the server says: {e}", file=sys.stderr)
         return 1
     except ErroreBinario as e:
-        print(f"binario: {e}", file=sys.stderr)
+        print(f"binary: {e}", file=sys.stderr)
         return 1
 
 

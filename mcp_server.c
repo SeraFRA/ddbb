@@ -11,6 +11,21 @@
  * (costo: ~zero). L'economia del layer detta TUTTO il design:
  *
  * =====================================================================
+ * IL NOME SUL FILO, E IL NOME NELLA STORIA (dalla 0.2)
+ * =====================================================================
+ * I contratti qui sotto sono scritti con i nomi ITALIANI dei verbi
+ * (cerca, chiedi, apri, ...): sono i nomi con cui sono nati, e riscriverli
+ * in cinquecento righe di commento non aggiungerebbe una sola garanzia.
+ * Sul FILO pero' i nomi canonici sono INGLESI (search, ask, open, ...) ed
+ * e' quello che `tools/list` annuncia; l'italiano si accetta in INGRESSO
+ * come alias, e gli argomenti seguono la stessa regola (chiave -> key,
+ * valore -> value, da/a -> from/to). La tabella completa sta nei docs,
+ * insieme alla migrazione 0.1 -> 0.2.
+ * Regola: il commento racconta la storia, il `CATALOGO[]` e' il contratto
+ * — e quando i due divergono, vince il contratto, perche' e' l'unica cosa
+ * che il modello legge.
+ *
+ * =====================================================================
  * IL CONTRATTO [M1]..[M18] (invariants-first: scritto prima del codice)
  * =====================================================================
  *  [M1] IL FILO E' UN CONTRATTO. Spec MCP 2025-06-18 pinnata nella

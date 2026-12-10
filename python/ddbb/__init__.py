@@ -1,17 +1,17 @@
-"""ddbb — il client del filo MCP del motore PDB.
+"""ddbb -- the MCP wire client of the PDB engine.
 
-Una sola promessa: quello che il server sa fare si chiama da Python con
-la stessa onesta' del filo — niente risposte inventate, niente errori
-mascherati. Il server e' un processo separato che parla JSON-RPC 2.0,
-un oggetto per riga; qui c'e' il ponte, e nient'altro.
+One promise only: what the server can do is called from Python with the same
+honesty as the wire -- no invented answers, no masked errors. The server is a
+separate process speaking JSON-RPC 2.0, one object per line; here there is the
+bridge, and nothing else.
 
     from ddbb import Cliente
     with Cliente(modo="small") as c:
-        c.tool("ricorda", chiave="nota/prova", valore="ciao")
-        print(c.tool("cerca", query="prova"))
+        c.tool("remember", key="nota/prova", value="ciao")
+        print(c.tool("search", query="prova"))
 
-Il binario si cerca in DDBB_BIN, poi nel PATH, poi nella cache del
-rilascio; se manca, l'errore dice dove prenderlo invece di fingere.
+The binary is looked up in DDBB_BIN, then in the PATH, then in the release
+cache; if it is missing, the error says where to get it instead of pretending.
 """
 
 from .binario import VERSIONE, ErroreBinario, trova_binario

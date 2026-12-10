@@ -591,6 +591,55 @@ fra quelli che arrivano da un post — rotta in un modo che solo chi leggeva
 il codice poteva vedere. L'annuncio si scrive **dopo** aver fatto il
 copia-incolla come un estraneo, non prima.
 
+**Il rinomina alla cieca e lo schema con due nomi** — `24f18af` (10-12-2026).
+Portare tutto il filo in inglese (i verbi, gli argomenti, i payload, la
+prosa degli errori) e' sembrato un lavoro da tabella di sostituzione: 185
+regole, uno script vestito da `sed`, e il giro dopo sarebbe stato verde. Il
+giro dopo non e' stato verde, e i due rossi che sono usciti insegnano due
+cose diverse.
+
+Il primo, ed e' quello grave, viveva in `mcp_server.c`, nei diciannove
+schemi del `CATALOGO[]`. La sostituzione meccanica ha rinominato le chiavi
+dentro `"properties"` ma non le liste `"required"`: lo schema di `put`
+diceva `"properties":{"key":...,"value":...}` e
+`"required":["chiave","valore"]`. Uno schema che RICHIEDE una proprieta'
+che non dichiara: un cliente severo lo rifiuta, un modello che lo legge
+riceve due nomi per la stessa cosa, e nessuna delle due letture e' quella
+giusta. Il difetto era nel canale che il gate [M8] difende da dieci
+capitoli — la description e lo schema, cioe' l'unica cosa che il modello
+legge davvero — ed e' vissuto un giro intero perche' il codice C non legge
+`required`: legge `json_get(arg, "key")` e va avanti. **Il prodotto
+funzionava e il contratto mentiva**, che e' esattamente il modo in cui
+questo repo ha gia' perso due volte.
+
+Il secondo viveva in `prove/demo_gateway.c:352`. Fra le parole rinominate
+c'era lo stato di una chiave (`vivo`/`viva` -> `alive`), e la tabella non
+distingueva un valore DEL FILO da un valore DI PROVA: il gate [W1] cercava
+`alive` dentro una risposta che contiene la stringa `viva`, perche' `viva`
+era il valore scritto dal banco, non un campo del protocollo. Il gate e'
+diventato rosso con il prodotto sano, cioe' il tipo di rosso che fa
+inseguire un bug che non esiste. Rimedio: `strstr(ris, "viva")`, e la
+lezione che un rinomina per tabella va SEGNATA per file e per ruolo — il
+filo si rinomina, i dati di prova no.
+
+Il terzo effetto non e' un bug ma una decisione che il rinomina ha reso
+visibile: il verso degli alias. Fino alla 0.1 il nome canonico era
+l'italiano e l'inglese era la cortesia; adesso e' il contrario, e gli
+argomenti seguono la stessa regola (una tabella sola,
+`argomenti_normalizza()`, applicata una volta prima del dispatch). Chi ha
+in mano un log della 0.1 lo rilegge, e `tools/list` annuncia solo
+l'inglese: un alias si accetta, non si annuncia — perche' in small ogni
+parola annunciata e' un token per turno.
+
+Lezione: **la tabella di sostituzione sa cosa cambiare solo se le hai
+detto dove.** Un rinomina meccanico su un repo di 9 000 righe di C piu'
+otto banchi ha prodotto tre difetti in un colpo: uno nel contratto (le
+`required`), uno nei dati di prova (il valore `viva`), e uno che era solo
+rumore. I due veri li ha trovati il banco, non l'occhio: `demo_mcp` per il
+contratto, `demo_gateway` per il dato. Ed e' la terza volta che questo repo
+paga la regola della fonte sola — qui la fonte era lo schema, e la copia
+era la lista `required` che nessuno legge finche' non e' troppo tardi.
+
 ---
 
 *Fine del registro fino al 6-12-2026. Le voci nuove entrano in italiano

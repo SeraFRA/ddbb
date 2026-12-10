@@ -115,7 +115,7 @@ int main(int argc, char **argv)
         json_libera(root);
         return 0;
     }
-    JBUF_LIT(&h, "memoria prefetch (FORSE, similarita' sintattica): ");
+    JBUF_LIT(&h, "memory prefetch (MAYBE, syntactic similarity): ");
     for (size_t i = 0; i < n; i++) {
         if (i)
             JBUF_LIT(&h, ", ");
@@ -123,7 +123,7 @@ int main(int argc, char **argv)
         JBUF_LIT(&h, " ");
         jbuf_num(&h, pred[i].confidenza);
     }
-    JBUF_LIT(&h, " — get <chiave> per il valore");
+    JBUF_LIT(&h, " -- get <key> for the value");
     if (h.rotto) {
         jbuf_libera(&h);
         json_libera(root);

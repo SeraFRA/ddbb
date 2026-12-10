@@ -19,9 +19,9 @@ the agent will ask next.
 | --- | --- |
 | [engine.md](engine.md) | How a key is stored, found, expired, and how the derived indexes are rebuilt. |
 | [storage.md](storage.md) | The exact bytes of `PDB1`, the CRC, atomic saves, the WAL, what a crash costs. |
-| [wire.md](wire.md) | The JSON-RPC framing, the methods, the error codes, the `byte_max` budget. |
+| [wire.md](wire.md) | The JSON-RPC framing, the methods, the error codes, the `byte_max` budget, and the 0.1 → 0.2 name table. |
 | [verbs.md](verbs.md) | Every verb: parameters, returns, limits, one example each. |
-| [modes.md](modes.md) | `deterministico`, `addestrata`, `small`: three catalogues, one db. |
+| [modes.md](modes.md) | `deterministic`, `trained`, `small`: three catalogues, one db. |
 | [prefetch.md](prefetch.md) | The `pre_agent` hook, the trace, the staging file, the honest hit rate. |
 | [gateway.md](gateway.md) | One owner, N clients, the port file, the lock, the viewer. |
 | [python-client.md](python-client.md) | Install, commands, environment variables, cache, troubleshooting. |
@@ -32,10 +32,16 @@ the agent will ask next.
 git clone https://github.com/SeraFRA/ddbb && cd ddbb
 pip install ./python                       # the client only, stdlib only
 
-python -m ddbb --modo small call ricorda chiave=nota/prova valore="hello"
-python -m ddbb --modo small call cerca   query=nota
-python -m ddbb --modo small call apri    chiave=nota/prova
+python -m ddbb --modo small call remember key=nota/prova value="hello"
+python -m ddbb --modo small call search   query=nota
+python -m ddbb --modo small call open     key=nota/prova
 ```
+
+The wire speaks English — verbs, arguments, payload keys and error sentences.
+The Italian names of 0.1 still work on input as aliases (`ricorda`, `cerca`,
+`apri`, and `chiave`/`valore` as arguments), but `tools/list` announces the
+English catalogue only; the two tables are in
+[wire.md](wire.md#migration-01--02).
 
 The client starts `mcp_server` on the file named by `--db` (default
 `memoria.db`), sends one JSON-RPC line, prints the answer, exits. Nothing is
@@ -47,7 +53,7 @@ A database is not just one file. Five names share a stem:
 
 | File | Who writes it | What it is |
 | --- | --- | --- |
-| `memoria.db` | the engine, on `salva` | the snapshot (`PDB1`), compacted, CRC per record. |
+| `memoria.db` | the engine, on `save` | the snapshot (`PDB1`), compacted, CRC per record. |
 | `memoria.db.wal` | the engine, on every write | the write-ahead log: append-only, replayed on open. |
 | `memoria.db.lock` | the owner process | the OS lock that makes "one db, one owner" true. |
 | `memoria.db.prefetch` | the hook | the staging area of predictions; a derived file, safe to delete. |
@@ -70,7 +76,7 @@ tuning advice:
 | Prefetch predictions per trace | 4 | `PREFETCH_PREDIZIONI_MAX` |
 | Prefetch trace ring | 8 192 requests | `PREFETCH_TRACCIA_MAX` |
 | `small` value cap | 128 bytes | fixed by the layer, not a knob |
-| `cerca` confidence | strictly < 1.0 | 1.0 is the exact key's signature |
+| `search` confidence | strictly < 1.0 | 1.0 is the exact key's signature |
 
 ## What ddbb is not
 
@@ -80,9 +86,9 @@ design decision:
 - **Not a semantic engine.** Similarity is syntactic: case folding, unified
   separators, substring, one-character typo, positional bigrams, MinHash.
   Synonyms stay out. No embedding model ships in the binary.
-- **Not a training loop.** `addestrata` re-weights tokens from judgements
+- **Not a training loop.** `trained` re-weights tokens from judgements
   inside one db's namespace. It is a table of counts, not a neural net, and
-  `dimentica` erases it.
+  `forget` erases it.
 - **Not a warehouse.** 65 536 live keys is working memory, not a store; the
   repo, the filesystem, and the git history remain the durable truth.
 - **Not a server you leave running by accident.** One owner per file [I11]:
