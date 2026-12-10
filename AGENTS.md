@@ -14,6 +14,20 @@ Per l'AI che ci lavora e per l'umano che la guida. Nasce da dieci capitoli
 - L'AI sbaglia come tutti: quando sbaglia, i bug si documentano. La
   credibilità dell'AI è pagata in post mortem, non promessa.
 
+## Le due regole dell'ordine (imparate il 10-12, vedi post mortem)
+
+- **Un ordine che cambia direzione non si ricorda: si cita.** Fermare un
+  lavoro, annullare, cancellare, tornare indietro si eseguono solo se la
+  frase è nel messaggio più recente e si può **copiare** da lì: una
+  citazione si ricopia, non si ricostruisce. Se si ricostruisce è
+  un'invenzione, e un'invenzione con le virgolette è peggio di un errore
+  senza. Nel dubbio si chiede e si resta fermi: costa un giro, non una
+  giornata.
+- **Prima di lasciare un ramo, il lavoro non committato va in un commit di
+  parcheggio.** Sempre, non quando sembra servire: un `checkout` che
+  scarta il working tree non si annulla, e il parcheggio costa un comando.
+  Il ramo, poi, non si cancella prima che l'umano abbia visto il merge.
+
 ## Il ciclo (per ogni capitolo o funzionalità)
 
 1. **METAFORE** — parti dalla frase dell'umano, riconoscila, chiamala col
