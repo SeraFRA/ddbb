@@ -10,9 +10,41 @@ pip install ./python            # oppure: pipx install ./python
 python -m ddbb dove             # quale binario usero'
 python -m ddbb scarica          # l'allegato del rilascio, con SHA256
 python -m ddbb validate         # ping + verbi elencati
+python -m ddbb                  # il REPL (da solo, con un terminale)
+python -m ddbb key nota/prova   # come vive quella chiave: la sua carta
 python -m ddbb --modo small tools
 python -m ddbb --db memoria.db call cerca query=aws k=3
 ```
+
+## Il REPL, e la carta di una chiave
+
+`ddbb` senza comandi entra nel prompt: modo, db e tick in vista, i verbi
+chiesti al server (non a una lista scritta a mano) e l'errore che insegna
+stampato **intero**. Dentro:
+
+```
+ddbb[deterministico memoria.db]> put chiave=nota/alfa valore=0123456789
+ddbb[deterministico memoria.db]> \encoding nota/alfa
+ddbb[deterministico memoria.db]> \verbi
+ddbb[deterministico memoria.db]> \stat
+ddbb[deterministico memoria.db]> \q
+```
+
+Due dettagli che sono il punto, non decorazione:
+
+- **i tipi degli argomenti vengono dal catalogo**: `valore=42` resta la
+  stringa `"42"` dove lo schema dice stringa, e diventa intero solo dove il
+  server dichiara intero. Prima un'euristica del client trasformava
+  `valore=0123456789` nel numero `123456789`, e il server lo rifiutava per
+  colpa del client;
+- **si legge da stdin**, quindi il REPL funziona anche senza terminale:
+  `printf '\verbi\n' | python -m ddbb` e' un test e anche un uso.
+
+`ddbb key <chiave>` stampa la stessa cosa che il REPL da' con `\encoding`:
+stato, regione, ttl e scadenza, byte veri (`header + chiave + valore`), byte
+del derivato semantico, quota d'arena, cosa direbbe il bloom. E' l'equivalente
+dell'`OBJECT ENCODING` di Redis, e il payload che legge e' il verbo
+`come_vive`.
 
 In Python:
 

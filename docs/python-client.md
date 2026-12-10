@@ -14,6 +14,9 @@ pip install ./python
 
 | Command | What it does |
 | --- | --- |
+| `python -m ddbb` | with a terminal: the **REPL** (see below); without one: the usage |
+| `python -m ddbb repl` | the REPL, explicitly |
+| `python -m ddbb key CHIAVE` | how that key lives: its identity card |
 | `python -m ddbb dove` | the path of the binary it would use |
 | `python -m ddbb scarica [--forza]` | download the release asset, verifying `SHA256SUMS-<versione>` |
 | `python -m ddbb validate` | `ping` + list the verbs: "is my setup alive?" |
@@ -34,6 +37,43 @@ python -m ddbb --db memoria.db call intervallo da=nota/ a=nota0 k=8
 `call` prints the payload exactly as the server produced it — no prettying that
 could hide a field. `byte_totali`, `troncato`, `omessi`, `modo_db` are part of
 the answer and must stay visible.
+
+## The REPL, and the card of a key
+
+`python -m ddbb` with a terminal on stdin opens a prompt that shows the mode
+and the db, and asks the **server** for its verbs — there is no list written in
+the client, so the prompt cannot advertise a verb that is not served.
+
+```text
+ddbb[deterministico memoria.db]> put chiave=nota/alfa valore=0123456789
+ddbb[deterministico memoria.db]> \encoding nota/alfa
+ddbb[deterministico memoria.db]> \verbi
+ddbb[deterministico memoria.db]> \stat
+ddbb[deterministico memoria.db]> \q
+```
+
+Three properties, and each one is a decision:
+
+- **Argument types come from the catalogue**, not from a heuristic: `valore=42`
+  stays the string `"42"` where the schema says string, and becomes an integer
+  only where the server declares integer. An earlier heuristic of the client
+  turned `valore=0123456789` into the number `123456789`, and the server
+  rejected it — the client's fault, reported as the server's.
+- **Errors are printed whole**, with the server's own message: the teaching
+  error is the product, not a detail to summarise.
+- **It reads stdin line by line**, so it works without a terminal:
+  `printf '\verbi\n' | python -m ddbb` is both a test and a way to use it.
+
+Completion is offered through `readline`, which the standard library ships on
+POSIX and not on Windows; where it is missing the prompt says so instead of
+pretending (no dependency is allowed here).
+
+`python -m ddbb key <chiave>` renders the same payload the prompt shows with
+`\encoding`: state, region (sorted or young), ttl and absolute expiry, the real
+bytes (`header + key + value`), the bytes of its similarity signature, its share
+of the live arena, and the Bloom verdict. It is the `OBJECT ENCODING` of this
+engine — the verb behind it is `come_vive`, a service verb, so it answers in
+every mode and never appears in `tools/list`.
 
 ## From Python
 

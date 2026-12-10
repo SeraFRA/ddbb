@@ -131,6 +131,20 @@ class Cliente:
             raise ErroreTool(nome, messaggio or testo or "errore senza testo")
         return payload
 
+    def schemi(self) -> dict[str, dict[str, Any]]:
+        """Il catalogo coi tipi: `tools/list` -> {verbo: inputSchema}.
+
+        Serve a chi converte gli argomenti scritti a mano (la riga di
+        comando e il repl): i tipi li dichiara il server, non il client.
+        """
+        risultato = self.chiama("tools/list")
+        fuori: dict[str, dict[str, Any]] = {}
+        for t in (risultato or {}).get("tools", []):
+            nome = t.get("name")
+            if nome:
+                fuori[nome] = t.get("inputSchema") or {}
+        return fuori
+
     def catalogo(self) -> list[str]:
         """I verbi serviti in QUESTO modo (tools/list non mente mai)."""
         risultato = self.chiama("tools/list")
@@ -182,6 +196,75 @@ class Cliente:
             self.chiudi()
         except Exception:                         # noqa: BLE001
             pass
+
+
+def valore_di_testo(testo: str):
+    """Il valore di un argomento scritto a mano: true/false, intero, stringa.
+
+    Una fonte sola per la riga di comando e per il repl: due parser
+    divergevano al primo `k=0`, e il gate del pacchetto lo vedrebbe tardi.
+    """
+    if testo == "true":
+        return True
+    if testo == "false":
+        return False
+    try:
+        return int(testo)
+    except ValueError:
+        return testo
+
+
+def argomenti_tipizzati(pezzi: list[str],
+                        schema: dict[str, Any] | None) -> dict[str, Any]:
+    """Gli argomenti col tipo che il CATALOGO dichiara, non con un'euristica.
+
+    Il difetto che cura, visto al primo giro del repl: `valore=0123456789`
+    diventava il numero 123456789, e il server lo rifiutava ("valore deve
+    essere una stringa") per colpa del CLIENT. Il catalogo di `tools/list`
+    dichiara i tipi, quindi si legge da li' [M8]: stringa resta stringa,
+    intero diventa intero, booleano diventa booleano, array prova il JSON.
+    Senza schema (i verbi di servizio non sono in tools/list) si torna
+    all'euristica onesta di `valore_di_testo`.
+    """
+    proprieta = (schema or {}).get("properties") or {}
+    fuori: dict[str, Any] = {}
+    for pezzo in pezzi:
+        if "=" not in pezzo:
+            raise ValueError(f"argomento '{pezzo}': mi serve chiave=valore")
+        k, v = pezzo.split("=", 1)
+        tipo = (proprieta.get(k) or {}).get("type")
+        if tipo == "string":
+            fuori[k] = v
+        elif tipo == "integer":
+            try:
+                fuori[k] = int(v)
+            except ValueError:
+                fuori[k] = v          # il server dira' col suo errore
+        elif tipo == "boolean":
+            fuori[k] = True if v == "true" else False if v == "false" else v
+        elif tipo == "array":
+            try:
+                fuori[k] = json.loads(v)
+            except json.JSONDecodeError:
+                fuori[k] = [p for p in v.split(",") if p]
+        else:
+            fuori[k] = valore_di_testo(v)
+    return fuori
+
+
+def argomenti_da_pezzi(pezzi: list[str]) -> dict[str, Any]:
+    """`["chiave=nota/x", "k=3"]` -> `{"chiave": "nota/x", "k": 3}`.
+
+    Solleva ValueError su un pezzo senza `=`: chi chiama decide se e' un
+    errore da terminale (la riga di comando) o da prompt (il repl).
+    """
+    fuori: dict[str, Any] = {}
+    for pezzo in pezzi:
+        if "=" not in pezzo:
+            raise ValueError(f"argomento '{pezzo}': mi serve chiave=valore")
+        k, v = pezzo.split("=", 1)
+        fuori[k] = valore_di_testo(v)
+    return fuori
 
 
 def servi(argv: list[str]) -> int:

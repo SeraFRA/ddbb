@@ -15,8 +15,11 @@ dice il gemello, e il gate [3] lo prova nelle due direzioni).
 
 from __future__ import annotations
 
+import json
 import os
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 # il pacchetto accanto a questo file, senza installarlo
@@ -220,6 +223,66 @@ def main() -> int:
         gate("dopo il giudizio l'indice e' cambiato",
              dopo.get("indice") != risposta.get("indice"),
              f"{risposta.get('indice')} -> {dopo.get('indice')}")
+
+    print("[6] la carta di una chiave e il repl: il prodotto dal terminale")
+    with tempfile.TemporaryDirectory() as cartella:
+        db = str(Path(cartella) / "repl.db")
+        ambiente = dict(os.environ)
+        ambiente["DDBB_BIN"] = trova_binario()
+        ambiente["PYTHONPATH"] = str(Path(__file__).resolve().parent)
+
+        def ddbb(*argomenti: str, stdin: str = "") -> subprocess.CompletedProcess:
+            return subprocess.run(
+                [sys.executable, "-m", "ddbb", *argomenti],
+                input=stdin, capture_output=True, text=True,
+                encoding="utf-8", env=ambiente, cwd=cartella, timeout=60)
+
+        # (a) la carta d'identita': i byte veri, non una descrizione
+        scrittura = ddbb("--db", db, "call", "put",
+                         "chiave=nota/carta", "valore=0123456789")
+        gate("la scrittura da riga di comando riesce",
+             scrittura.returncode == 0 and '"scritto"' in scrittura.stdout,
+             scrittura.stderr.strip())
+        carta = ddbb("--db", db, "key", "nota/carta")
+        testo = carta.stdout
+        gate("`key` disegna la carta (stato, byte, arena)",
+             carta.returncode == 0 and "stato" in testo
+             and "byte" in testo and "arena" in testo, testo[:120])
+        gate("i byte sono quelli veri: 44 = 24 + 10 + 10",
+             "44 = header 24 + chiave 10 + valore 10" in testo, testo[:200])
+
+        # (b) il tipo lo decide il CATALOGO: `valore=42` resta la stringa
+        # "42" perche' lo schema dice stringa (prima diventava il numero 42
+        # e il server lo rifiutava: un difetto del CLIENT)
+        rip = ddbb("--db", db, "repl", stdin="\n".join([
+            "put chiave=nota/num valore=42",
+            "get chiave=nota/num",
+            "\\q",
+        ]) + "\n")
+        gate("il repl parte, esegue e esce con 0", rip.returncode == 0,
+             rip.stderr.strip()[:200])
+        gate("`valore=42` e' la STRINGA \"42\" (tipi dal catalogo)",
+             '"valore": "42"' in rip.stdout, rip.stdout[:200])
+
+        # (c) il catalogo del prompt viene dal server, e si vede
+        verbi = ddbb("--db", db, "repl", stdin="\\verbi\n\\q\n")
+        gate("`\\verbi` elenca il catalogo vero coi tipi",
+             "modo: deterministico" in verbi.stdout
+             and "put (chiave, valore, ttl)" in verbi.stdout,
+             verbi.stdout[:200])
+
+        # (d) l'errore che insegna si stampa INTERO nel repl
+        errore = ddbb("--db", db, "repl", stdin="sbagliato\n\\q\n")
+        gate("nel repl l'errore del server arriva intero",
+             errore.returncode == 0 and "tool sconosciuto" in errore.stdout,
+             errore.stdout[:200])
+
+        # (e) e non tocca il disco per sbaglio: il db e' uno solo
+        # (e) quel che il repl scrive e' nel db, non solo in memoria
+        letto = ddbb("--db", db, "call", "get", "chiave=nota/num")
+        gate("il repl ha scritto nel db indicato da --db",
+             letto.returncode == 0 and '"42"' in letto.stdout,
+             letto.stdout[:200])
 
     if errori:
         print(f"\nFALLITO: {errori} gate rotti")
