@@ -14,6 +14,22 @@ mai quella di un LLM.
 
 ## [Unreleased]
 
+- **Il REPL e `ddbb key`: il prodotto si prova scrivendo** (10-12). La
+  lezione di `redis-cli`: il collo di bottiglia non e' piu' il motore, e'
+  quanto ci mette uno a capire che gli serve. `python -m ddbb` con un
+  terminale apre un prompt con modo e db in vista; `\verbi` chiede il
+  catalogo AL SERVER (nessuna lista scritta nel client: non puo'
+  mentire su cosa e' servito), `\encoding <chiave>` stampa la carta,
+  `\stat` misura, e l'errore che insegna esce intero. Funziona anche
+  senza terminale (legge stdin), quindi e' testabile con una pipe.
+  `ddbb key <chiave>` e' la stessa carta da riga di comando, sopra il
+  verbo `come_vive`. Difetto trovato scrivendolo: il client convertiva
+  gli argomenti con un'euristica, e `valore=0123456789` diventava il
+  numero 123456789 (rifiutato dal server, per colpa del client). Ora i
+  TIPI vengono dal catalogo [M8], una fonte sola per `call` e per il
+  repl. Gate [6] di `prova_fumo.py`: carta coi byte veri, repl che
+  scrive e rilegge, tipi dal catalogo, errore intero.
+
 - **`salva` senza nome scrive il file che il server possiede** (10-12).
   Il verbo chiedeva `nome` obbligatorio, e un nome relativo si risolveva
   nella cwd del PROCESSO: per un server lanciato da un connettore non e'

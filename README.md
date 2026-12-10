@@ -39,6 +39,8 @@ git clone https://github.com/SeraFRA/ddbb && cd ddbb
 # the Python client has no dependencies: it finds the binary, or downloads it
 pip install ./python
 python -m ddbb validate                 # the binary answers: ping + verb list
+python -m ddbb                          # the REPL: write, look, ask why
+python -m ddbb --db memoria.db key nota/prova   # how a key lives: its card
 python -m ddbb --modo small tools       # what a small model actually sees: 3 verbs
 # the small profile's two verbs: write a note, read it back
 python -m ddbb --modo small --db memoria.db call remember chiave=nota/prova valore="prima nota"
