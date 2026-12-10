@@ -684,6 +684,45 @@ codice, test, memoria del motore — non c'entrava niente: quella frase e'
 nata dentro il turno, e sarebbe bastato un secondo di dubbio dichiarato
 per non farla mai esistere.
 
+**Il cliente della lavagna restava cieco** — `24be98f` (10-12-2026).
+Il rinomina del filo in inglese non ha toccato `prefetch_cliente.c`, che e'
+PRODOTTO e non un banco: continuava a chiamare `intervallo` con `da`/`a` e a
+leggere la risposta cercando `trovate` e `chiave`, mentre il server ormai
+rispondeva `range` con `from`/`to` e i campi `matches` e `key`. Il server
+accettava ancora il verbo e gli argomenti (sono alias), quindi nessun errore
+sul filo: la pagina tornava e il cliente leggeva zero voci. Il cursore non
+camminava, e l'hook pre_agent restava muto sulla lavagna — un fail-open, che
+e' il modo piu' silenzioso di essere rotti.
+
+Perche' nessuno se n'era accorto, e sono due buchi distinti:
+
+1. **Il perimetro della revisione era il diff.** Sei revisori hanno letto il
+   ramo contro main, ma ognuno sul PROPRIO diff: `prefetch_cliente.c` non era
+   nel diff, quindi non era nel perimetro di nessuno. Un'informazione che
+   nessuno ha toccato e' esattamente quella che nessuno guarda — e il rinomina
+   l'aveva lasciata indietro.
+2. **Il gate che l'avrebbe preso tace su Windows.** `prove/demo_prefetch.c`
+   dichiara e salta `[P10]` su Windows (il custode e' un figlio `fork`, POSIX):
+   su questa macchina il banco era verde con il cliente completamente cieco.
+   Un gate che su una piattaforma si salta non e' un gate su quella
+   piattaforma, e il verde locale non lo diceva: lo diceva solo la riga
+   stampata dal banco, che si legge solo se la si legge.
+
+L'ha visto la CI Linux, con due sintomi che sembravano due: `GATE [P10] ROTTO`
+e 34 MB di leak (un motore e un gateway mai chiusi, perche' il banco usciva
+dal gate prima delle chiusure). Il rinomina non c'entrava col leak: c'entrava
+l'uscita anticipata. Rimedio: `range` con `from`/`to` e `matches`/`key` nel
+cliente; da li' i sette collaudi ASan+UBSan su Linux tornano verdi, `[P10]`
+compreso.
+
+Lezione: **il perimetro e' "tutto cio' che tocca il filo", non "tutto cio' che
+ho modificato".** Un rinomina di protocollo va cercato per CONSUMATORE (chi
+legge e chi scrive), non per file toccati: i consumatori che non hai toccato
+sono la lista dei sospetti, non il contrario. E un collaudo che gira in locale
+deve dire cosa salta, altrimenti "verde" e' verde su un'altra piattaforma.
+
+---
+
 ---
 
 *Fine del registro fino al 10-12-2026. Le voci nuove entrano in italiano
