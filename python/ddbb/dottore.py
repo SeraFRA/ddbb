@@ -1,28 +1,27 @@
-"""ddbb.dottore — diagnosi, non misura.
+"""ddbb.dottore -- diagnosis, not measurement.
 
-Perche' esiste: `metriche` e `prefetch_stat` dicono dei NUMERI, e un numero
-non dice cosa fare. Questo modulo dice cosa e' rotto, con la soglia scritta
-accanto, e perche' e' rotto. Le due diagnosi che contano davvero sono quelle
-che ci hanno morso: uno snapshot fermo da giorni (il prefetcher legge lo
-snapshot, non il WAL, e taceva) e un hook muto (fail-open senza un "sono
-vivo?" e' indistinguibile dal funzionamento).
+Why it exists: `metrics` and `prefetch_stat` give NUMBERS, and a number does
+not say what to do. This module says what is broken, with the threshold
+written next to it, and why it is broken. The two diagnoses that really
+matter are the ones that bit us: a snapshot stalled for days (the prefetcher
+reads the snapshot, not the WAL, and stayed silent) and a mute hook
+(fail-open without an "am I alive?" is indistinguishable from working).
 
-CONTRATTO:
-  * tre verdetti soli: `ok`, `attenzione`, `guasto`. Nessun "forse" [I6];
-  * ogni soglia e' un numero dichiarato qui, non un gusto;
-  * READ-ONLY: il dottore non scrive, non salva, non compatta. Chi cura e'
-    chi legge, con un comando a portata di mano nel dettaglio;
-  * se un altro processo possiede il db (il caso normale di un connettore),
-    i controlli sul VIVO si saltano e si DICHIARA: non e' un guasto, e un
-    dottore che grida al lupo per il caso normale e' peggio di uno muto;
-  * exit != 0 se c'e' almeno un guasto, cosi' la CI puo' usarlo come gate.
+CONTRACT:
+  * three verdicts only: `ok`, `warning`, `fault`. No "maybe" [I6];
+  * every threshold is a number declared here, not a taste;
+  * READ-ONLY: the doctor does not write, does not save, does not compact.
+    Whoever treats is whoever reads, with a command at hand in the detail;
+  * if another process owns the db (the normal case of a connector), the
+    checks on the LIVE db are skipped and it is SAID: it is not a fault, and
+    a doctor crying wolf for the normal case is worse than a mute one;
+  * exit != 0 if there is at least one fault, so the CI can use it as a gate.
 """
 
 from __future__ import annotations
 
 import time
 from pathlib import Path
-from typing import Any
 
 from .binario import VERSIONE
 from .cliente import Cliente, ErroreTool
@@ -30,25 +29,31 @@ from .cliente import Cliente, ErroreTool
 MAGIA = b"PDB1"
 DIM_HEADER = 12
 
-# le soglie, dichiarate (e un numero senza unita' non e' una soglia)
-SNAPSHOT_VECCHIO_S = 3600       # WAL piu' recente dello snapshot di oltre 1h
-HOOK_MUTO_S = 24 * 3600         # nessuna predizione parcheggiata da 24h
-SPAZZATURA_MAX = 0.50           # oltre meta' dell'arena e' spazzatura
-LOAD_FACTOR_MAX_X10 = 9         # l'indice dichiara il carico x10
-VIVE_MAX = 60000                # i 65536 slot: oltre, si compatta o si svuota
+# the thresholds, declared (and a number without a unit is not a threshold)
+SNAPSHOT_VECCHIO_S = 3600       # WAL more recent than the snapshot by over 1h
+HOOK_MUTO_S = 24 * 3600         # no prediction parked for 24h
+SPAZZATURA_MAX = 0.50           # over half of the arena is garbage
+LOAD_FACTOR_MAX_X10 = 9         # the index declares the load x10
+VIVE_MAX = 60000                # the 65536 slots: beyond, compact or empty
 
-OK, ATTENZIONE, GUASTO = "ok", "attenzione", "guasto"
+OK, WARNING, FAULT = "ok", "warning", "fault"
+
+# the [I11] notice of the server is still in Italian (it lives in
+# mcp_server.c, which is not ours): both spellings are recognised, so the
+# doctor keeps saying "another owner, checks skipped" when the message
+# eventually moves to English too
+POSSEDUTO = ("posseduto", "owned")
 
 
 def _eta(secondi: float) -> str:
-    """Un'eta' in una forma che si legge, senza zeri inutili."""
+    """An age in a readable shape, without useless zeros."""
     if secondi < 90:
         return f"{secondi:.0f} s"
     if secondi < 90 * 60:
         return f"{secondi / 60:.0f} min"
     if secondi < 48 * 3600:
         return f"{secondi / 3600:.1f} h"
-    return f"{secondi / 86400:.1f} giorni"
+    return f"{secondi / 86400:.1f} days"
 
 
 def _mtime(p: Path) -> float | None:
@@ -66,12 +71,12 @@ def _dimensione(p: Path) -> int | None:
 
 
 def _controlla_disco(db: Path) -> list[tuple[str, str, str]]:
-    """I controlli che si fanno sui FILE: valgono anche su un db posseduto."""
+    """The checks made on the FILES: they hold on an owned db too."""
     esiti: list[tuple[str, str, str]] = []
 
     if not db.exists():
-        esiti.append((ATTENZIONE, "file del db",
-                      f"{db} non esiste: il primo avvio lo crea"))
+        esiti.append((WARNING, "db file",
+                      f"{db} does not exist: the first start creates it"))
         return esiti
 
     dimensione = _dimensione(db) or 0
@@ -79,36 +84,37 @@ def _controlla_disco(db: Path) -> list[tuple[str, str, str]]:
         with db.open("rb") as f:
             intestazione = f.read(DIM_HEADER)
     except OSError as e:
-        esiti.append((GUASTO, "file del db", f"non si legge: {e}"))
+        esiti.append((FAULT, "db file", f"cannot read it: {e}"))
         return esiti
 
     if intestazione[:4] != MAGIA:
-        esiti.append((GUASTO, "file del db",
-                      "l'intestazione non e' PDB1: o non e' un db ddbb, o "
-                      "e' troncato. Non lo tocco"))
+        esiti.append((FAULT, "db file",
+                      "the header is not PDB1: either it is not a ddbb db, "
+                      "or it is truncated. I do not touch it"))
         return esiti
     if dimensione < DIM_HEADER:
-        esiti.append((GUASTO, "file del db",
-                      f"{dimensione} byte: meno dell'intestazione"))
+        esiti.append((FAULT, "db file",
+                      f"{dimensione} bytes: less than the header"))
         return esiti
 
     dichiarate = int.from_bytes(intestazione[8:12], "little")
-    esiti.append((OK, "file del db",
-                  f"{dimensione} byte, PDB1, {dichiarate} voci dichiarate"))
+    esiti.append((OK, "db file",
+                  f"{dimensione} bytes, PDB1, {dichiarate} declared entries"))
 
-    # (il guasto che ci ha morso) snapshot vuoto + WAL pieno
+    # (the fault that bit us) empty snapshot + full WAL
     wal = db.with_name(db.name + ".wal")
     wal_dimensione = _dimensione(wal) or 0
     if dichiarate == 0 and wal_dimensione > 0:
-        esiti.append((GUASTO, "snapshot vuoto",
-                      f"0 voci su disco ma {wal_dimensione} byte di WAL: le "
-                      "chiavi vivono solo nel log, e chi legge lo snapshot "
-                      "(il prefetcher) non le vede. Rimedio: `salva`"))
+        esiti.append((FAULT, "empty snapshot",
+                      f"0 entries on disk but {wal_dimensione} bytes of WAL: "
+                      "the keys live only in the log, and whoever reads the "
+                      "snapshot (the prefetcher) does not see them. Remedy: "
+                      "`save`"))
     return esiti
 
 
 def _controlla_freschezza(db: Path, adesso: float) -> list[tuple[str, str, str]]:
-    """Snapshot, WAL e staging: chi e' vecchio, e di quanto."""
+    """Snapshot, WAL and staging: who is old, and by how much."""
     esiti: list[tuple[str, str, str]] = []
     wal = db.with_name(db.name + ".wal")
     m_snap, m_wal = _mtime(db), _mtime(wal)
@@ -117,208 +123,212 @@ def _controlla_freschezza(db: Path, adesso: float) -> list[tuple[str, str, str]]
     if m_snap is not None and m_wal is not None and wal_dimensione > 0:
         distacco = max(0.0, m_wal - m_snap)
         if distacco > SNAPSHOT_VECCHIO_S:
-            esiti.append((ATTENZIONE, "snapshot fermo",
-                          f"il WAL e' piu' recente di {_eta(distacco)} "
-                          f"({wal_dimensione} byte da inchiostrare): un crash "
-                          "non perde niente, ma chi legge lo snapshot resta "
-                          "indietro. Rimedio: `salva`"))
+            esiti.append((WARNING, "stalled snapshot",
+                          f"the WAL is more recent by {_eta(distacco)} "
+                          f"({wal_dimensione} bytes to be inked): a crash "
+                          "loses nothing, but whoever reads the snapshot "
+                          "stays behind. Remedy: `save`"))
         else:
-            esiti.append((OK, "snapshot", f"aggiornato ({_eta(distacco)} dal "
-                                          "WAL)"))
+            esiti.append((OK, "snapshot", f"up to date ({_eta(distacco)} from "
+                                          "the WAL)"))
 
     staging = db.with_name(db.name + ".prefetch")
     m_staging = _mtime(staging)
     if m_staging is None:
-        esiti.append((ATTENZIONE, "prefetch", "nessuna predizione mai "
-                                              "parcheggiata: se l'hook e' "
-                                              "configurato, e' muto"))
+        esiti.append((WARNING, "prefetch", "no prediction ever parked: if "
+                                          "the hook is configured, it is "
+                                          "mute"))
     else:
         eta = adesso - m_staging
         if eta > HOOK_MUTO_S:
-            esiti.append((ATTENZIONE, "prefetch",
-                          f"ultima predizione {_eta(eta)} fa (soglia "
-                          f"{_eta(HOOK_MUTO_S)}): l'hook potrebbe essere "
-                          "morto — un fail-open muto non si annuncia da solo"))
+            esiti.append((WARNING, "prefetch",
+                          f"last prediction {_eta(eta)} ago (threshold "
+                          f"{_eta(HOOK_MUTO_S)}): the hook may be dead - a "
+                          "mute fail-open does not announce itself"))
         else:
             esiti.append((OK, "prefetch",
-                          f"ultima predizione {_eta(eta)} fa"))
+                          f"last prediction {_eta(eta)} ago"))
 
     lucchetto = db.with_name(db.name + ".lock")
     if lucchetto.exists():
         eta = adesso - (_mtime(lucchetto) or adesso)
-        esiti.append((OK, "lucchetto",
-                      f"presente, toccato {_eta(eta)} fa: un padrone c'e' "
-                      "(e il lucchetto cade con lui)"))
+        esiti.append((OK, "lock",
+                      f"present, touched {_eta(eta)} ago: there is an owner "
+                      "(and the lock falls with it)"))
     else:
-        esiti.append((OK, "lucchetto", "assente: nessun padrone"))
+        esiti.append((OK, "lock", "absent: no owner"))
     return esiti
 
 
 def _controlla_vivo(c: Cliente) -> list[tuple[str, str, str]]:
-    """I controlli che vogliono il db APERTO: arena, coerenza, prefetch."""
+    """The checks that want the db OPEN: arena, coherence, prefetch."""
     esiti: list[tuple[str, str, str]] = []
 
     versione = getattr(c, "versione", "?")
-    esiti.append((OK if versione == VERSIONE else ATTENZIONE, "versione",
+    esiti.append((OK if versione == VERSIONE else WARNING, "version",
                   f"server {versione}, client {VERSIONE}"
                   + ("" if versione == VERSIONE
-                     else ": due versioni diverse sullo stesso filo")))
+                     else ": two different versions on the same wire")))
 
     try:
         catalogo = c.catalogo()
     except ErroreTool as e:
-        esiti.append((GUASTO, "catalogo", str(e)))
+        esiti.append((FAULT, "catalog", str(e)))
         catalogo = []
-    esiti.append((OK if catalogo else GUASTO, "catalogo",
-                  f"{len(catalogo)} verbi elencati in questo modo"))
+    esiti.append((OK if catalogo else FAULT, "catalog",
+                  f"{len(catalogo)} verbs listed in this mode"))
 
-    # i verbi di SERVIZIO non sono in tools/list per contratto [M18], quindi
-    # il catalogo non dice se ci sono: si PROVA, con una lettura innocua.
-    # Era il difetto della prima versione del dottore: gridava "il server e'
-    # vecchio" contro un server nuovo, perche' cercava in tools/list dei verbi
-    # che per contratto non ci sono.
+    # the SERVICE verbs are not in tools/list by contract [M18], so the
+    # catalog does not say whether they are there: we TRY, with an innocuous
+    # read. It was the defect of the first version of the doctor: it shouted
+    # "the server is old" at a new server, because it looked in tools/list for
+    # verbs that by contract are not there.
     try:
-        carta = c.tool("come_vive", chiave="doctor/sonda")
-        ha_carta = isinstance(carta, dict) and "stato" in carta
+        carta = c.tool("encoding", key="doctor/probe")
+        ha_carta = isinstance(carta, dict) and "state" in carta
     except ErroreTool as e:
         ha_carta = False
-        esiti.append((ATTENZIONE, "verbi di servizio",
-                      f"`come_vive` non risponde ({e}): il server e' piu' "
-                      "vecchio del client. Rimedio: ricompila "
+        esiti.append((WARNING, "service verbs",
+                      f"`encoding` does not answer ({e}): the server is "
+                      "older than the client. Remedy: recompile "
                       "`make mcp_server`"))
     if ha_carta:
-        esiti.append((OK, "verbi di servizio",
-                      "`come_vive` risponde (e' di servizio: non elencato, "
-                      "e servito lo stesso)"))
+        esiti.append((OK, "service verbs",
+                      "`encoding` answers (it is a service verb: not listed, "
+                      "and served all the same)"))
 
     try:
-        m = c.tool("metriche")
+        m = c.tool("metrics")
     except ErroreTool as e:
-        esiti.append((ATTENZIONE, "metriche", str(e)))
+        esiti.append((WARNING, "metrics", str(e)))
         return esiti
 
-    vive = m.get("vive") or {}
-    if vive.get("coerente") is False:
-        esiti.append((GUASTO, "coerenza [I7]",
-                      f"contate {vive.get('contate')} contro dichiarate "
-                      f"{vive.get('dichiarate')}: il contratto e' rotto, non "
-                      "fidarti dei dati"))
+    vive = m.get("live") or {}
+    if vive.get("coherent") is False:
+        esiti.append((FAULT, "coherence [I7]",
+                      f"counted {vive.get('counted')} against declared "
+                      f"{vive.get('declared')}: the contract is broken, do "
+                      "not trust the data"))
     else:
-        esiti.append((OK, "coerenza [I7]",
-                      f"{vive.get('contate', '?')} vive, contate e dichiarate"))
-    if m.get("guasto"):
-        esiti.append((GUASTO, "derivati",
-                      "guasto dichiarato: i derivati sono stantii"))
+        esiti.append((OK, "coherence [I7]",
+                      f"{vive.get('counted', '?')} live, counted and "
+                      "declared"))
+
+    if m.get("fault"):
+        esiti.append((FAULT, "derivatives",
+                      "fault declared: the derivatives are stale"))
 
     arena = m.get("arena") or {}
-    usato = arena.get("usato") or 0
-    spazzatura = arena.get("spazzatura") or 0
+    usato = arena.get("used") or 0
+    spazzatura = arena.get("garbage") or 0
     if usato:
         quota = spazzatura / usato
         if quota > SPAZZATURA_MAX:
-            esiti.append((ATTENZIONE, "arena",
-                          f"{quota:.0%} dell'arena e' spazzatura (soglia "
-                          f"{SPAZZATURA_MAX:.0%}): `salva` la compatta"))
+            esiti.append((WARNING, "arena",
+                          f"{quota:.0%} of the arena is garbage (threshold "
+                          f"{SPAZZATURA_MAX:.0%}): `save` compacts it"))
         else:
             esiti.append((OK, "arena",
-                          f"{usato} byte usati, {quota:.0%} di spazzatura"))
+                          f"{usato} bytes used, {quota:.0%} of garbage"))
 
-    slot = m.get("slot") or {}
+    slot = m.get("slots") or {}
     carico = slot.get("load_factor_x10") or 0
     if carico >= LOAD_FACTOR_MAX_X10:
-        esiti.append((ATTENZIONE, "indice",
-                      f"carico {carico / 10:.0f}% (soglia "
-                      f"{LOAD_FACTOR_MAX_X10 / 10:.0f}%): le sonde crescono"))
+        esiti.append((WARNING, "index",
+                      f"load {carico / 10:.0f}% (threshold "
+                      f"{LOAD_FACTOR_MAX_X10 / 10:.0f}%): the probes grow"))
     else:
-        esiti.append((OK, "indice", f"carico {carico / 10:.0f}%"))
+        esiti.append((OK, "index", f"load {carico / 10:.0f}%"))
 
-    if (vive.get("contate") or 0) >= VIVE_MAX:
-        esiti.append((ATTENZIONE, "chiavi",
-                      f"{vive.get('contate')} vive su 65 536: e' una memoria "
-                      "di lavoro, non un magazzino"))
+    if (vive.get("counted") or 0) >= VIVE_MAX:
+        esiti.append((WARNING, "keys",
+                      f"{vive.get('counted')} live out of 65 536: this is a "
+                      "working memory, not a warehouse"))
 
     try:
         p = c.tool("prefetch_stat")
     except ErroreTool as e:
-        esiti.append((ATTENZIONE, "prefetcher", str(e)))
+        esiti.append((WARNING, "prefetcher", str(e)))
         return esiti
-    if not p.get("parcheggiate"):
-        esiti.append((ATTENZIONE, "prefetcher",
-                      "nessuna predizione parcheggiata: la speculazione non "
-                      "sta girando (o l'hook e' muto)"))
-    elif (p.get("bilancio") or 0) < 0:
-        esiti.append((ATTENZIONE, "prefetcher",
-                      f"bilancio {p.get('bilancio')} byte: la speculazione "
-                      f"costa piu' di quanto risparmia (hit_rate "
-                      f"{p.get('hit_rate', 0):.2f}). Il dato e' onesto anche "
-                      "quando smentisce: si spegne o si migliora la predizione"))
+    if not p.get("staged"):
+        esiti.append((WARNING, "prefetcher",
+                      "no prediction parked: speculation is not running (or "
+                      "the hook is mute)"))
+    elif (p.get("balance") or 0) < 0:
+        esiti.append((WARNING, "prefetcher",
+                      f"balance {p.get('balance')} bytes: speculation costs "
+                      f"more than it saves (hit_rate "
+                      f"{p.get('hit_rate') or 0:.2f}). The number is honest "
+                      "even when it disproves the idea: turn it off or "
+                      "improve the prediction"))
     else:
         esiti.append((OK, "prefetcher",
-                      f"hit_rate {p.get('hit_rate', 0):.2f}, bilancio "
-                      f"{p.get('bilancio')} byte"))
+                      f"hit_rate {p.get('hit_rate') or 0:.2f}, balance "
+                      f"{p.get('balance')} bytes"))
     return esiti
 
 
 def diagnosi(db: str | None, modo: str | None = None,
              adesso: float | None = None) -> list[tuple[str, str, str]]:
-    """Tutti i controlli, in ordine: prima i file, poi il db vivo."""
+    """All the checks, in order: first the files, then the live db."""
     adesso = adesso if adesso is not None else time.time()
     percorso = Path(db) if db else None
     esiti: list[tuple[str, str, str]] = []
 
     if percorso is None:
-        esiti.append((ATTENZIONE, "db",
-                      "nessun --db: un db in memoria non ha filesystem da "
-                      "guardare"))
+        esiti.append((WARNING, "db",
+                      "no --db: a memory db has no filesystem to look at"))
     else:
         esiti.extend(_controlla_disco(percorso))
         esiti.extend(_controlla_freschezza(percorso, adesso))
         if not percorso.exists():
             return esiti
 
-    # se i file dicono GIA' che qualcosa e' rotto, non si apre niente: un
-    # server che nasce su un db illeggibile muore, e il suo errore
-    # sembrerebbe un guasto del server invece che del file
-    illeggibile = any(livello == GUASTO and titolo == "file del db"
+    # if the files ALREADY say something is broken, nothing is opened: a
+    # server born on an unreadable db dies, and its error would look like a
+    # server fault instead of a file one
+    illeggibile = any(livello == FAULT and titolo == "db file"
                       for livello, titolo, _ in esiti)
     if illeggibile:
-        esiti.append((ATTENZIONE, "server",
-                      "non apro un db che non si legge: prima si guarda il "
-                      "file, poi il motore"))
+        esiti.append((WARNING, "server",
+                      "I do not open a db that cannot be read: first the "
+                      "file, then the engine"))
         return esiti
 
     try:
         with Cliente(db=db, modo=modo) as c:
             esiti.extend(_controlla_vivo(c))
     except ErroreTool as e:
-        esiti.append((GUASTO, "server", str(e)))
+        esiti.append((FAULT, "server", str(e)))
     except RuntimeError as e:
         testo = str(e)
-        # il caso NORMALE di un connettore: un altro processo possiede il db.
-        # Distinto dal server che non parte per altri motivi, che e' guasto.
-        if "posseduto" in testo:
+        # the NORMAL case of a connector: another process owns the db.
+        # Distinct from the server that does not start for other reasons,
+        # which is a fault.
+        if any(parola in testo for parola in POSSEDUTO):
             esiti.append((OK, "server",
-                          "db posseduto da un altro processo (normale): i "
-                          "controlli sul vivo si saltano, e il lucchetto "
-                          "cade con lui"))
+                          "db owned by another process (normal): the checks "
+                          "on the live db are skipped, and the lock falls "
+                          "with it"))
         else:
-            esiti.append((GUASTO, "server", testo[:300]))
+            esiti.append((FAULT, "server", testo[:300]))
     return esiti
 
 
 def render(esiti: list[tuple[str, str, str]], db: str | None) -> str:
-    righe = [f"ddbb doctor - {db or 'db in memoria'}"]
+    righe = [f"ddbb doctor - {db or 'memory db'}"]
     for livello, titolo, dettaglio in esiti:
         righe.append(f"  [{livello:<10}] {titolo:<16} {dettaglio}")
-    guasti = sum(1 for e in esiti if e[0] == GUASTO)
-    attenzioni = sum(1 for e in esiti if e[0] == ATTENZIONE)
+    guasti = sum(1 for e in esiti if e[0] == FAULT)
+    attenzioni = sum(1 for e in esiti if e[0] == WARNING)
     righe.append("")
     if guasti:
-        righe.append(f"{guasti} guasto{'i' if guasti > 1 else ''}, "
-                     f"{attenzioni} attenzion{'i' if attenzioni != 1 else 'e'}"
-                     ": non e' tutto bene, e i guasti sono guasti")
+        righe.append(f"{guasti} fault{'s' if guasti > 1 else ''}, "
+                     f"{attenzioni} warning{'s' if attenzioni != 1 else ''}: "
+                     "not everything is fine, and faults are faults")
     elif attenzioni:
-        righe.append(f"nessun guasto, {attenzioni} attenzioni: si guarda")
+        righe.append(f"no faults, {attenzioni} "
+                     f"warning{'s' if attenzioni != 1 else ''}: worth a look")
     else:
-        righe.append("tutto in ordine: nessun guasto, nessuna attenzione")
+        righe.append("all in order: no faults, no warnings")
     return "\n".join(righe)

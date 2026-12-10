@@ -306,8 +306,8 @@ static uint64_t esegui_sessione(int on, int brevi, int s_idx,
                 if (n > 0) {
                     jbuf_t h;
                     jbuf_init(&h);
-                    JBUF_LIT(&h, "memoria prefetch (FORSE, similarita'"
-                             " sintattica): ");
+                    JBUF_LIT(&h, "memory prefetch (MAYBE, syntactic"
+                             " similarity): ");
                     for (size_t i = 0; i < n; i++) {
                         if (i)
                             JBUF_LIT(&h, ", ");
@@ -315,7 +315,7 @@ static uint64_t esegui_sessione(int on, int brevi, int s_idx,
                         JBUF_LIT(&h, " ");
                         jbuf_num(&h, pred[i].confidenza);
                     }
-                    JBUF_LIT(&h, " — get <chiave> per il valore");
+                    JBUF_LIT(&h, " -- get <key> for the value");
                     char gen[32];
                     snprintf(gen, sizeof gen, "%c%dt%d",
                              brevi ? 'b' : 'l', s_idx, tt);

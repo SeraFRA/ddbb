@@ -7,7 +7,7 @@ A line over **4 MiB** is refused — the wire is not a novel.
 ```text
 client --> {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{...}}  \n
 server <-- {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text",   \n
-            "text":"{\"chiave\":\"nota/prova\"}"}]}}                      \n
+            "text":"{\"key\":\"nota/prova\"}"}]}}                        \n
 ```
 
 Two shells speak the same wire: `mcp_server` on stdin/stdout (one client, the
@@ -18,33 +18,35 @@ pipe) and `mcp_gateway` on `127.0.0.1` (up to 16 clients, one owner). See
 
 | Method | Answer |
 | --- | --- |
-| `initialize` | protocol version, capabilities, and `serverInfo` — including the **`modo`** of this db |
+| `initialize` | protocol version, capabilities, and `serverInfo` — including the **`mode`** of this db |
 | `ping` | `{}` |
-| `tools/list` | the catalogue of the *current mode/profile*, with JSON Schemas |
+| `tools/list` | the catalogue of the *current mode*, with JSON Schemas |
 | `tools/call` | `{"name": …, "arguments": {…}}` → the verb's payload |
 
-Anything else is `-32601 method sconosciuto`. A request without an `id` is a
+Anything else is `-32601 unknown method`. A request without an `id` is a
 **notification**: it is accepted and answered with *silence*, which is the
 correct answer, not a dropped message.
 
-`tools/call` accepts an English alias for every verb (`search` for `cerca`,
-`open` for `apri`, `write` for `put`); the table is in
-[verbs.md](verbs.md#english-aliases). The alias is resolved before anything
-else, so it *is* the verb: same payload, same limits, same teaching error.
+The vocabulary is English: the verb names, the argument names, the payload keys
+and the error sentences. The names of 0.1 are still accepted **on input** — one
+table, resolved before anything else, so an old log replays and a remembered
+habit does not fail. The catalogue the model reads is English only, because in
+`small` every announced word is a token per turn. The two tables are in
+[Migration 0.1 → 0.2](#migration-01--02) below.
 
 ### The greeting carries the promise
 
 ```json
 {"jsonrpc":"2.0","id":1,"result":{
-  "protocolVersion":"…",
+  "protocolVersion":"2025-06-18",
   "capabilities":{"tools":{}},
-  "serverInfo":{"name":"…","version":"0.1.1","modo":"deterministico"}}}
+  "serverInfo":{"name":"motore-pdb","version":"0.1.1","mode":"deterministic"}}}
 ```
 
-`modo` is `deterministico`, `addestrata`, or `small` — chosen **at startup**
+`mode` is `deterministic`, `trained`, or `small` — chosen **at startup**
 (`MOTORE_MCP_MODO`), never per call. A client therefore knows which contract it
-bought without spending a round trip on the question. Every `cerca` answer
-declares it again, so a log is self-describing.
+bought without spending a round trip on the question. Every `search` answer that
+names a mode declares it again, so a log is self-describing.
 
 ## The tool result envelope
 
@@ -52,12 +54,12 @@ A verb's payload is a **JSON string** nested inside the MCP envelope:
 
 ```json
 {"result":{"content":[{"type":"text",
-  "text":"{\"chiave\":\"nota/prova\",\"valore\":\"hello\"}"}]}}
+  "text":"{\"key\":\"nota/prova\",\"value\":\"hello\"}"}]}}
 ```
 
 `isError: true` is added when the *call* failed in a way the model must see as
-a failure (dirty argument, verb not in this profile, write refused). Inside the
-payload, the verb's own `errore` object carries the teaching message. The two
+a failure (dirty argument, verb not in this mode, write refused). Inside the
+payload, the verb's own `error` object carries the teaching message. The two
 levels are deliberate: transport-level failures and contract-level refusals
 should not look alike.
 
@@ -67,26 +69,39 @@ should not look alike.
 | --- | --- |
 | `-32700` | the line is not JSON (and the wire is not renounced: the next line is read) |
 | `-32600` | invalid request — no `method` |
-| `-32601` | unknown method |
+| `-32601` | unknown method — `{"code":-32601,"message":"unknown method"}` |
 | `-32602` | invalid params — unknown tool, dirty argument value, out-of-range batch |
 | `-32603` | internal — an allocation fell over while composing the answer |
+
+An invented verb name is `-32602` with `"message":"unknown tool"` at the
+transport level: the alias table widens the vocabulary, it does not swallow
+typos.
 
 `-32602` is where the pedagogy lives. A dirty argument does not produce
 `"invalid"`: it says what was expected, what arrived, and what to do next.
 
 ```json
-{"errore":{"argomento":"k","atteso":"un intero fra 1 e 8",
-           "ricevuto":"2.5","suggerimento":"usa 2 oppure 3"}}
+{"error":"the argument 'k' must be an integer 1..32: you sent 2.5",
+ "code":-32602}
 ```
 
-The same style covers the verbs a profile does not serve (the full table is in
-[modes.md](modes.md)):
+The same style covers the verbs a mode does not serve (the full table is in
+[modes.md](modes.md)), and the payload names the remedy in `hint` when the
+remedy is a twin verb:
+
+```json
+{"error":"the verb 'peek' is not served in this mode: use 'open' (the bounded
+ value: the 128-byte cap is already the layer's). tools/list lists the verbs of
+ the mode","code":-32602,"hint":"open"}
+```
 
 ```text
-"get" is not in this profile: use "apri"
-"chiedi" is not in this profile: use "cerca"
-"salva" is not served here and has no twin: this profile is complete
+the verb 'save' is not served in this mode and has no twin here: the full
+profile is needed (deterministic or trained mode)
 ```
+
+A verb that failed on the data, not on the call, keeps its own code:
+`delete` of an absent key answers `{"error":"missing key","code":-3}`.
 
 Two rules keep this honest. **Lenient parsing, strict syntax**: `k=2.5`,
 `k="otto"`, a missing key all produce an error that teaches, and an argument
@@ -101,17 +116,17 @@ Context is the expensive resource, and the layer — not the model — decides h
 much of it a call consumes. Any verb that can return several values accepts a
 byte budget:
 
-- `sbircia`, `tutto_di`, `chiedi`, `intervallo`, `cerca`, `prefill` take
-  `byte_max` (bytes of the whole answer) and/or `valore_max` (bytes per value);
+- `peek`, `describe`, `ask`, `range`, `search`, `prefill` take
+  `byte_max` (bytes of the whole answer) and/or `value_max` (bytes per value);
 - values that fit go in whole; the first one that does not goes in **truncated,
-  and says so** (`troncato: true`, `byte_totali: N`);
-- the rest are omitted, and the count is returned (`omessi: N`).
+  and says so** (`truncated: true`, `total_bytes: N`);
+- the rest are omitted, and the count is returned (`omitted: N`).
 
 A budgeted answer is never silently smaller than it looks. Measured on 2 261
 requests from a live agent, this is what turns a 3 640-byte `get` into a
 128-byte preview plus one declared flag — and the model can ask for more.
 
-In the `small` profile there are no budget knobs at all: the cap is a fixed
+In the `small` mode there are no budget knobs at all: the cap is a fixed
 128 bytes decided by the layer. Sending `byte_max` there returns the teaching
 error instead of a knob, because a small model that is offered a knob will turn
 it — badly.
@@ -119,7 +134,97 @@ it — badly.
 ## Determinism you can check
 
 Two identical runs on the same db produce byte-identical answers, including
-`cerca`'s ranking (confidence descending, then shorter key, then bytes) and the
+`search`'s ranking (confidence descending, then shorter key, then bytes) and the
 whole payload. The bench asserts it: "due run identiche: la stessa classifica,
 byte per byte". Nothing in the answer depends on wall time, hash order, or
 which process asked first.
+
+## Migration 0.1 → 0.2
+
+The 0.1 spoke Italian; the 0.2 speaks English. **The old names are still
+accepted on input**, verbs and arguments alike: they are resolved before
+anything else and inherit every rule of the verb they name — same payload, same
+limits, same teaching error. What changes is what the server *announces*:
+`tools/list` publishes the English catalogue only, so a model is never offered
+two words for one door.
+
+### Verbs
+
+| 0.1 | 0.2 | What it does |
+| --- | --- | --- |
+| `put` | `put` | write a key (unchanged) |
+| `get` | `get` | the exact value (unchanged) |
+| `sbircia` | `peek` | the bounded preview |
+| `tutto_di` | `describe` | value + expiry + neighbours in one call |
+| `chiedi` | `ask` | the probable answer with its confidence |
+| `intervallo` | `range` | every live key in `[from, to]` |
+| `presente` | `exists` | the Bloom verdict, batched |
+| `del` | `delete` | delete a key |
+| `avanza` | `advance` | move the caller's clock |
+| `audit` | `audit` | count live entries, check the counter (unchanged) |
+| `salva` | `save` | write the compacted snapshot |
+| `prefetch_stat` | `prefetch_stat` | the prefetcher's ledger (unchanged) |
+| `metriche` | `metrics` | the arena seen from outside |
+| `come_vive` | `encoding` | the identity card of a key |
+| `cerca` | `search` | the permissive search |
+| `giudica` | `judge` | teach the search (trained mode only) |
+| `dimentica` | `forget` | erase what the search learned |
+| `apri` | `open` | the exact value, small mode's single reading verb |
+| `ricorda` | `remember` | write a key, small mode's writing verb |
+| `prefill` | `prefill` | the pack of the turn (service verb, unchanged) |
+
+Five English synonyms are accepted on input as well, for a model that writes
+before reading the catalogue: `find` → `search`, `read` → `open`, `write` →
+`put`, `store` → `put`, `look` → `peek`. They are not announced either.
+
+### Arguments
+
+| 0.1 | 0.2 |
+| --- | --- |
+| `chiave` | `key` |
+| `chiavi` | `keys` |
+| `valore` | `value` |
+| `valore_max` | `value_max` |
+| `con_valori` | `with_values` |
+| `da` | `from` |
+| `a` | `to` |
+| `adesso` | `now` |
+| `traccia` | `trace` |
+| `risolvi` | `resolve` |
+| `utile` | `useful` |
+| `modo` | `mode` |
+| `nome` | `name` |
+
+`vicini`, the name 0.1 documentation gave to `describe`'s neighbour cap, is the
+one exception: the wire has always called it **`neighbours`** and there is no
+alias for `vicini`. An old payload that used it gets the teaching error naming
+`neighbours`.
+
+### Payload keys and values
+
+| 0.1 | 0.2 | Where |
+| --- | --- | --- |
+| `chiave` | `key` | every payload |
+| `valore` | `value` | `get`, `peek`, `describe`, items |
+| `confidenza` | `confidence` | every fuzzy answer |
+| `scadenza` | `expires` | `describe`, `encoding` |
+| `troncato` | `truncated` | every bounded answer |
+| `byte_totali` | `total_bytes` | every bounded answer |
+| `valore_byte` | `value_bytes` | `search` items |
+| `risolto_da` | `resolved_from` | `open`'s resolution |
+| `omessi` | `omitted` | budgeted lists |
+| `stato` | `state` | `encoding` |
+| `dove` | `region` | `encoding` |
+| `nato` | `born` | `encoding` |
+| `firma` | `signature` | `encoding` |
+| `arena_mille` | `arena_per_mille` | `encoding` |
+| `giudicato`, `token`, `indice` | `judged`, `tokens`, `index` | `judge`, `forget` |
+| `parcheggiate`, `vive`, `morte` | `staged`, `live`, `deaths` | `prefetch_stat` |
+| `hit_libere`, `hit_indotte` | `hit_free`, `hit_induced` | `prefetch_stat` |
+| `spesa_handle`, `risparmio`, `risparmio_libero` | `handle_cost`, `saved_bytes`, `saved_bytes_free` | `prefetch_stat` |
+| `soglia`, `bilancio` | `threshold`, `balance` | `prefetch_stat` |
+
+The values moved too: `encoding`'s `state` is `alive` / `absent` /
+`expired_unburied`, its `region` is `sorted` / `young`; a db's mode is
+`deterministic` / `trained` / `small` (also in `MOTORE_MCP_MODO`); and
+`search`'s `mode` argument is `exact` / `trained`.

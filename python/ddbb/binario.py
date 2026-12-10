@@ -1,14 +1,14 @@
-"""ddbb.binario — dove sta l'eseguibile, e cosa fare se non c'e'.
+"""ddbb.binario -- where the executable is, and what to do when it is not there.
 
-Tre porte, in ordine dichiarato:
-  1. DDBB_BIN (una variabile d'ambiente): chi la mette sa quel che fa;
-  2. il PATH (mcp_server / mcp_server.exe): chi l'ha installato di sistema;
-  3. la cache di questo pacchetto, dove `scarica` mette il binario del
-     rilascio, col controllo SHA256 dei SHA256SUMS del rilascio stesso.
+Three doors, in declared order:
+  1. DDBB_BIN (an environment variable): whoever sets it knows what they do;
+  2. the PATH (mcp_server / mcp_server.exe): whoever installed it system-wide;
+  3. the cache of this package, where `scarica` puts the binary of the
+     release, with the SHA256 check of the release's own SHA256SUMS.
 
-Nessun binario e' impacchettato dentro la ruota: un blob dentro un .whl
-e' un blob che nessuno ricompila. Il difetto dichiarato: senza rete e
-senza DDBB_BIN, `scarica` fallisce — e lo dice, con l'indirizzo esatto.
+No binary is packaged inside the wheel: a blob inside a .whl is a blob nobody
+recompiles. The declared defect: without a network and without DDBB_BIN,
+`scarica` fails -- and it says so, with the exact address.
 """
 
 from __future__ import annotations
@@ -28,11 +28,11 @@ BASE_RILASCI = ("https://github.com/SeraFRA/ddbb/releases/download/"
 
 
 class ErroreBinario(RuntimeError):
-    """Il binario non c'e', o non e' quello che dice di essere."""
+    """The binary is not there, or it is not what it claims to be."""
 
 
 def _sistema() -> tuple[str, str]:
-    """(sistema, architettura) coi nomi che usano i nostri allegati."""
+    """(system, architecture) with the names our attachments use."""
     s = platform.system().lower()
     if s.startswith("win"):
         return "windows", "x86_64"
@@ -44,9 +44,9 @@ def _sistema() -> tuple[str, str]:
     return s, platform.machine().lower()
 
 
-#: le piattaforme che il rilascio copre, con la grafia degli allegati.
-#: La chiave e' platform.machine() normalizzata; il valore e' il nome che il
-#: job `rilascio` (GitHub Actions, anche macos-latest) allega davvero.
+#: the platforms the release covers, with the spelling of the attachments.
+#: The key is the normalised platform.machine(); the value is the name the
+#: `rilascio` job (GitHub Actions, macos-latest included) really attaches.
 ARCHI = {"x86_64": "x86_64", "amd64": "x86_64", "arm64": "arm64",
          "aarch64": "arm64"}
 
@@ -58,12 +58,13 @@ def nome_allegato(versione: str = VERSIONE) -> str:
     if sistema == "linux" and arch == "x86_64":
         return f"mcp_server-{versione}-linux-x86_64"
     if sistema == "macos" and arch == "arm64":
-        # il binario Apple Silicon: fino a ieri mancava, e il README lo diceva
+        # the Apple Silicon binary: until yesterday it was missing, and the
+        # README said so
         return f"mcp_server-{versione}-macos-arm64"
     raise ErroreBinario(
-        f"nessun binario precompilato per '{sistema}-{macchina}': i rilasci "
-        "coprono windows-x86_64, linux-x86_64 e macos-arm64. Da qui si compila "
-        "dai sorgenti: make mcp_server (una riga, nessuna dipendenza oltre "
+        f"no prebuilt binary for '{sistema}-{macchina}': the releases cover "
+        "windows-x86_64, linux-x86_64 and macos-arm64. From here you compile "
+        "from the sources: make mcp_server (one line, no dependency beyond "
         "gcc/clang)")
 
 
@@ -79,24 +80,24 @@ def _cache() -> Path:
 
 
 def trova_binario(versione: str = VERSIONE) -> str:
-    """Il percorso dell'eseguibile, o ErroreBinario con la via d'uscita."""
+    """The path of the executable, or ErroreBinario with the way out."""
     da_env = os.environ.get("DDBB_BIN")
     if da_env:
         if not Path(da_env).is_file():
             raise ErroreBinario(
-                f"DDBB_BIN punta a '{da_env}', che non esiste: correggi la "
-                "variabile o toglila per lasciar cercare il pacchetto")
+                f"DDBB_BIN points to '{da_env}', which does not exist: fix "
+                "the variable or unset it to let the package search")
         return da_env
     nel_path = shutil.which("mcp_server")
     if nel_path:
         return nel_path
-    # La cache vale su OGNI piattaforma che ha un allegato, macOS compreso:
-    # prima si chiedeva il nome solo su windows/linux, e su macOS la cache
-    # non veniva mai consultata (chi aveva appena fatto `scarica` sentiva
-    # dire che il binario non c'era). Su una piattaforma senza allegato
-    # `nome_allegato` alza l'errore che spiega come compilare: qui diventa
-    # un `None` e si finisce nel messaggio generico, che le tre vie le
-    # elenca tutte.
+    # The cache counts on EVERY platform that has an attachment, macOS
+    # included: earlier the name was asked for only on windows/linux, and on
+    # macOS the cache was never consulted (whoever had just run `scarica` was
+    # told the binary was not there). On a platform without an attachment
+    # `nome_allegato` raises the error that explains how to compile: here it
+    # becomes a `None` and we end in the generic message, which lists all
+    # three ways.
     try:
         nome = nome_allegato(versione)
     except ErroreBinario:
@@ -106,11 +107,11 @@ def trova_binario(versione: str = VERSIONE) -> str:
         if candidato.is_file():
             return str(candidato)
     raise ErroreBinario(
-        "binario del motore non trovato. Tre vie, in ordine di noia: "
-        "(a) DDBB_BIN=/percorso/mcp_server; (b) mettilo nel PATH; "
-        "(c) `python -m ddbb scarica` prende l'allegato del rilascio "
-        f"v{versione}; (d) oppure `make mcp_server` nel repo (una riga, "
-        "gcc, zero dipendenze)")
+        "engine binary not found. Three ways, in order of annoyance: "
+        "(a) DDBB_BIN=/path/to/mcp_server; (b) put it in the PATH; "
+        "(c) `python -m ddbb scarica` fetches the attachment of release "
+        f"v{versione}; (d) or `make mcp_server` in the repo (one line, "
+        "gcc, zero dependencies)")
 
 
 def _testo(url: str) -> str:
@@ -119,11 +120,11 @@ def _testo(url: str) -> str:
 
 
 def scarica(versione: str = VERSIONE, forza: bool = False) -> str:
-    """Scarica l'allegato giusto e ne verifica l'impronta. Ritorna il path.
+    """Downloads the right attachment and verifies its fingerprint.
 
-    La verifica non e' un ornamento: si scarica `SHA256SUMS-<versione>.txt`
-    dallo stesso rilascio, si cerca la riga del nostro file, e si confronta.
-    Se il file non e' elencato, non si installa niente.
+    The verification is not an ornament: `SHA256SUMS-<version>.txt` is
+    downloaded from the same release, the line of our file is looked up, and
+    the two are compared. If the file is not listed, nothing is installed.
     """
     nome = nome_allegato(versione)
     destinazione = _cache() / nome
@@ -137,25 +138,25 @@ def scarica(versione: str = VERSIONE, forza: bool = False) -> str:
         righe = _testo(url_somme).splitlines()
     except Exception as e:                                  # noqa: BLE001
         raise ErroreBinario(
-            f"non riesco a leggere {url_somme} ({e}). Il rilascio v{versione}"
-            " esiste? Se stai lavorando nel repo, `make mcp_server` e' piu' "
-            "semplice di questa funzione") from e
+            f"cannot read {url_somme} ({e}). Does release v{versione} "
+            "exist? If you are working in the repo, `make mcp_server` is "
+            "simpler than this function") from e
     atteso = None
     for riga in righe:
         pezzi = riga.split()
         if len(pezzi) != 2:
             continue
-        # sha256sum marca i file in modo binario con un '*' davanti al
-        # nome (`*mcp_server-...`): senza toglierlo il confronto non
-        # trova mai il file, e la release sembra rotta quando non lo e'
+        # sha256sum marks the files as binary with a '*' before the name
+        # (`*mcp_server-...`): without stripping it the comparison never
+        # finds the file, and the release looks broken when it is not
         candidato = Path(pezzi[1].lstrip("*")).name
         if candidato == nome:
             atteso = pezzi[0]
             break
     if not atteso:
         raise ErroreBinario(
-            f"'{nome}' non e' elencato in SHA256SUMS-{versione}.txt: non "
-            "scarico un file di cui non conosco l'impronta")
+            f"'{nome}' is not listed in SHA256SUMS-{versione}.txt: I do not "
+            "download a file whose fingerprint I do not know")
 
     url = BASE_RILASCI.format(versione=versione, nome=nome)
     temporaneo = destinazione.with_suffix(destinazione.suffix + ".parte")
@@ -163,12 +164,12 @@ def scarica(versione: str = VERSIONE, forza: bool = False) -> str:
         with urllib.request.urlopen(url, timeout=300) as r:  # noqa: S310
             dati = r.read()
     except Exception as e:                                  # noqa: BLE001
-        raise ErroreBinario(f"download fallito da {url}: {e}") from e
+        raise ErroreBinario(f"download failed from {url}: {e}") from e
     impronta = hashlib.sha256(dati).hexdigest()
     if impronta != atteso:
         raise ErroreBinario(
-            f"l'impronta non torna per '{nome}': attesa {atteso}, ottenuta "
-            f"{impronta}. Non installo niente")
+            f"the fingerprint does not match for '{nome}': expected {atteso}"
+            f", got {impronta}. I install nothing")
     temporaneo.write_bytes(dati)
     if os.name != "nt":
         temporaneo.chmod(0o755)
@@ -177,7 +178,7 @@ def scarica(versione: str = VERSIONE, forza: bool = False) -> str:
 
 
 def percorso_eseguibile(versione: str = VERSIONE) -> str:
-    """Comodita' per la CLI: trova, e se non c'e' prova a scaricare."""
+    """Convenience for the CLI: find it, and if it is missing, download it."""
     try:
         return trova_binario(versione)
     except ErroreBinario:

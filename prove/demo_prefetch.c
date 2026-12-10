@@ -270,8 +270,8 @@ static int contiene(const prefetch_predizione_t pred[], size_t n,
 
 /* il pacco che l'hook iniettera', in byte: 0 se non c'e' niente da
  * iniettare (il silenzio e' una risposta [P5]), altrimenti il costo
- * dell'handle. L'hook scrive "memoria prefetch (FORSE, similarita'
- * sintattica): chiave conf, ... — get <chiave> per il valore"; qui si
+ * dell'handle. L'hook scrive "memory prefetch (MAYBE, syntactic
+ * similarity): key conf, ... -- get <key> for the value"; qui si
  * conta per DIFETTO (preambolo fisso + chiave + la confidenza), perche'
  * il gate che la usa ([C3]) vuole zero e uno zero non si sbaglia per
  * eccesso di zelo: se questa stima dice 0, il pacco e' vuoto davvero. */

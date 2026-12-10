@@ -1,30 +1,30 @@
-"""ddbb.repl - il posto dove un curioso scrive la prima chiave in 20 secondi.
+"""ddbb.repl - the place where a curious person writes the first key in 20 s.
 
-Perche' esiste (la lezione di redis-cli): il collo di bottiglia non e' piu'
-il motore - e' quanto ci mette uno a capire che gli serve. Il client e' meta'
-dell'adozione, e un prompt che mostra il modo, il db e i verbi veri fa piu'
-di una pagina di README.
+Why it exists (the redis-cli lesson): the bottleneck is no longer the engine,
+it is how long it takes someone to understand they need it. The client is
+half of adoption, and a prompt that shows the mode, the db and the real verbs
+does more than a page of README.
 
-CONTRATTO:
-  * il catalogo della completion si legge da `tools/list` a ogni comando di
-    aiuto: non c'e' una lista scritta qui dentro, quindi non puo' mentire su
-    cosa il server serve in questo modo [M17];
-  * i TIPI degli argomenti vengono dallo stesso catalogo [M8]: `valore=42`
-    resta la stringa "42" se lo schema dice stringa, e diventa intero solo
-    dove il server dichiara intero;
-  * l'errore si stampa INTERO, col messaggio del server: l'errore che
-    insegna e' il punto del prodotto, non un dettaglio da riassumere;
-  * nessuna dipendenza oltre la stdlib. `readline` esiste solo su POSIX:
-    dove non c'e', la completion non si finge - si perde, e il prompt
-    funziona lo stesso;
-  * si legge da stdin riga per riga, quindi funziona anche SENZA terminale:
-    `printf` + pipe e' un test, ed e' anche un modo di usarlo.
+CONTRACT:
+  * the completion catalog is read from `tools/list` on every help command:
+    there is no list written inside this file, so it cannot lie about what
+    the server serves in this mode [M17];
+  * the TYPES of the arguments come from the same catalog [M8]: `value=42`
+    stays the string "42" if the schema says string, and becomes an integer
+    only where the server declares an integer;
+  * the error is printed WHOLE, with the server's message: an error that
+    teaches is the point of the product, not a detail to summarise;
+  * no dependency beyond the stdlib. `readline` exists only on POSIX: where
+    it is missing, completion is not faked - it is lost, and the prompt works
+    all the same;
+  * it reads stdin line by line, so it works WITHOUT a terminal too:
+    `printf` plus a pipe is a test, and also a way to use it.
 
-NOTA DI SOSTANZA: i comandi si scrivono con BARRA + nome, e la barra e' un
-carattere costruito (`chr(92)`), non un escape dentro un literal. La prima
-versione di questo file scriveva i comandi come literal con la barra, e un
-doppio passaggio di escape li aveva trasformati in `\\help`: il prompt
-chiedeva due barre. Cosi' il difetto non puo' tornare.
+SUBSTANCE NOTE: the commands are written with a BACKSLASH plus a name, and
+the backslash is a built character (`chr(92)`), not an escape inside a
+literal. The first version of this file wrote the commands as literals with
+the backslash, and a double escaping pass had turned them into `\\help`: the
+prompt asked for two backslashes. This way the defect cannot come back.
 """
 
 from __future__ import annotations
@@ -37,8 +37,8 @@ from .cliente import Cliente, ErroreTool, argomenti_tipizzati
 
 BARRA = chr(92)
 
-# readline c'e' su POSIX e non su Windows: la completion e' un di piu',
-# non una promessa (stdlib only, e non c'e' un surrogato in stdlib)
+# readline exists on POSIX and not on Windows: completion is a bonus, not a
+# promise (stdlib only, and there is no stand-in in the stdlib)
 try:                                             # pragma: no cover
     import readline                              # noqa: F401
     _HAVE_READLINE = True
@@ -51,9 +51,9 @@ def _comando(nome: str) -> str:
 
 
 def _n(valore: Any) -> str:
-    """Un numero del payload, o '?' se il campo non c'e' (mai inventato)."""
+    """A number from the payload, or '?' if the field is missing (never invented)."""
     if isinstance(valore, bool):
-        return "si'" if valore else "no"
+        return "yes" if valore else "no"
     if isinstance(valore, (int, float)):
         if isinstance(valore, float) and valore.is_integer():
             return str(int(valore))
@@ -62,51 +62,51 @@ def _n(valore: Any) -> str:
 
 
 def render_carta(carta: dict) -> str:
-    """La carta d'identita' di una chiave, in forma umana.
+    """The identity card of a key, in human form.
 
-    E' l'`OBJECT ENCODING` da terminale: dove vive il record, quanto pesa
-    davvero, che quota d'arena occupa. Il payload resta la verita' - qui si
-    cambia solo la forma, e un campo che manca dice '?' invece di inventare
-    un numero.
+    It is the `OBJECT ENCODING` of a terminal: where the record lives, how
+    much it really weighs, what share of the arena it takes. The payload stays
+    the truth - here only the shape changes, and a missing field says '?'
+    instead of inventing a number.
     """
-    if not isinstance(carta, dict) or "stato" not in carta:
-        if isinstance(carta, dict) and "errore" in carta:
-            return str(carta["errore"])
+    if not isinstance(carta, dict) or "state" not in carta:
+        if isinstance(carta, dict) and "error" in carta:
+            return str(carta["error"])
         return json.dumps(carta, indent=2, ensure_ascii=False)
 
-    stato = carta.get("stato")
-    righe = [f"{carta.get('chiave', '?')}"]
-    if stato == "assente":
-        righe.append(f"  stato      assente (tick {_n(carta.get('tick'))})")
-        if carta.get("nota"):
-            righe.append(f"  nota       {carta['nota']}")
+    stato = carta.get("state")
+    righe = [f"{carta.get('key', '?')}"]
+    if stato == "absent":
+        righe.append(f"  state      absent (tick {_n(carta.get('tick'))})")
+        if carta.get("note"):
+            righe.append(f"  note       {carta['note']}")
         return "\n".join(righe)
 
-    dove = carta.get("dove", "?")
-    righe.append(f"  stato      {stato}, in regione {dove}"
+    dove = carta.get("region", "?")
+    righe.append(f"  state      {stato}, in region {dove}"
                  f" (tick {_n(carta.get('tick'))})")
     ttl = carta.get("ttl")
-    nato = carta.get("nato")
+    nato = carta.get("born")
     if ttl in (0, None):
-        righe.append(f"  ttl        0 = per sempre (nato {_n(nato)})")
+        righe.append(f"  ttl        0 = forever (born {_n(nato)})")
     else:
-        righe.append(f"  ttl        {_n(ttl)} tick: nato {_n(nato)}"
-                     f" -> scadenza {_n(carta.get('scadenza'))}")
+        righe.append(f"  ttl        {_n(ttl)} ticks: born {_n(nato)}"
+                     f" -> expires {_n(carta.get('expires'))}")
     b = carta.get("byte") or {}
     if isinstance(b, dict) and "record" in b:
         righe.append(f"  byte       {_n(b.get('record'))} = header"
-                     f" {_n(b.get('header'))} + chiave {_n(b.get('chiave'))}"
-                     f" + valore {_n(b.get('valore'))}")
-        firma = b.get("firma") or 0
+                     f" {_n(b.get('header'))} + key {_n(b.get('key'))}"
+                     f" + value {_n(b.get('value'))}")
+        firma = b.get("signature") or 0
         righe.append(
-            f"  firma      {_n(firma)} byte di derivato semantico"
-            if firma else "  firma      nessuna")
-        righe.append(f"  arena      {_n(b.get('arena_mille'))} per mille"
-                     " dell'arena viva")
-    righe.append("  bloom      " + ("direbbe presente" if carta.get("bloom")
-                                    else "direbbe assente"))
-    if carta.get("nota"):
-        righe.append(f"  nota       {carta['nota']}")
+            f"  signature  {_n(firma)} bytes of semantic derivative"
+            if firma else "  signature  none")
+        righe.append(f"  arena      {_n(b.get('arena_per_mille'))} per"
+                     " thousand of the live arena")
+    righe.append("  bloom      " + ("would say present" if carta.get("bloom")
+                                    else "would say absent"))
+    if carta.get("note"):
+        righe.append(f"  note       {carta['note']}")
     return "\n".join(righe)
 
 
@@ -115,28 +115,26 @@ def _stampa(payload: Any) -> None:
 
 
 def _aiuto(verbi: list[str]) -> str:
-    completion = ("TAB completa i verbi (readline)" if _HAVE_READLINE
-                  else "niente TAB qui: readline non c'e' su questa"
-                       " piattaforma - scrivi il nome del verbo")
-    elenco = ", ".join(verbi) if verbi else "(catalogo non letto)"
+    completion = ("TAB completes the verbs (readline)" if _HAVE_READLINE
+                  else "no TAB here: readline is missing on this platform -"
+                       " type the verb name")
+    elenco = ", ".join(verbi) if verbi else "(catalog not read)"
     return (
-        "comandi:\n"
-        "  <verbo> k=v ...      chiama un verbo del catalogo\n"
-        f"  {_comando('verbi')}               il catalogo servito in QUESTO"
-        " modo, coi tipi\n"
-        f"  {_comando('stat')}                metriche + misura del"
-        " prefetcher\n"
-        f"  {_comando('encoding')} <chiave>   come vive quella chiave (la sua"
-        " carta)\n"
-        f"  {_comando('help')}                questo elenco\n"
-        f"  {_comando('q')}                   esci\n"
+        "commands:\n"
+        "  <verb> k=v ...       call a verb of the catalog\n"
+        f"  {_comando('verbi')}               the catalog served in THIS mode,"
+        " with the types\n"
+        f"  {_comando('stat')}                metrics + prefetcher measurement\n"
+        f"  {_comando('encoding')} <key>   how that key lives (its card)\n"
+        f"  {_comando('help')}                this list\n"
+        f"  {_comando('q')}                   quit\n"
         f"\ncompletion: {completion}\n"
-        f"verbi qui: {elenco}"
+        f"verbs here: {elenco}"
     )
 
 
 def _completa(verbi: list[str]):
-    """Il completatore: nomi dei verbi, presi dal catalogo del server."""
+    """The completer: verb names, taken from the server's catalog."""
 
     def completer(testo: str, stato: int):
         if testo.startswith(BARRA):
@@ -154,7 +152,7 @@ def _completa(verbi: list[str]):
 
 
 def _stat(c: Cliente) -> None:
-    for verbo in ("metriche", "prefetch_stat"):
+    for verbo in ("metrics", "prefetch_stat"):
         print(f"{verbo}:")
         try:
             _stampa(c.tool(verbo))
@@ -163,9 +161,9 @@ def _stat(c: Cliente) -> None:
 
 
 def repl(c: Cliente, db: str | None) -> int:
-    """Il ciclo. Legge da stdin: funziona anche senza terminale."""
+    """The loop. It reads from stdin: it works without a terminal too."""
     interattivo = sys.stdin.isatty()
-    etichetta = db or "memoria"
+    etichetta = db or "memory"
     prompt = f"ddbb[{c.modo} {etichetta}]> "
     try:
         schemi = c.schemi()
@@ -175,9 +173,9 @@ def repl(c: Cliente, db: str | None) -> int:
     if _HAVE_READLINE:                            # pragma: no cover
         _completa(verbi)
     if interattivo:
-        print(f"ddbb - {c.modo}, db {etichetta}, {len(verbi)} verbi."
-              f" {_comando('help')} per i comandi,"
-              f" {_comando('q')} per uscire.")
+        print(f"ddbb - {c.modo}, db {etichetta}, {len(verbi)} verbs."
+              f" {_comando('help')} for the commands,"
+              f" {_comando('q')} to quit.")
 
     while True:
         try:
@@ -205,7 +203,7 @@ def repl(c: Cliente, db: str | None) -> int:
             try:
                 schemi = c.schemi()
                 verbi = list(schemi)
-                print(f"modo: {c.modo}, {len(verbi)} verbi")
+                print(f"mode: {c.modo}, {len(verbi)} verbs")
                 for nome, schema in schemi.items():
                     argomenti = list((schema.get("properties") or {}))
                     print(f"  {nome}" + (f" ({', '.join(argomenti)})"
@@ -220,16 +218,16 @@ def repl(c: Cliente, db: str | None) -> int:
                 or riga.startswith(_comando("key"))):
             pezzi = riga.split()
             if len(pezzi) < 2:
-                print(f"mi serve una chiave: {_comando('encoding')} <chiave>")
+                print(f"I need a key: {_comando('encoding')} <key>")
                 continue
             try:
-                print(render_carta(c.tool("come_vive", chiave=pezzi[1])))
+                print(render_carta(c.tool("encoding", key=pezzi[1])))
             except ErroreTool as e:
                 print(f"  {e}")
             continue
         if riga.startswith(BARRA):
-            print(f"comando '{riga}' sconosciuto:"
-                  f" {_comando('help')} per l'elenco")
+            print(f"unknown command '{riga}':"
+                  f" {_comando('help')} for the list")
             continue
 
         parti = riga.split()
@@ -242,8 +240,8 @@ def repl(c: Cliente, db: str | None) -> int:
         try:
             _stampa(c.tool(verbo, **argomenti))
         except ErroreTool as e:
-            # l'errore che insegna si stampa INTERO: e' il prodotto
+            # the error that teaches is printed WHOLE: it is the product
             print(f"  {e}")
     if interattivo:
-        print("ciao")
+        print("bye")
     return 0
