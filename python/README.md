@@ -12,6 +12,7 @@ python -m ddbb scarica          # l'allegato del rilascio, con SHA256
 python -m ddbb validate         # ping + verbi elencati
 python -m ddbb                  # il REPL (da solo, con un terminale)
 python -m ddbb key nota/prova   # come vive quella chiave: la sua carta
+python -m ddbb doctor           # la diagnosi: cosa e' rotto, e perche'
 python -m ddbb --modo small tools
 python -m ddbb --db memoria.db call cerca query=aws k=3
 ```
@@ -57,6 +58,28 @@ with Cliente(db="memoria.db", modo="small") as c:
     c.tool("ricorda", chiave="nota/prova", valore="ciao")
     print(c.tool("cerca", query="prova"))
 ```
+
+## Il dottore
+
+`python -m ddbb --db memoria.db doctor` non misura: **diagnostica**. Tre
+verdetti soli (`ok`, `attenzione`, `guasto`), ogni soglia scritta accanto, e
+`exit 1` se c'e' almeno un guasto - cosi' la CI puo' usarlo come gate.
+
+I due controlli che contano sono quelli che ci hanno morso davvero:
+
+- **snapshot vuoto con WAL pieno**: le chiavi vivono solo nel log, e chi legge
+  lo snapshot (il prefetcher) non le vede. Il rimedio sta nel referto: `salva`;
+- **hook muto**: nessuna predizione parcheggiata da piu' di 24 ore. Un
+  fail-open non si annuncia da solo, e il dottore e' il "sono vivo?" che
+  mancava.
+
+Poi arena (spazzatura oltre il 50%), indice (carico oltre il 90%), coerenza
+[I7], versione client/server, e i verbi di servizio **provati** invece che
+cercati in `tools/list` - non ci sono per contratto [M18], e la prima versione
+del dottore gridava "il server e' vecchio" contro un server nuovo.
+
+Un db posseduto da un altro processo (il caso normale di un connettore) non e'
+un guasto: i controlli sul vivo si saltano, e il referto lo dice.
 
 ## Il binario: tre porte e nessun segreto
 

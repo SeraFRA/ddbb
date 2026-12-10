@@ -98,6 +98,14 @@ class Cliente:
                 f"stderr: {self._coda_stderr()}") from e
         risposta = self._proc.stdout.readline()
         if not risposta:
+            # il server e' morto: si aspetta che esca DAVVERO, altrimenti
+            # _coda_stderr lo trova ancora vivo e restituisce "(vuoto)" —
+            # e il messaggio che serve (per esempio [I11], "gia' posseduto")
+            # e' proprio su quello stderr
+            try:
+                self._proc.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                pass
             raise RuntimeError(
                 f"il server ha chiuso senza risposta (metodo {metodo}, "
                 f"codice {self._proc.poll()}). stderr: {self._coda_stderr()}")
@@ -151,6 +159,17 @@ class Cliente:
         return [t["name"] for t in (risultato or {}).get("tools", [])]
 
     # ------------------------------------------------------- la vita
+    @property
+    def versione(self) -> str:
+        """La versione che il SERVER ha dichiarato nel saluto.
+
+        Il dottore la confronta con quella del client: due versioni diverse
+        sullo stesso filo spiegano un verbo mancante meglio di qualunque
+        ipotesi.
+        """
+        info = (self._benvenuto or {}).get("serverInfo", {})
+        return str(info.get("version", "?"))
+
     @property
     def modo(self) -> str:
         """Il modo che il server ha dichiarato nel saluto [S7]."""

@@ -17,6 +17,7 @@ pip install ./python
 | `python -m ddbb` | with a terminal: the **REPL** (see below); without one: the usage |
 | `python -m ddbb repl` | the REPL, explicitly |
 | `python -m ddbb key CHIAVE` | how that key lives: its identity card |
+| `python -m ddbb doctor` | the diagnosis: what is broken, and why |
 | `python -m ddbb dove` | the path of the binary it would use |
 | `python -m ddbb scarica [--forza]` | download the release asset, verifying `SHA256SUMS-<versione>` |
 | `python -m ddbb validate` | `ping` + list the verbs: "is my setup alive?" |
@@ -74,6 +75,32 @@ bytes (`header + key + value`), the bytes of its similarity signature, its share
 of the live arena, and the Bloom verdict. It is the `OBJECT ENCODING` of this
 engine — the verb behind it is `come_vive`, a service verb, so it answers in
 every mode and never appears in `tools/list`.
+
+## The doctor
+
+`python -m ddbb --db memoria.db doctor` does not measure, it **diagnoses**:
+three verdicts only (`ok`, `attenzione`, `guasto`), every threshold written
+next to the verdict, and exit code 1 when there is at least one `guasto`, so CI
+can use it as a gate. It never writes: the remedy is in the text, the reader
+runs it.
+
+The two checks that matter are the two failures this project actually had:
+
+- **empty snapshot with a full WAL** — the keys live only in the log, and
+  whoever reads the snapshot (the prefetcher) does not see them. The report says
+  `salva`;
+- **silent hook** — no prediction staged for more than 24 h. A fail-open
+  feature does not announce its own death, and the doctor is the "are you
+  alive?" that was missing.
+
+Then the arena (garbage above 50 %), the index (load above 90 %), the [I7]
+consistency counters, client vs server version, and the **service verbs probed
+rather than looked up** in `tools/list` — they are not listed by contract
+[M18], and the first version of the doctor cried "your server is old" at a new
+server.
+
+A db owned by another process — the normal case of a connector — is not a
+fault: the live checks are skipped and the report says so.
 
 ## From Python
 
