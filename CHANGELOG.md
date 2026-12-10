@@ -14,6 +14,20 @@ mai quella di un LLM.
 
 ## [Unreleased]
 
+- **`salva` senza nome scrive il file che il server possiede** (10-12).
+  Il verbo chiedeva `nome` obbligatorio, e un nome relativo si risolveva
+  nella cwd del PROCESSO: per un server lanciato da un connettore non e'
+  la cartella del db. E' successo davvero, in casa: `salva memoria.db`
+  ha scritto uno snapshot nella home dell'utente mentre il db del repo
+  restava di 12 byte, e il prefetcher (che legge lo snapshot, non il
+  WAL) e' rimasto muto per giorni — muto nel modo peggiore, perche'
+  fail-open e' indistinguibile dal funzionare. Ora: senza `nome` si
+  salva sul file del db (e il WAL si taglia [W5]); un nome RELATIVO si
+  risolve accanto al db; un nome assoluto si usa com'e'. Un db in
+  memoria senza nome riceve l'errore che insegna. Gate [M23]: salva,
+  WAL a zero byte, riapertura col dato dentro, nome relativo accanto al
+  db, e la prova col server vero lanciato da una cwd diversa.
+
 - **Il server parte a tick 1, come il contratto diceva gia'** (6-12).
   `motore_scadenza` usa 0 come sentinella di "per sempre", e la sua
   giustificazione scritta era "il server parte a tick 1, quindi lo 0 non

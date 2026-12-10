@@ -246,9 +246,29 @@ the data should not be trusted. O(arena) — a looking verb, not a loop verb.
 
 ### `salva`
 
-Writes the compacted snapshot to `nome` (`PDB1`, CRC per record, atomic
-tmp+rename) and truncates the WAL. 64 ms at 50 000 keys. Details in
-[storage.md](storage.md).
+Writes the compacted snapshot (`PDB1`, CRC per record, atomic tmp+rename),
+**64 ms at 50 000 keys**, and truncates the WAL when the snapshot is the db's
+own file [W5].
+
+| Param | Type | Notes |
+| --- | --- | --- |
+| `nome` | string | optional — where to save |
+
+Three cases, and the default is the one you want:
+
+- **no `nome`** → the file this server **owns**. This is the normal case and it
+  is why the parameter is optional: a relative name would resolve against the
+  working directory of *the server process*, which for a server launched by a
+  connector is not the db's folder. That confusion wrote a snapshot into a home
+  directory once, while the real db stayed 12 bytes and the prefetcher went
+  silent.
+- **relative `nome`** → resolved **next to the db**, not in the working
+  directory.
+- **absolute `nome`** → used as given, so saving elsewhere still works; the WAL
+  is not truncated then, because it belongs to a different db.
+
+An in-memory db (no file) with no `nome` gets a teaching error: there is no
+default to invent. Details in [storage.md](storage.md).
 
 ## The measuring verbs
 
