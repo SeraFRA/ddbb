@@ -208,7 +208,7 @@ int main(void)
         goto rotto;
     }
     int okn = 0;
-    double contate = json_num(json_get(json_get(radice, "live"), "counted"),
+    double contate = json_num(json_get(json_get(radice, "vive"), "contate"),
                               &okn);
     if (!okn || (int)contate != vive) {
         fprintf(stderr, "GATE [U1e] ROTTO: il JSON dice %g vive contate, la"

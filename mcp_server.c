@@ -867,14 +867,22 @@ static const char *modo_nome(int modo)
 }
 
 /* [S7] dal testo al modo: -1 = parola che non conosciamo (il chiamante
- * decide: qui non si indovina mai per assonanza) */
+ * decide: qui non si indovina mai per assonanza).
+ *
+ * [M21] I VALORI DELLA 0.1 SONO ALIAS COME I NOMI. Fino alla 0.1 i modi si
+ * chiamavano `deterministico` e `addestrata`: sono le parole che stanno
+ * negli script e nei file di configurazione di chi il prodotto lo usa, e
+ * un rinomina che le ignora non e' una traduzione, e' una rottura
+ * silenziosa (peggio: `addestrata` cadeva nel ramo "parola sconosciuta" e
+ * spegneva l'apprendimento con una riga su stderr). Qui si accettano
+ * entrambe le grafie; quello che si ANNUNCIA resta l'inglese. */
 static int modo_da_testo(const char *t)
 {
     if (!t)
         return -1;
-    if (strcmp(t, "deterministic") == 0)
+    if (strcmp(t, "deterministic") == 0 || strcmp(t, "deterministico") == 0)
         return MCP_MODO_DETERMINISTICO;
-    if (strcmp(t, "trained") == 0)
+    if (strcmp(t, "trained") == 0 || strcmp(t, "addestrata") == 0)
         return MCP_MODO_ADDESTRATA;
     if (strcmp(t, "small") == 0)
         return MCP_MODO_SMALL;
@@ -2006,7 +2014,7 @@ static int tool_come_vive(mcp_t *s, const jval_t *arg, jbuf_t *out)
     if (c.stato == MOTORE_CARTA_ASSENTE) {
         if (c.bloom)
             JBUF_LIT(out, ",\"note\":\"the bloom declares it PRESENT but the"
-                         " key is not there: false positive (0,777% measured)"
+                         " key is not there: false positive (0.777% measured)"
                          " or a stale filter until the next"
                          " recomposition [I9]\"");
         JBUF_LIT(out, "}");
@@ -2971,7 +2979,16 @@ static int tool_cerca(mcp_t *s, const jval_t *arg, jbuf_t *out)
             return 1;
         }
         if (jm) {
+            /* [M21] i VALORI della 0.1 sono alias come i nomi: `esatta` e
+             * `addestrata` stanno nei log pubblicati, e un log che non si
+             * rilegge non e' una traduzione, e' una rottura. Si accettano
+             * in ingresso; nella RISPOSTA il valore canonico resta
+             * l'inglese (db_mode, mode). */
             const char *md = json_str(jm, NULL);
+            if (md && strcmp(md, "addestrata") == 0)
+                md = "trained";
+            else if (md && strcmp(md, "esatta") == 0)
+                md = "exact";
             if (md && strcmp(md, "trained") == 0) {
                 if (modo_db != MCP_MODO_ADDESTRATA) {
                     char atteso[256];
@@ -3169,12 +3186,11 @@ static const alias_t ALIAS[] = {
     { "apri",      "open" },
     { "ricorda",   "remember" },
     /* e i sinonimi inglesi che un modello scrive d'istinto, senza aver
-     * letto il catalogo */
+     * letto il catalogo: erano tre nella 0.1 e tre restano — un alias in
+     * piu' non e' cortesia, e' vocabolario che il profilo small paga */
     { "find",      "search" },
     { "read",      "open" },
     { "write",     "put" },
-    { "store",     "put" },
-    { "look",      "peek" },
 };
 
 #define N_ALIAS (sizeof ALIAS / sizeof ALIAS[0])
@@ -3242,6 +3258,18 @@ static void argomenti_normalizza(jval_t *arg)
         for (size_t j = 0; j < N_ARGOMENTI; j++) {
             if (!arg->chiavi[i] ||
                     strcmp(arg->chiavi[i], ARGOMENTI[j].italiano) != 0)
+                continue;
+            /* se il nome del contratto c'e' GIA', l'alias non lo tocca:
+             * due nomi per lo stesso argomento colliderebbero e vincerebbe
+             * il primo nel testo — un comportamento che la 0.1 non aveva.
+             * Vince il nome canonico, sempre, e l'alias resta nel payload
+             * senza essere letto. */
+            size_t k;
+            for (k = 0; k < arg->n; k++)
+                if (k != i && arg->chiavi[k] &&
+                        strcmp(arg->chiavi[k], ARGOMENTI[j].inglese) == 0)
+                    break;
+            if (k < arg->n)
                 continue;
             size_t len = strlen(ARGOMENTI[j].inglese);
             char *nuovo = malloc(len + 1);
@@ -3719,7 +3747,7 @@ static const tool_t CATALOGO[] = {
 { "metrics",
   "THE ARENA METRICS, for whoever looks from outside: arena (used, "
   "capacity, capacity_max, garbage), live entries COUNTED and DECLARED "
-  "with the coherence verdict [I7], entries, slots (entries, tombstones, "
+  "with the coherence verdict [I7], entries, slots (entry, tombstones, "
   "load factor DECLARED x10), bloom (bits, probes saved), time (expired "
   "in batch), order (fence, passes of the enclosure), tick and the "
   "declared fault. READ-ONLY: it writes nothing, does not move the clock "
@@ -3759,7 +3787,7 @@ static const tool_t CATALOGO[] = {
   "default 1024) is the budget of the WHOLE payload: whole entries enter "
   "while they fit, the first that does not fit enters with a TRUNCATED "
   "value and says so (truncated, total_bytes), the others are omitted -- "
-  "and truncated is ALWAYS written. \"bytes\" is what the package weighs "
+  "and truncated is ALWAYS written. \"byte\" is what the package weighs "
   "(the entries). "
   "0 = no declared limit. NO RESULT = honest silence: "
   "empty entries and 0 bytes, never an invention. READ-ONLY: it writes "

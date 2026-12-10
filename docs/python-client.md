@@ -164,5 +164,5 @@ shape works for any MCP-speaking client; only the file it writes differs.
 | `-32602 unknown tool`, or a teaching error carrying a `hint` | the verb is served in another mode: the message names its twin (`get` → `open`) |
 | the answer is `null` and nothing is wrong | honest silence: the key genuinely is not there |
 | a `ds_store`/`.lock` file survives a crash | the lock is released by the OS at process death; delete the file only while no owner is running |
-| `scarica` fails offline | set `DDBB_BIN`, or build with `make mcp_server` |
+| `download` fails offline | set `DDBB_BIN`, or build with `make mcp_server` |
 | the binary is locked by Windows on a fresh build | Device Guard: build outside the project folder, or wait a few seconds (exit code 126) |

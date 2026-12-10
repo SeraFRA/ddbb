@@ -154,7 +154,7 @@ int main(void)
         free(r);
         snprintf(req, sizeof req, "{\"jsonrpc\":\"2.0\",\"id\":2,"
                  "\"method\":\"tools/call\",\"params\":{\"name\":"
-                 "\"salva\",\"arguments\":{\"name\":\"" DB "\"}}}");
+                 "\"save\",\"arguments\":{\"name\":\"" DB "\"}}}");
         r = NULL;
         if (mcp_gestisci(seme, req, strlen(req), &r, &rl) != 0 || !r) {
             fprintf(stderr, "GATE ROTTO: il seme non salva\n");

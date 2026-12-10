@@ -25,9 +25,13 @@ mai quella di un LLM.
   `del`->`delete`, `avanza`->`advance`, `salva`->`save`, `metriche`->`metrics`,
   `come_vive`->`encoding`, `giudica`->`judge`, `dimentica`->`forget`), and so
   do the three arguments that were really Italian (`da`/`a`/`valore_max`) and
-  the names the 0.1 documentation used (`chiave`, `valore`, `modo`, ...): an
-  old log replays, and the migration tables are in `docs/wire.md`.
-  `MOTORE_MCP_MODO` takes `deterministic`, `trained`, `small`. The same pass
+  the names the 0.1 documentation used (`chiave`, `valore`, `modo`, ...). The
+  **values** travel the same way: `MOTORE_MCP_MODO` takes `deterministic`,
+  `trained`, `small` and also the 0.1 spellings `deterministico` and
+  `addestrata`, and `search`'s `mode` takes `exact`/`trained` and also
+  `esatta`/`addestrata`. So an old log replays and a remembered habit does not
+  fail, while the canonical value — in `serverInfo`, in `db_mode`, in `mode` —
+  is the English one; the migration tables are in `docs/wire.md`. The same pass
   carried `docs/`, `README.md`, `BENCHMARK.md` and the Python client, whose
   doctor now says `ok`/`warning`/`fault`. No version bump: the number stays
   0.1.1.

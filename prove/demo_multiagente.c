@@ -179,8 +179,8 @@ static const struct { const char *w1, *w2; } TEMI[N_TEMI] = {
     { "wal",         "trittico" },
     { "lucchetto",   "padrone" },
     { "prefetch",    "speculativo" },
-    { "arena",       "sorted" },
-    { "fence",     "campioni" },
+    { "arena",       "ordinata" },
+    { "recinto",     "campioni" },
     { "bloom",       "forse" },
     { "anello",      "timing" },
     { "crash",       "replay" },
@@ -364,8 +364,8 @@ static uint64_t esegui_sessione(int on, int brevi, int s_idx,
                 if (!on && !lista_larga_fatta) {
                     /* la lista dell'intero namespace, UNA volta [B3] */
                     snprintf(args, sizeof args,
-                             "{\"da\":\"nota/\",\"a\":\"nota/zz\",\"k\":64}");
-                    jval_t *p = tool(m, "intervallo", args);
+                             "{\"from\":\"nota/\",\"to\":\"nota/zz\",\"k\":64}");
+                    jval_t *p = tool(m, "range", args);
                     json_libera(p);
                     lista_larga_fatta = 1;
                 } else if (on) {
@@ -374,9 +374,9 @@ static uint64_t esegui_sessione(int on, int brevi, int s_idx,
                     snprintf(prefisso, sizeof prefisso, "nota/%s-",
                              TEMI[tem].w1);
                     snprintf(args, sizeof args,
-                             "{\"da\":\"%s\",\"a\":\"nota/zz\",\"k\":8}",
+                             "{\"from\":\"%s\",\"to\":\"nota/zz\",\"k\":8}",
                              prefisso);
-                    jval_t *p = tool(m, "intervallo", args);
+                    jval_t *p = tool(m, "range", args);
                     json_libera(p);
                 }
             }
@@ -527,7 +527,7 @@ int main(void)
             fprintf(stderr, "GATE ROTTO: il seme non nasce\n");
             return 1;
         }
-        jval_t *p = tool(s, "salva",
+        jval_t *p = tool(s, "save",
                          "{\"name\":\"" DB "\"}");
         const jval_t *sv = json_get(p, "saved");
         int fatto = (sv && sv->tipo == J_BOOL && sv->booleano);
@@ -555,7 +555,7 @@ int main(void)
                 jval_t *p = tool(s, "put", args);
                 json_libera(p);
             }
-        p = tool(s, "salva", "{\"name\":\"" DB "\"}");
+        p = tool(s, "save", "{\"name\":\"" DB "\"}");
         const jval_t *sv2 = json_get(p, "saved");
         int fatto2 = (sv2 && sv2->tipo == J_BOOL && sv2->booleano);
         json_libera(p);
