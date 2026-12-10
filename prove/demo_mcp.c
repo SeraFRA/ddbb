@@ -108,6 +108,11 @@
  *              l'errore che insegna (write -> ricorda in small); un
  *              nome inglese inventato resta -32602; tools/list non
  *              annuncia nessun alias (tre voci in small, sempre tre)
+ *   GATE [M23] il nome del salva: senza `nome` scrive il file che il
+ *              server POSSIEDE (non la cwd del processo), taglia il WAL
+ *              [W5] e il dato si rilegge dopo la riapertura; un nome
+ *              relativo si risolve accanto al db; un db in memoria senza
+ *              nome riceve l'errore che insegna
  *   GATE [I13] come_vive: la carta d'identita' di una chiave. Viva:
  *              byte.record == 24 + chiave + valore, dove dichiarato,
  *              bloom vero, scadenza 0 col ttl 0 e nato+ttl col ttl
@@ -4207,6 +4212,130 @@ int main(void)
         printf("     verbo di servizio: risponde, e non sta in tools/list\n");
         (void)ie;
         mcp_chiudi(sc);
+    }
+
+    /* ---- [M23] il nome del salva: il default e' il file del padrone --- */
+    printf("\n[M23] salva senza nome: scrive il file che il server"
+           " possiede...\n");
+    {
+        mcp_t *sv = mcp_apri("salva_mcp.db", 0, NULL);
+        if (!sv) {
+            fprintf(stderr, "GATE [M23] ROTTO: il db di prova non si apre\n");
+            return 1;
+        }
+        int ie = 0;
+        jval_t *p = tool(sv, "put", "{\"chiave\":\"salva/uno\","
+                                    "\"valore\":\"portami sul disco\"}");
+        json_libera(p);
+
+        /* senza `nome`: il file che il server possiede, non la cwd del
+         * processo — il guasto del 10-12 e' nato esattamente li' */
+        p = tool_e(sv, "salva", "{}", &ie);
+        int salvato = e_vero(p, "salvato");
+        if (ie || !salvato) {
+            fprintf(stderr, "GATE [M23] ROTTO: `salva` senza nome non ha"
+                            " salvato sul file del db\n");
+            json_libera(p);
+            mcp_chiudi(sv);
+            return 1;
+        }
+        json_libera(p);
+
+        /* [W5] il taglio del WAL avviene solo quando lo snapshot e' il
+         * file del db: qui deve essere a zero byte */
+        FILE *w = fopen("salva_mcp.db.wal", "rb");
+        long wl = -1;
+        if (w) {
+            fseek(w, 0, SEEK_END);
+            wl = ftell(w);
+            fclose(w);
+        }
+        if (wl != 0) {
+            fprintf(stderr, "GATE [M23] ROTTO: il WAL non e' stato tagliato"
+                            " (%ld byte)\n", wl);
+            mcp_chiudi(sv);
+            return 1;
+        }
+        printf("     senza nome: snapshot sul file del db, WAL tagliato\n");
+
+        /* e la prova che conta: riaperto, il dato c'e' */
+        mcp_chiudi(sv);
+        mcp_t *sv2 = mcp_apri("salva_mcp.db", 1, NULL);
+        if (!sv2) {
+            fprintf(stderr, "GATE [M23] ROTTO: lo snapshot scritto senza nome"
+                            " non si riapre\n");
+            return 1;
+        }
+        size_t vl = 0;
+        jval_t *g = tool(sv2, "get", "{\"chiave\":\"salva/uno\"}");
+        const char *v = json_str(json_get(g, "valore"), &vl);
+        if (!v || strcmp(v, "portami sul disco") != 0) {
+            fprintf(stderr, "GATE [M23] ROTTO: il valore non e' tornato dallo"
+                            " snapshot senza nome\n");
+            json_libera(g);
+            mcp_chiudi(sv2);
+            return 1;
+        }
+        json_libera(g);
+
+        /* il nome relativo si risolve nella cartella del DB: qui la cwd e'
+         * la stessa, quindi il gate prova che la strada non si rompe */
+        p = tool_e(sv2, "salva", "{\"nome\":\"vicino_mcp.db\"}", &ie);
+        if (ie || !e_vero(p, "salvato")) {
+            fprintf(stderr, "GATE [M23] ROTTO: un nome relativo non ha"
+                            " salvato accanto al db\n");
+            json_libera(p);
+            mcp_chiudi(sv2);
+            return 1;
+        }
+        json_libera(p);
+        FILE *vicino = fopen("vicino_mcp.db", "rb");
+        if (!vicino) {
+            fprintf(stderr, "GATE [M23] ROTTO: il nome relativo non ha"
+                            " prodotto un file accanto al db\n");
+            mcp_chiudi(sv2);
+            return 1;
+        }
+        fclose(vicino);
+        printf("     nome relativo: risolto accanto al db, non alla cwd\n");
+        mcp_chiudi(sv2);
+
+        /* un db in memoria non ha un file: li' il nome mancante e' un
+         * errore che insegna, non un default inventato */
+        mcp_t *sm = mcp_apri(NULL, 0, NULL);
+        if (!sm) {
+            fprintf(stderr, "memoria\n");
+            return 1;
+        }
+        p = tool_e(sm, "salva", "{}", &ie);
+        jbuf_t tm;
+        if (jbuf_init(&tm) != 0) {
+            fprintf(stderr, "memoria\n");
+            return 1;
+        }
+        json_scrivi(&tm, p);
+        int insegna = tm.p && strstr(tm.p, "nome") != NULL &&
+                      strstr(tm.p, "memoria") != NULL;
+        if (!ie || !insegna) {
+            fprintf(stderr, "GATE [M23] ROTTO: sul db in memoria `salva`"
+                            " senza nome non insegna (%s)\n",
+                    tm.p ? tm.p : "(null)");
+            jbuf_libera(&tm);
+            json_libera(p);
+            mcp_chiudi(sm);
+            return 1;
+        }
+        jbuf_libera(&tm);
+        json_libera(p);
+        mcp_chiudi(sm);
+        printf("     db in memoria: senza nome e' un errore che insegna\n");
+
+        remove("salva_mcp.db");
+        remove("salva_mcp.db.wal");
+        remove("salva_mcp.db.lock");
+        remove("vicino_mcp.db");
+        remove("vicino_mcp.db.wal");
+        remove("vicino_mcp.db.lock");
     }
 
     printf("\nTUTTI I GATE VERDI: il motore e' uno strumento onesto.\n");

@@ -1820,14 +1820,79 @@ static int tool_audit(mcp_t *s, const jval_t *arg, jbuf_t *out)
     return 0;
 }
 
+/* [M23] IL NOME DEL SALVA: se non lo dai, e' il file che questo server
+ * POSSIEDE. Prima era obbligatorio, e un nome relativo si risolveva
+ * nella cwd del PROCESSO — che per un server lanciato da un connettore
+ * non e' la cartella del db. Il 10-12 e' successo esattamente questo:
+ * `salva memoria.db` ha scritto uno snapshot nella home dell'utente
+ * mentre il db del repo restava di 12 byte, e il prefetcher (che legge
+ * lo snapshot) e' rimasto muto per giorni. La regola ora e' quella che
+ * chi chiama si aspetta:
+ *   - nessun nome  -> il file del db (e il WAL si taglia [W5]);
+ *   - nome relativo -> nella CARTELLA DEL DB, non nella cwd;
+ *   - nome assoluto -> com'e' scritto (salvare altrove resta possibile).
+ * Un db in memoria non ha un file: li' il nome mancante e' un errore
+ * che insegna, non un default inventato. */
+static const char *nome_di_salvataggio(const mcp_t *s, const char *nome,
+                                       char *buf, size_t cap)
+{
+    if (!nome)                           /* NULL = "usa il file del db" */
+        return s->percorso_db[0] ? s->percorso_db : NULL;
+    if (!s->percorso_db[0])
+        return nome;                     /* db in memoria: il nome e' suo */
+
+    int assoluto = 0;
+    if (nome[0] == '/' || nome[0] == '\\')
+        assoluto = 1;
+    else if (nome[0] && nome[1] == ':')
+        assoluto = 1;                    /* Windows: C:... */
+    if (assoluto)
+        return nome;
+
+    /* il nome si risolve dove vive il db: la stessa cartella del suo file */
+    const char *ultimo = NULL;
+    for (const char *p = s->percorso_db; *p; p++)
+        if (*p == '/' || *p == '\\')
+            ultimo = p;
+    if (!ultimo)
+        return nome;                     /* il db e' gia' un nome nudo */
+    size_t dl = (size_t)(ultimo - s->percorso_db) + 1;
+    size_t nl = strlen(nome);
+    if (dl + nl + 1 > cap)
+        return nome;                     /* troppo lungo: si prova com'e' */
+    memcpy(buf, s->percorso_db, dl);
+    memcpy(buf + dl, nome, nl + 1);
+    return buf;
+}
+
 static int tool_salva(mcp_t *s, const jval_t *arg, jbuf_t *out)
 {
     const jval_t *jv = json_get(arg, "nome");
-    if (!jv || jv->tipo != J_STR || jv->str_len == 0) {
-        payload_errore_arg(out, "nome", "una stringa non vuota", jv);
+    const char *nome = NULL;
+    if (jv && jv->tipo == J_NULL) {
+        jv = NULL;                       /* null = "non l'ho dato" */
+    } else if (jv && (jv->tipo != J_STR || jv->str_len == 0)) {
+        payload_errore_arg(out, "nome",
+                           "una stringa non vuota, oppure niente per salvare"
+                           " sul file del db", jv);
         return 1;
     }
-    const char *nome = jv->str;
+    char risolto[1024];
+    const char *richiesto = jv ? jv->str : NULL;
+    if (!richiesto && !s->percorso_db[0]) {
+        payload_errore(out, -32602,
+                       "questo db vive in memoria e non ha un file: dammi un"
+                       " nome (salva nome=...), oppure apri il server su un"
+                       " percorso");
+        return 1;
+    }
+    nome = nome_di_salvataggio(s, richiesto, risolto, sizeof risolto);
+    if (!nome) {
+        payload_errore(out, -32602,
+                       "questo db vive in memoria e non ha un file: dammi un"
+                       " nome (salva nome=...)");
+        return 1;
+    }
     /* [S3] la tabella della ricerca viaggia nel db PRIMA dello snapshot:
      * eredita il WAL [W1] e il formato del file non cambia di un byte.
      * Zero voci = la chiave riservata si cancella: un db senza giudizi
@@ -3540,10 +3605,17 @@ static const tool_t CATALOGO[] = {
 
 { "salva",
   "Scrive lo snapshot compattato su disco (formato PDB1, CRC-32 per "
-  "entry, prefisso sicuro in lettura).",
+  "entry, prefisso sicuro in lettura) e taglia il WAL quando lo snapshot"
+  " e' il file del db [W5]. SENZA `nome` salva sul file che questo server"
+  " POSSIEDE: e' il caso normale, e non chiede di indovinare la cartella"
+  " di lavoro del processo. Un nome RELATIVO si risolve nella cartella"
+  " del db (non nella cwd), un nome assoluto si usa com'e' — salvare"
+  " altrove resta possibile, ma allora il WAL non si taglia: e' il log di"
+  " un altro db.",
   "{\"type\":\"object\",\"properties\":{"
-  "\"nome\":{\"type\":\"string\"}"
-  "},\"required\":[\"nome\"]}",
+  "\"nome\":{\"type\":\"string\",\"description\":"
+  "\"dove salvare; assente = il file del db\"}"
+  "}}",
   tool_salva },
 
 { "prefetch_stat",
