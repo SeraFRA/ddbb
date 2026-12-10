@@ -24,7 +24,7 @@ The names of 0.1 are still accepted **on input** — resolved before anything
 else, so an old payload inherits every rule of the verb it names: same answer
 byte for byte, same limits, same teaching error. `tools/list` announces the
 English catalogue only, because in `small` every advertised word is a token per
-turn; the two migration tables (verbs and arguments) are in
+turn; the migration tables (verbs, arguments, payload keys) are in
 [wire.md](wire.md#migration-01--02).
 
 Three rules, and the bench checks all of them:

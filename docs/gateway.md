@@ -24,6 +24,11 @@ each other — silent corruption — so the failure is made loud and early:
 [I11] "banco_mcp.db" e' gia' posseduto da QUESTO processo: un db, un solo padrone
 ```
 
+(the wire is English; the server's own stderr lines are still Italian, because
+a diagnostic on stderr is not part of the vocabulary. A client that has to
+recognise the condition matches `posseduto` or `owned`, and the doctor already
+matches both.)
+
 The lock is `<db>.lock`, taken with `LockFileEx` on Windows and `fcntl` on
 POSIX, carrying the owner's pid at offset 64. The OS releases it when the
 process dies, even on a crash, so a stale lock cannot survive a `kill -9`. It is
@@ -35,11 +40,11 @@ a lock on *writers*: readers (the hook, the viewer) may always read.
   `tools/list`, `tools/call`. `mcp_gestisci` is not modified by one line; an
   existing MCP client connects and works.
 - **Same arena** [L1]: what client A writes is visible to client B's next `get`
-  with no `salva` in between. The live board is the opposite of the snapshot,
+  with no `save` in between. The live board is the opposite of the snapshot,
   which is the photograph of the dead.
 - **The same WAL**: everyone's writes are inked into the single segment, and
-  anyone's `salva` truncates it for everyone. The convention stays one:
-  *`salva` after heavy writing*, whoever wrote it.
+  anyone's `save` truncates it for everyone. The convention stays one:
+  *`save` after heavy writing*, whoever wrote it.
 - **No client steals another's turn** [L4]: the keeper runs an event loop; a
   half-arrived line waits in *that* client's buffer, an unread answer waits in
   *that* client's outbound queue.
@@ -71,7 +76,7 @@ and say nothing — fail-open, as everywhere else.
 
 The page reloads itself; there is no server, no dependency, and no second
 derivation of the numbers — `motore_statistiche` is the only source for both
-the text and the view, so the screen cannot disagree with `metriche`.
+the text and the view, so the screen cannot disagree with `metrics`.
 
 ## Why the prefetcher likes this shape
 

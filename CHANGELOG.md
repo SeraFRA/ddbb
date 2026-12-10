@@ -14,6 +14,24 @@ mai quella di un LLM.
 
 ## [Unreleased]
 
+- **The wire speaks English** (10-12). Verb names, argument names, payload
+  keys, state values and error sentences are English on the wire, and the
+  English is what `tools/list` announces: `put` `get` `peek` `describe` `ask`
+  `range` `exists` `delete` `advance` `audit` `save` `prefetch_stat` `metrics`
+  `encoding` `prefill` `search` `judge` `forget` `open` `remember`. The 0.1
+  names stay accepted on **input** as aliases (`cerca`->`search`,
+  `apri`->`open`, `ricorda`->`remember`, `chiedi`->`ask`, `sbircia`->`peek`,
+  `tutto_di`->`describe`, `intervallo`->`range`, `presente`->`exists`,
+  `del`->`delete`, `avanza`->`advance`, `salva`->`save`, `metriche`->`metrics`,
+  `come_vive`->`encoding`, `giudica`->`judge`, `dimentica`->`forget`), and so
+  do the three arguments that were really Italian (`da`/`a`/`valore_max`) and
+  the names the 0.1 documentation used (`chiave`, `valore`, `modo`, ...): an
+  old log replays, and the migration tables are in `docs/wire.md`.
+  `MOTORE_MCP_MODO` takes `deterministic`, `trained`, `small`. The same pass
+  carried `docs/`, `README.md`, `BENCHMARK.md` and the Python client, whose
+  doctor now says `ok`/`warning`/`fault`. No version bump: the number stays
+  0.1.1.
+
 - **`ddbb doctor`: la diagnosi, con la soglia accanto** (10-12). Tre verdetti
   soli (`ok`, `attenzione`, `guasto`) e `exit 1` sui guasti, cosi' la CI puo'
   usarlo come gate. I due controlli che contano sono i due guasti veri di

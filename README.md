@@ -44,8 +44,8 @@ python -m ddbb --db memoria.db key nota/prova   # how a key lives: its card
 python -m ddbb --db memoria.db doctor          # what is broken, and why
 python -m ddbb --modo small tools       # what a small model actually sees: 3 verbs
 # the small profile's two verbs: write a note, read it back
-python -m ddbb --modo small --db memoria.db call remember chiave=nota/prova valore="prima nota"
-python -m ddbb --modo small --db memoria.db call open chiave=nota/prova
+python -m ddbb --modo small --db memoria.db call remember key=nota/prova value="prima nota"
+python -m ddbb --modo small --db memoria.db call open key=nota/prova
 ```
 
 The first `--db memoria.db` creates the file: an absent path is a new database,
@@ -92,21 +92,22 @@ build.
 
 | mode | verbs | `search` default | learns |
 |---|---|---|---|
-| `deterministico` (default) | 14 | `esatta` | **never** — a stale lexicon stays inert |
-| `addestrata` | 15 | `addestrata` | from judgments, lexicon version in every answer |
-| `small` | 3 — `search`, `open`, `remember` | `esatta` | no: a small model does not judge |
+| `deterministic` (default) | 14 | `exact` | **never** — a stale lexicon stays inert |
+| `trained` | 15 | `trained` | from judgments, lexicon version in every answer |
+| `small` | 3 — `search`, `open`, `remember` | `exact` | no: a small model does not judge |
 
 In `small` an excluded verb answers an **error that teaches** its twin (`get` →
-`open`/`apri`, `chiedi` → `search`/`cerca`, `put` → `remember`/`ricorda`), and the
+`open`, `ask` → `search`, `put` → `remember`), names it in `hint`, and the
 budget is the layer's decision: a fixed 128-byte ceiling, always declared. Why:
 on the 0.5B, one verb solves 38 tasks where two solve 88 — a catalog is a ladder,
 not a weight.
 
-The catalogue the server **announces** is Italian (`cerca`, `apri`, `ricorda`),
-and every verb also answers to an English alias — same payload, same limits,
-same error — so this page uses the English names. The full table is in
-[docs/verbs.md](docs/verbs.md#english-aliases); `tools/list` never advertises an
-alias, because in `small` every advertised word is a token per turn.
+The catalogue the server **announces** is English (`search`, `open`,
+`remember`), and that is what this page and the wire use. The 0.1 Italian names
+still work **on input** — same payload, same limits, same error — for whoever
+has an old log or an old habit; the migration tables are in
+[docs/wire.md](docs/wire.md#migration-01--02). `tools/list` announces the English
+names only, because in `small` every advertised word is a token per turn.
 
 ## Contracts, not slogans
 

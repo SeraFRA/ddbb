@@ -31,7 +31,7 @@ The vocabulary is English: the verb names, the argument names, the payload keys
 and the error sentences. The names of 0.1 are still accepted **on input** — one
 table, resolved before anything else, so an old log replays and a remembered
 habit does not fail. The catalogue the model reads is English only, because in
-`small` every announced word is a token per turn. The two tables are in
+`small` every announced word is a token per turn. The tables are in
 [Migration 0.1 → 0.2](#migration-01--02) below.
 
 ### The greeting carries the promise
@@ -207,24 +207,40 @@ alias for `vicini`. An old payload that used it gets the teaching error naming
 | `chiave` | `key` | every payload |
 | `valore` | `value` | `get`, `peek`, `describe`, items |
 | `confidenza` | `confidence` | every fuzzy answer |
+| `errore`, `codice`, `suggerito` | `error`, `code`, `hint` | every error payload |
+| `nota` | `note` | `encoding` |
+| `scritto` | `written` | `put`, `remember` |
+| `cancellata` | `deleted` | `delete` |
+| `adesso` | `now` | `advance` |
+| `salvato` | `saved` | `save` |
 | `scadenza` | `expires` | `describe`, `encoding` |
-| `troncato` | `truncated` | every bounded answer |
-| `byte_totali` | `total_bytes` | every bounded answer |
+| `troncato`, `byte_totali` | `truncated`, `total_bytes` | every bounded answer |
 | `valore_byte` | `value_bytes` | `search` items |
 | `risolto_da` | `resolved_from` | `open`'s resolution |
 | `omessi` | `omitted` | budgeted lists |
-| `stato` | `state` | `encoding` |
-| `dove` | `region` | `encoding` |
-| `nato` | `born` | `encoding` |
-| `firma` | `signature` | `encoding` |
-| `arena_mille` | `arena_per_mille` | `encoding` |
+| `totale`, `totali` | `total` | `describe`'s neighbours, `range` |
+| `prefisso`, `vicini` | `prefix`, `neighbours` | `describe`'s neighbours |
+| `voci` | `entries` / `matches` | `prefill`'s pack, `describe`'s names |
+| `voci_dimenticate` | `entries_forgotten` | `forget` |
+| `stato`, `dove`, `nato`, `firma`, `arena_mille` | `state`, `region`, `born`, `signature`, `arena_per_mille` | `encoding` |
 | `giudicato`, `token`, `indice` | `judged`, `tokens`, `index` | `judge`, `forget` |
 | `parcheggiate`, `vive`, `morte` | `staged`, `live`, `deaths` | `prefetch_stat` |
 | `hit_libere`, `hit_indotte` | `hit_free`, `hit_induced` | `prefetch_stat` |
 | `spesa_handle`, `risparmio`, `risparmio_libero` | `handle_cost`, `saved_bytes`, `saved_bytes_free` | `prefetch_stat` |
 | `soglia`, `bilancio` | `threshold`, `balance` | `prefetch_stat` |
+| `usato`, `capacita`, `capacita_max`, `spazzatura` | `used`, `capacity`, `capacity_max`, `garbage` | `metrics`' `arena` |
+| `contate`, `dichiarate`, `coerente` | `counted`, `declared`, `coherent` | `metrics`' `live` |
+| `voci`, `slot`, `tomb` | `entries`, `slots.total`, `slots.tombstones` | `metrics` |
+| `bit`, `sonde_risparmiate` | `bloom.bits`, `bloom.probes_saved` | `metrics` |
+| `tempo`, `scadute_batch` | `time.expired_batch` | `metrics` |
+| `ordine` (`fino`, `recinto`) | `order` (`sorted_until`, `fence`) | `metrics` |
+| `guasto` | `fault` | `metrics` |
+| `modo_db` | `db_mode` | `search` |
 
 The values moved too: `encoding`'s `state` is `alive` / `absent` /
-`expired_unburied`, its `region` is `sorted` / `young`; a db's mode is
-`deterministic` / `trained` / `small` (also in `MOTORE_MCP_MODO`); and
-`search`'s `mode` argument is `exact` / `trained`.
+`expired_unburied` (0.1: `viva` / `assente` / `scaduta_non_sepolta`), its
+`region` is `sorted` / `young` (0.1: `ordinata` / `giovane`); a db's mode is
+`deterministic` / `trained` / `small` (0.1: `deterministico` / `addestrata`,
+also the values `MOTORE_MCP_MODO` takes); and `search`'s `mode` argument is
+`exact` / `trained` (0.1: `esatta` / `addestrata`).
+

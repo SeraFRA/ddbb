@@ -24,8 +24,11 @@ stdout — the contract with Vibe:
 
 ```json
 {"hook_specific_output":{"additional_context":
-  "memoria prefetch (FORSE, similarita' sintattica): in-corso/x 0.47, nota/y 0.15 — get <chiave> per il valore"}}
+  "memory prefetch (MAYBE, syntactic similarity): in-corso/prossima-sessione 0.38709677419354838 -- get <key> for the value"}}
 ```
+
+The confidence is the raw share of the turn, printed as the engine computed it:
+a handle is a `MAYBE`, and rounding it would hide how weak the guess is.
 
 **Handles, never values.** The hint costs a line of context and names the keys;
 the model still spends one call to read a value. That is deliberate: injecting
@@ -35,7 +38,7 @@ values would be a second copy of the truth in the prompt, and a stale one.
 
 | Invocation | Where the keys come from |
 | --- | --- |
-| `prefetch_hook db` | the `PDB1` snapshot (`motore_apri_da`, clock frozen): the last `salva` |
+| `prefetch_hook db` | the `PDB1` snapshot (`motore_apri_da`, clock frozen): the last `save` |
 | `prefetch_hook db lavagna` | the gateway, over the wire, page by page: the **live** arena |
 
 The second mode exists because in the gateway world a snapshot lags, and the
@@ -61,23 +64,23 @@ fresh for a few turns, then it is dropped.
 A prediction is *live* while its key exists and the turn is still young. Then:
 
 - **hit** — the agent asks for exactly the predicted key. The speculation paid.
-- **hit libera/indotta** — the hit came from a call the prediction itself
-  prompted, or from a free one; the two are counted separately because only one
-  of them is a real save.
-- **morte** — the prediction expired unused. This is pollution: bytes of
+- **`hit_free` / `hit_induced`** — the hit came from a call the prediction
+  itself prompted, or from a free one; the two are counted separately because
+  only one of them is a real save.
+- **`deaths`** — the prediction expired unused. This is pollution: bytes of
   context spent on a guess that nobody wanted.
 
 `prefetch_stat` reports the ledger, and the important field is the last one:
 
 | Field | Meaning |
 | --- | --- |
-| `parcheggiate`, `vive` | predictions staged, still valid |
-| `hit`, `hit_libere`, `hit_indotte` | the three flavours of a paid guess |
-| `morte` | unused and expired |
+| `staged`, `live` | predictions staged, still valid |
+| `hit`, `hit_free`, `hit_induced` | the three flavours of a paid guess |
+| `deaths` | unused and expired |
 | `hit_rate` | hits / predictions; **a low rate means speculation costs more than it saves** |
-| `spesa_handle`, `risparmio`, `risparmio_libero` | bytes spent on handles vs bytes saved by avoided discovery |
-| `bilancio` | the difference: the number that decides whether to keep the feature on |
-| `soglia` | the confidence floor a prediction must clear to be staged at all |
+| `handle_cost`, `saved_bytes`, `saved_bytes_free` | bytes spent on handles vs bytes saved by avoided discovery |
+| `balance` | the difference: the number that decides whether to keep the feature on |
+| `threshold` | the confidence floor a prediction must clear to be staged at all |
 
 The number is honest even when it accuses the design. It has done so:
 prediction quality is a **syntactic** measure, so a synonym-rich session

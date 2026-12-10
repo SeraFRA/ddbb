@@ -16,27 +16,28 @@ pip install ./python
 | --- | --- |
 | `python -m ddbb` | with a terminal: the **REPL** (see below); without one: the usage |
 | `python -m ddbb repl` | the REPL, explicitly |
-| `python -m ddbb key CHIAVE` | how that key lives: its identity card |
+| `python -m ddbb key KEY` | how that key lives: its identity card |
 | `python -m ddbb doctor` | the diagnosis: what is broken, and why |
 | `python -m ddbb dove` | the path of the binary it would use |
 | `python -m ddbb scarica [--forza]` | download the release asset, verifying `SHA256SUMS-<versione>` |
 | `python -m ddbb validate` | `ping` + list the verbs: "is my setup alive?" |
 | `python -m ddbb tools` | the verbs served in this mode |
 | `python -m ddbb serve` | replace this process with the server (for real MCP client configs) |
-| `python -m ddbb call VERBO k=v …` | call one verb, print the payload as JSON |
+| `python -m ddbb call VERB k=v …` | call one verb, print the payload as JSON |
 
 Global options come before the command: `--db FILE`, `--modo M`, `--tick N`.
-Arguments to `call` are `chiave=valore`, interpreted as boolean, then integer,
-then string; anything that needs real JSON goes through the API instead.
+Arguments to `call` are `key=value` — the wire's English names, which the
+client passes through untouched — interpreted as boolean, then integer, then
+string; anything that needs real JSON goes through the API instead.
 
 ```bash
-python -m ddbb --modo small --db memoria.db call ricorda chiave=nota/prova valore="ciao"
-python -m ddbb --modo small --db memoria.db call cerca query=prova
-python -m ddbb --db memoria.db call intervallo da=nota/ a=nota0 k=8
+python -m ddbb --modo small --db memoria.db call remember key=nota/prova value="ciao"
+python -m ddbb --modo small --db memoria.db call search query=prova
+python -m ddbb --db memoria.db call range from=nota/ to=nota0 k=8
 ```
 
 `call` prints the payload exactly as the server produced it — no prettying that
-could hide a field. `byte_totali`, `troncato`, `omessi`, `modo_db` are part of
+could hide a field. `total_bytes`, `truncated`, `omitted`, `db_mode` are part of
 the answer and must stay visible.
 
 ## The REPL, and the card of a key
@@ -46,19 +47,19 @@ and the db, and asks the **server** for its verbs — there is no list written i
 the client, so the prompt cannot advertise a verb that is not served.
 
 ```text
-ddbb[deterministico memoria.db]> put chiave=nota/alfa valore=0123456789
-ddbb[deterministico memoria.db]> \encoding nota/alfa
-ddbb[deterministico memoria.db]> \verbi
-ddbb[deterministico memoria.db]> \stat
-ddbb[deterministico memoria.db]> \q
+ddbb[deterministic memoria.db]> put key=nota/alfa value=0123456789
+ddbb[deterministic memoria.db]> \encoding nota/alfa
+ddbb[deterministic memoria.db]> \verbi
+ddbb[deterministic memoria.db]> \stat
+ddbb[deterministic memoria.db]> \q
 ```
 
 Three properties, and each one is a decision:
 
-- **Argument types come from the catalogue**, not from a heuristic: `valore=42`
+- **Argument types come from the catalogue**, not from a heuristic: `value=42`
   stays the string `"42"` where the schema says string, and becomes an integer
   only where the server declares integer. An earlier heuristic of the client
-  turned `valore=0123456789` into the number `123456789`, and the server
+  turned `value=0123456789` into the number `123456789`, and the server
   rejected it — the client's fault, reported as the server's.
 - **Errors are printed whole**, with the server's own message: the teaching
   error is the product, not a detail to summarise.
@@ -69,18 +70,19 @@ Completion is offered through `readline`, which the standard library ships on
 POSIX and not on Windows; where it is missing the prompt says so instead of
 pretending (no dependency is allowed here).
 
-`python -m ddbb key <chiave>` renders the same payload the prompt shows with
-`\encoding`: state, region (sorted or young), ttl and absolute expiry, the real
-bytes (`header + key + value`), the bytes of its similarity signature, its share
+`python -m ddbb key <key>` renders the same payload the prompt shows with
+`\encoding`: state (`alive`, `absent`, `expired_unburied`), region (`sorted`
+or `young`), ttl and absolute expiry, the real bytes (`header + key + value`),
+the bytes of its similarity signature, its share
 of the live arena, and the Bloom verdict. It is the `OBJECT ENCODING` of this
-engine — the verb behind it is `come_vive`, a service verb, so it answers in
+engine — the verb behind it is `encoding`, a service verb, so it answers in
 every mode and never appears in `tools/list`.
 
 ## The doctor
 
 `python -m ddbb --db memoria.db doctor` does not measure, it **diagnoses**:
-three verdicts only (`ok`, `attenzione`, `guasto`), every threshold written
-next to the verdict, and exit code 1 when there is at least one `guasto`, so CI
+three verdicts only (`ok`, `warning`, `fault`), every threshold written
+next to the verdict, and exit code 1 when there is at least one `fault`, so CI
 can use it as a gate. It never writes: the remedy is in the text, the reader
 runs it.
 
@@ -88,7 +90,7 @@ The two checks that matter are the two failures this project actually had:
 
 - **empty snapshot with a full WAL** — the keys live only in the log, and
   whoever reads the snapshot (the prefetcher) does not see them. The report says
-  `salva`;
+  `save`;
 - **silent hook** — no prediction staged for more than 24 h. A fail-open
   feature does not announce its own death, and the doctor is the "are you
   alive?" that was missing.
@@ -109,11 +111,13 @@ from ddbb import Cliente
 
 with Cliente(db="memoria.db", modo="small") as c:
     print(c.modo)                       # the mode declared in the greeting
-    print(c.catalogo())                 # ['cerca', 'apri', 'ricorda']
-    c.tool("ricorda", chiave="nota/prova", valore="ciao")
-    print(c.tool("cerca", query="prova"))
+    print(c.catalogo())                 # ['search', 'open', 'remember']
+    c.tool("remember", key="nota/prova", value="ciao")
+    print(c.tool("search", query="prova"))
 ```
 
+The `Cliente`'s own keywords stay Italian (`modo`, `catalogo`, `tool`,
+`chiudi`): the Python API is not the wire, and only the wire was renamed.
 `Cliente` is synchronous: one process, one db, one conversation, and `chiudi()`
 is idempotent (`with` always calls it). It reimplements nothing of the
 protocol — it sends and returns. Two behaviours are deliberate:
@@ -155,9 +159,9 @@ shape works for any MCP-speaking client; only the file it writes differs.
 
 | Symptom | Cause and fix |
 | --- | --- |
-| `DDBB_BIN punta a '…', che non esiste` | the path in `DDBB_BIN` is wrong; unset it or correct it |
+| `DDBB_BIN points to '…', which does not exist` | the path in `DDBB_BIN` is wrong; unset it or correct it |
 | `"banco.db" e' gia' posseduto da QUESTO processo` | a second owner tried to open the same db. Stop the gateway/server that owns it — this is [I11] working, not a bug |
-| `-32602 tool sconosciuto`… with a twin | the verb exists in another profile: the message names the right one (`get` → `apri`) |
+| `-32602 unknown tool`, or a teaching error carrying a `hint` | the verb is served in another mode: the message names its twin (`get` → `open`) |
 | the answer is `null` and nothing is wrong | honest silence: the key genuinely is not there |
 | a `ds_store`/`.lock` file survives a crash | the lock is released by the OS at process death; delete the file only while no owner is running |
 | `scarica` fails offline | set `DDBB_BIN`, or build with `make mcp_server` |

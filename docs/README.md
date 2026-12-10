@@ -40,7 +40,7 @@ python -m ddbb --modo small call open     key=nota/prova
 The wire speaks English — verbs, arguments, payload keys and error sentences.
 The Italian names of 0.1 still work on input as aliases (`ricorda`, `cerca`,
 `apri`, and `chiave`/`valore` as arguments), but `tools/list` announces the
-English catalogue only; the two tables are in
+English catalogue only; the tables are in
 [wire.md](wire.md#migration-01--02).
 
 The client starts `mcp_server` on the file named by `--db` (default
