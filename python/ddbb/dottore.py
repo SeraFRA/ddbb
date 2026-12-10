@@ -42,7 +42,7 @@ OK, WARNING, FAULT = "ok", "warning", "fault"
 # mcp_server.c, which is not ours): both spellings are recognised, so the
 # doctor keeps saying "another owner, checks skipped" when the message
 # eventually moves to English too
-POSSEDUTO = ("posseduto", "owned")
+POSSEDUTO = "posseduto"
 
 
 def _eta(secondi: float) -> str:
@@ -184,7 +184,7 @@ def _controlla_vivo(c: Cliente) -> list[tuple[str, str, str]]:
     # "the server is old" at a new server, because it looked in tools/list for
     # verbs that by contract are not there.
     try:
-        carta = c.tool("encoding", key="doctor/probe")
+        carta = c.tool("encoding", key="doctor/sonda")
         ha_carta = isinstance(carta, dict) and "state" in carta
     except ErroreTool as e:
         ha_carta = False
@@ -258,12 +258,12 @@ def _controlla_vivo(c: Cliente) -> list[tuple[str, str, str]]:
         esiti.append((WARNING, "prefetcher",
                       f"balance {p.get('balance')} bytes: speculation costs "
                       f"more than it saves (hit_rate "
-                      f"{p.get('hit_rate') or 0:.2f}). The number is honest "
+                      f"{p.get('hit_rate', 0):.2f}). The number is honest "
                       "even when it disproves the idea: turn it off or "
                       "improve the prediction"))
     else:
         esiti.append((OK, "prefetcher",
-                      f"hit_rate {p.get('hit_rate') or 0:.2f}, balance "
+                      f"hit_rate {p.get('hit_rate', 0):.2f}, balance "
                       f"{p.get('balance')} bytes"))
     return esiti
 
@@ -305,7 +305,7 @@ def diagnosi(db: str | None, modo: str | None = None,
         # the NORMAL case of a connector: another process owns the db.
         # Distinct from the server that does not start for other reasons,
         # which is a fault.
-        if any(parola in testo for parola in POSSEDUTO):
+        if POSSEDUTO in testo:
             esiti.append((OK, "server",
                           "db owned by another process (normal): the checks "
                           "on the live db are skipped, and the lock falls "

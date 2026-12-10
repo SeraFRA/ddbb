@@ -11,8 +11,10 @@ MOTORE_MCP_MODO=trained      mcp_server memoria.db
 ```
 
 (`MOTORE_MCP_PROFILO` is the legacy name of the same switch; `=small` is still
-understood. A word the server does not know is not guessed: it falls back to
-`deterministic` and says so on stderr.) The choice is announced in
+understood. The 0.1 spellings `deterministico` and `addestrata` are still
+accepted on **input** too — the English one is what the server answers with. A
+word the server does not know is not guessed: it falls back to `deterministic`
+and says so on stderr.) The choice is announced in
 `initialize.serverInfo.mode`, so a client knows which contract it bought before
 its first call, and every `search` answer that names a mode repeats it — a log
 stays self-describing.

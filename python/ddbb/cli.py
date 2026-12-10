@@ -27,7 +27,7 @@ import sys
 from .binario import (VERSIONE, ErroreBinario, percorso_eseguibile,
                       scarica, trova_binario)
 from .cliente import (Cliente, ErroreTool, argomenti_da_pezzi,
-                      argomenti_tipizzati, servi)
+                      argomenti_tipizzati, servi, verbo_canonico)
 from .dottore import FAULT, diagnosi, render
 from .repl import render_carta, repl
 
@@ -73,13 +73,15 @@ def _argomenti(pezzi: list[str]) -> dict:
 
 
 def main(argv: list[str] | None = None) -> int:
-    resti = [ALIAS_OPZIONI.get(p, p)
-             for p in (sys.argv[1:] if argv is None else argv)]
+    resti = list(sys.argv[1:] if argv is None else argv)
     modo = None
     db = None
     tick = None
     while resti and resti[0].startswith("--"):
-        opzione = resti.pop(0)
+        # l'alias si traduce SOLO dove un'opzione puo' stare: un valore
+        # che vale esattamente "--forza" resta un valore
+        opzione = ALIAS_OPZIONI.get(resti[0], resti[0])
+        resti.pop(0)
         def valore() -> str:
             if not resti:
                 print(f"{opzione} wants a value", file=sys.stderr)
@@ -122,7 +124,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         if comando == "download":
-            print(scarica(forza="--force" in resti))
+            print(scarica(forza="--force" in resti or "--forza" in resti))
             return 0
 
         if comando == "serve":
@@ -173,8 +175,8 @@ def main(argv: list[str] | None = None) -> int:
             verbo = resti.pop(0)
             with Cliente(db=db, tick=tick, modo=modo) as c:
                 try:
-                    argomenti = argomenti_tipizzati(resti,
-                                                    c.schemi().get(verbo))
+                    argomenti = argomenti_tipizzati(
+                        resti, c.schemi().get(verbo_canonico(verbo)))
                 except ValueError as e:
                     print(f"{e}", file=sys.stderr)
                     return 2

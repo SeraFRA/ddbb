@@ -24,11 +24,15 @@ stdout — the contract with Vibe:
 
 ```json
 {"hook_specific_output":{"additional_context":
-  "memory prefetch (MAYBE, syntactic similarity): in-corso/prossima-sessione 0.38709677419354838 -- get <key> for the value"}}
+  "memory prefetch (MAYBE, syntactic similarity): in-corso/x 0.47, nota/y 0.15 -- get <key> for the value"}}
 ```
 
-The confidence is the raw share of the turn, printed as the engine computed it:
-a handle is a `MAYBE`, and rounding it would hide how weak the guess is.
+Two handles rounded, which is how a human reads such a line — and it is an
+**example, not a measurement**. The hook prints the similarity the engine
+computed, unrounded: a real line reads
+`in-corso/prossima-sessione 0.38709677419354838 -- get <key> for the value`
+(`jbuf_num`, `%.17g` for anything that is not round). A handle is a `MAYBE`, and
+the unrounded number is what actually arrives in the context.
 
 **Handles, never values.** The hint costs a line of context and names the keys;
 the model still spends one call to read a value. That is deliberate: injecting

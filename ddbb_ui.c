@@ -202,7 +202,7 @@ static int filo_stato(gateway_cliente_t *cl, size_t voci,
     size_t m_n = 0, c_n = 0;
     int    ok = 0;
 
-    if (!filo_chiama(cl, "metriche", "{}", &metriche, &m_n))
+    if (!filo_chiama(cl, "metrics", "{}", &metriche, &m_n))
         return 0;
     if (voci > 0) {
         /* l'intervallo: il range copre tutto lo spazio delle chiavi (il
@@ -213,12 +213,12 @@ static int filo_stato(gateway_cliente_t *cl, size_t voci,
             free(metriche);
             return 0;
         }
-        JBUF_LIT(&ar, "{\"da\":\"\",\"a\":\"");
+        JBUF_LIT(&ar, "{\"from\":\"\",\"to\":\"");
         jbuf_add(&ar, "\xff\xff\xff\xff", 4);
         JBUF_LIT(&ar, "\",\"k\":");
         jbuf_num(&ar, (double)(voci > UI_CHIAVI_MAX ? UI_CHIAVI_MAX : voci));
         JBUF_LIT(&ar, "}");
-        ok = filo_chiama(cl, "intervallo", ar.p, &chiavi, &c_n);
+        ok = filo_chiama(cl, "range", ar.p, &chiavi, &c_n);
         jbuf_libera(&ar);
         if (!ok) {
             free(metriche);

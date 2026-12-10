@@ -28,11 +28,14 @@ Anything else is `-32601 unknown method`. A request without an `id` is a
 correct answer, not a dropped message.
 
 The vocabulary is English: the verb names, the argument names, the payload keys
-and the error sentences. The names of 0.1 are still accepted **on input** — one
-table, resolved before anything else, so an old log replays and a remembered
-habit does not fail. The catalogue the model reads is English only, because in
-`small` every announced word is a token per turn. The tables are in
-[Migration 0.1 → 0.2](#migration-01--02) below.
+and the error sentences. The names **and the values** of 0.1 are still accepted
+**on input** — the names through one table, resolved before anything else, and
+the values that are inputs (`MOTORE_MCP_MODO`, `search`'s `mode`) through the
+same courtesy — so an old log replays and a remembered habit does not fail.
+What comes **back** is always the English spelling: the canonical value is the
+one the server answers with, not the one that was sent. The catalogue the model
+reads is English only, because in `small` every announced word is a token per
+turn. The tables are in [Migration 0.1 → 0.2](#migration-01--02) below.
 
 ### The greeting carries the promise
 
@@ -173,9 +176,10 @@ two words for one door.
 | `ricorda` | `remember` | write a key, small mode's writing verb |
 | `prefill` | `prefill` | the pack of the turn (service verb, unchanged) |
 
-Five English synonyms are accepted on input as well, for a model that writes
+Three English synonyms are accepted on input as well, for a model that writes
 before reading the catalogue: `find` → `search`, `read` → `open`, `write` →
-`put`, `store` → `put`, `look` → `peek`. They are not announced either.
+`put`. They are not announced either, and there are no others: a name that is
+neither in the catalogue nor in these tables is an unknown tool.
 
 ### Arguments
 
@@ -196,9 +200,12 @@ before reading the catalogue: `find` → `search`, `read` → `open`, `write` �
 | `nome` | `name` |
 
 `vicini`, the name 0.1 documentation gave to `describe`'s neighbour cap, is the
-one exception: the wire has always called it **`neighbours`** and there is no
-alias for `vicini`. An old payload that used it gets the teaching error naming
-`neighbours`.
+one exception, and what it gets is **not** a teaching error: it is not in the
+table above, and the server does not inspect the argument names it does not
+know, so a payload carrying `vicini` is **ignored** — `describe` answers with
+the default `neighbours: 8`. That is a declared limit, not a behaviour to rely
+on: the names that teach are the ones the verb reads (`key`, `byte_max`,
+`neighbours`), and anything else is silently left out.
 
 ### Payload keys and values
 
@@ -220,7 +227,8 @@ alias for `vicini`. An old payload that used it gets the teaching error naming
 | `omessi` | `omitted` | budgeted lists |
 | `totale`, `totali` | `total` | `describe`'s neighbours, `range` |
 | `prefisso`, `vicini` | `prefix`, `neighbours` | `describe`'s neighbours |
-| `voci` | `entries` / `matches` | `prefill`'s pack, `describe`'s names |
+| `voci` | `entries` | `prefill`'s pack, and the counter in `metrics` |
+| `trovate` | `matches` | the neighbours of `describe`, and `ask`, `search`, `range` |
 | `voci_dimenticate` | `entries_forgotten` | `forget` |
 | `stato`, `dove`, `nato`, `firma`, `arena_mille` | `state`, `region`, `born`, `signature`, `arena_per_mille` | `encoding` |
 | `giudicato`, `token`, `indice` | `judged`, `tokens`, `index` | `judge`, `forget` |
@@ -237,10 +245,14 @@ alias for `vicini`. An old payload that used it gets the teaching error naming
 | `guasto` | `fault` | `metrics` |
 | `modo_db` | `db_mode` | `search` |
 
-The values moved too: `encoding`'s `state` is `alive` / `absent` /
-`expired_unburied` (0.1: `viva` / `assente` / `scaduta_non_sepolta`), its
-`region` is `sorted` / `young` (0.1: `ordinata` / `giovane`); a db's mode is
-`deterministic` / `trained` / `small` (0.1: `deterministico` / `addestrata`,
-also the values `MOTORE_MCP_MODO` takes); and `search`'s `mode` argument is
-`exact` / `trained` (0.1: `esatta` / `addestrata`).
+The values moved too. `encoding`'s `state` is `alive` / `absent` /
+`expired_unburied` (0.1: `viva` / `assente` / `scaduta_non_sepolta`), and its
+`region` is `sorted` / `young` (0.1: `ordinata` / `giovane`): those two are
+answers only, so there is nothing to accept on input. Where a value *is* an
+input, the 0.1 spelling is accepted and the English one is what comes back: a
+db's mode is `deterministic` / `trained` / `small`, the values
+`MOTORE_MCP_MODO` takes — and it also takes the 0.1 words `deterministico` and
+`addestrata`; and `search`'s `mode` argument is `exact` / `trained`, and also
+takes `esatta` / `addestrata`. An old log replays, and the answer never echoes
+the old word.
 

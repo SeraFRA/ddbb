@@ -372,9 +372,9 @@ size_t ui_html_stato(const ui_stato_t *st, char *out, size_t cap)
     snprintf(num, sizeof num, "%zu", st->m.vive);
     html_carta(&w, "vive (dichiarate)", num, "il contatore dell'arena");
     snprintf(num, sizeof num, "%zu", st->m.voci);
-    html_carta(&w, "entries", num, "il derivato semantico");
+    html_carta(&w, "voci", num, "il derivato semantico");
     snprintf(num, sizeof num, "%.1f%%", spaz);
-    html_carta(&w, "garbage", num, "byte morti non compattati");
+    html_carta(&w, "spazzatura", num, "byte morti non compattati");
     snprintf(num, sizeof num, "%zu / %zu", st->m.entry + st->m.tomb,
              st->m.slot);
     html_carta(&w, "slot usati", num, "il fattore di carico dichiarato: 70%");
@@ -446,44 +446,44 @@ size_t ui_json_stato(const ui_stato_t *st, char *out, size_t cap)
     w_t w = { out, cap, 0, 0 };
     w_lit(&w, "{\"titolo\":\"");
     w_testo_json(&w, st->titolo, strlen(st->titolo));
-    w_lit(&w, "\",\"mode\":\"");
+    w_lit(&w, "\",\"modo\":\"");
     w_testo_json(&w, st->modo, strlen(st->modo));
     w_lit(&w, "\",\"fonte\":\"");
     w_testo_json(&w, st->fonte, strlen(st->fonte));
-    w_fmt(&w, "\",\"tick\":%lu,\"fault\":%s",
+    w_fmt(&w, "\",\"tick\":%lu,\"guasto\":%s",
           (unsigned long)st->m.tick, st->m.guasto ? "true" : "false");
-    w_fmt(&w, ",\"arena\":{\"used\":%zu,\"capacity\":%zu,"
-              "\"capacity_max\":%zu,\"garbage\":%zu}",
+    w_fmt(&w, ",\"arena\":{\"usato\":%zu,\"capacita\":%zu,"
+              "\"capacita_max\":%zu,\"spazzatura\":%zu}",
           st->m.usato, st->m.capacita, st->m.capacita_max, st->m.spazzatura);
-    w_fmt(&w, ",\"live\":{\"counted\":%zu,\"declared\":%zu,"
-              "\"coherent\":%s}", st->contate, st->m.vive,
+    w_fmt(&w, ",\"vive\":{\"contate\":%zu,\"dichiarate\":%zu,"
+              "\"coerente\":%s}", st->contate, st->m.vive,
           st->coerente ? "true" : "false");
-    w_fmt(&w, ",\"entries\":%zu", st->m.voci);
-    w_fmt(&w, ",\"slots\":{\"total\":%zu,\"entry\":%zu,\"tombstones\":%zu,"
+    w_fmt(&w, ",\"voci\":%zu", st->m.voci);
+    w_fmt(&w, ",\"slot\":{\"totale\":%zu,\"entry\":%zu,\"tomb\":%zu,"
               "\"load_factor_x10\":%zu}", st->m.slot, st->m.entry, st->m.tomb,
           st->m.load_factor_x10);
-    w_fmt(&w, ",\"bloom\":{\"bits\":%zu,\"probes_saved\":%llu}",
+    w_fmt(&w, ",\"bloom\":{\"bit\":%zu,\"sonde_risparmiate\":%llu}",
           st->m.bloom_m, (unsigned long long)st->m.sonde_risparmiate);
-    w_fmt(&w, ",\"time\":{\"expired_batch\":%llu}",
+    w_fmt(&w, ",\"tempo\":{\"scadute_batch\":%llu}",
           (unsigned long long)st->m.scadute_batch);
-    w_fmt(&w, ",\"order\":{\"sorted_until\":%zu,\"fence\":%zu}",
+    w_fmt(&w, ",\"ordine\":{\"fino\":%zu,\"recinto\":%zu}",
           st->m.ordinato_fino, st->m.recinto);
     if (st->n_chiavi > 0) {
-        w_fmt(&w, ",\"keys\":{\"mostrate\":%zu,\"total\":%zu,\"entries\":[",
+        w_fmt(&w, ",\"chiavi\":{\"mostrate\":%zu,\"totali\":%zu,\"voci\":[",
               st->n_chiavi, st->totali_chiavi);
         for (size_t i = 0; i < st->n_chiavi; i++) {
             const ui_voce_t *v = &st->chiavi[i];
             if (i)
                 w_byte(&w, ',');
-            w_lit(&w, "{\"key\":\"");
+            w_lit(&w, "{\"chiave\":\"");
             w_testo_json(&w, st->testi + v->off, v->chiave_len);
-            w_fmt(&w, "\",\"troncata\":%s,\"value_bytes\":",
+            w_fmt(&w, "\",\"troncata\":%s,\"valore_byte\":",
                   v->troncata ? "true" : "false");
             if (v->valore_byte == UI_VALORE_IGNOTO)
                 w_lit(&w, "null");
             else
                 w_fmt(&w, "%lu", (unsigned long)v->valore_byte);
-            w_fmt(&w, ",\"confidence\":%.3f}", v->confidenza);
+            w_fmt(&w, ",\"confidenza\":%.3f}", v->confidenza);
         }
         w_lit(&w, "]}");
     }

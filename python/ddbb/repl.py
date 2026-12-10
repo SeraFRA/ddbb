@@ -33,7 +33,8 @@ import json
 import sys
 from typing import Any
 
-from .cliente import Cliente, ErroreTool, argomenti_tipizzati
+from .cliente import (Cliente, ErroreTool, argomenti_tipizzati,
+                      verbo_canonico)
 
 BARRA = chr(92)
 
@@ -236,7 +237,8 @@ def repl(c: Cliente, db: str | None) -> int:
         parti = riga.split()
         verbo = parti[0]
         try:
-            argomenti = argomenti_tipizzati(parti[1:], schemi.get(verbo))
+            argomenti = argomenti_tipizzati(
+                parti[1:], schemi.get(verbo_canonico(verbo)))
         except ValueError as e:
             print(f"  {e}")
             continue

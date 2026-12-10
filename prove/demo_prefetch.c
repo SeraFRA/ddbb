@@ -459,7 +459,7 @@ int main(void)
     /* il file strappato: meta' JSON, spazzatura. Silenzio [P3] */
     FILE *f = fopen(staging, "wb");
     if (f) {
-        fputs("{\"gen\":\"turn-3\",\"handle\":99,\"entries\":[{\"k\":\"x",
+        fputs("{\"gen\":\"turn-3\",\"handle\":99,\"voci\":[{\"k\":\"x",
               f);
         fclose(f);
     }
@@ -959,7 +959,7 @@ int main(void)
         json_libera(r);
         snprintf(req, sizeof req,
                  "{\"jsonrpc\":\"2.0\",\"id\":10,\"method\":\"tools/call\","
-                 "\"params\":{\"name\":\"salva\",\"arguments\":"
+                 "\"params\":{\"name\":\"save\",\"arguments\":"
                  "{\"name\":\"banco12.db\"}}}");
         r = chiama(s3, req);
         json_libera(r);

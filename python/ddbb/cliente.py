@@ -34,6 +34,37 @@ MODI = {"deterministic": "deterministic", "trained": "trained",
         "small": "small",
         "deterministico": "deterministic", "addestrata": "trained"}
 
+#: The 0.1 names, on INPUT: verbs and arguments, one table each. The wire
+#: announces the English ones, and the client translates before it speaks --
+#: in both directions it matters. The verb, because the catalog is indexed by
+#: the canonical name (`schemi()[verbo]` would miss, and every argument would
+#: fall back to the honest guess); the arguments, because their TYPE comes
+#: from the catalog too, and `value=0123456789` without the schema comes back
+#: the number 123456789, which the server refuses. An alias is the same verb
+#: with another name, not a second path through the product.
+VERBI = {"cerca": "search", "chiedi": "ask", "sbircia": "peek",
+         "tutto_di": "describe", "intervallo": "range", "presente": "exists",
+         "del": "delete", "avanza": "advance", "salva": "save",
+         "metriche": "metrics", "come_vive": "encoding",
+         "dimentica": "forget", "giudica": "judge", "apri": "open",
+         "ricorda": "remember"}
+
+ARGOMENTI = {"chiave": "key", "chiavi": "keys", "valore": "value",
+             "valore_max": "value_max", "con_valori": "with_values",
+             "da": "from", "a": "to", "adesso": "now", "traccia": "trace",
+             "risolvi": "resolve", "utile": "useful", "modo": "mode",
+             "nome": "name"}
+
+
+def verbo_canonico(nome: str) -> str:
+    """The name the wire announces, from either spelling."""
+    return VERBI.get(nome, nome)
+
+
+def argomento_canonico(nome: str) -> str:
+    """The name the schema declares, from either spelling."""
+    return ARGOMENTI.get(nome, nome)
+
 
 class ErroreTool(RuntimeError):
     """The server answered `isError`: its message is the explanation."""
@@ -135,9 +166,15 @@ class Cliente:
         The layer answers with the payload inside `content[0].text` [M2]:
         here it is reopened once, and if the server declared `isError` an
         `ErroreTool` is raised with its message.
+
+        The 0.1 spelling of the verb and of the arguments is translated here,
+        once: whoever writes `cerca` or `chiave=` reaches the same verb, on
+        the canonical path, and the server sees only one name.
         """
+        nome = verbo_canonico(nome)
+        argomenti = {argomento_canonico(k): v for k, v in argomenti.items()}
         risultato = self.chiama("tools/call", {"name": nome,
-                                               "arguments": argomenti})
+                                              "arguments": argomenti})
         testi = [c.get("text", "") for c in (risultato or {}).get("content",
                                                                  [])]
         testo = "".join(testi)
@@ -263,6 +300,9 @@ def argomenti_tipizzati(pezzi: list[str],
         if "=" not in pezzo:
             raise ValueError(f"argument '{pezzo}': I need key=value")
         k, v = pezzo.split("=", 1)
+        # [M21] the 0.1 argument name reaches the same declaration: without
+        # this, `valore=0123456789` finds no schema and comes back an integer
+        k = argomento_canonico(k)
         tipo = (proprieta.get(k) or {}).get("type")
         if tipo == "string":
             fuori[k] = v

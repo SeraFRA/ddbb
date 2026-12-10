@@ -105,7 +105,7 @@
  *   GATE [M21] gli alias: il canonico e' il nome inglese, e i nomi
  *              (search/cerca, open/apri), con la risposta IDENTICA byte
  *              per byte; un alias che porta a un verbo escluso eredita
- *              l'errore che insegna (write -> ricorda in small); un
+ *              l'errore che insegna (write -> remember in small); un
  *              nome inglese inventato resta -32602; tools/list non
  *              annuncia nessun alias (tre voci in small, sempre tre)
  *   GATE [M23] il nome del salva: senza `nome` scrive il file che il
@@ -652,7 +652,7 @@ int main(void)
     printf("[M2] intervallo u00100..u00199: batch + totale...\n");
     {
         jval_t *p = tool(s, "range",
-                         "{\"da\":\"u00100\",\"a\":\"u00199\",\"k\":32}");
+                         "{\"from\":\"u00100\",\"to\":\"u00199\",\"k\":32}");
         int valido = 0;
         double totali = json_num(json_get(p, "total"), &valido);
         const jval_t *trovate = json_get(p, "matches");
@@ -768,14 +768,14 @@ int main(void)
         jval_t *p = tool(s, "put",
                          "{\"key\":\"tmp-x\",\"value\":\"via\"}");
         json_libera(p);
-        p = tool(s, "del", "{\"key\":\"tmp-x\"}");
+        p = tool(s, "delete", "{\"key\":\"tmp-x\"}");
         if (!e_vero(p, "deleted")) {
             fprintf(stderr, "GATE ROTTO: del non ha cancellato\n");
             return 1;
         }
         json_libera(p);
         int ie = 0;
-        p = tool_e(s, "del", "{\"key\":\"tmp-x\"}", &ie);
+        p = tool_e(s, "delete", "{\"key\":\"tmp-x\"}", &ie);
         int valido = 0;
         double cod = json_num(json_get(p, "code"), &valido);
         if (!ie || !valido || cod != (double)MOTORE_ERR_MANCA) {
@@ -802,7 +802,7 @@ int main(void)
             { "ask",
               "{\"query\":\"sporca\",\"k\":-2}" },
             { "range",
-              "{\"da\":\"a\",\"a\":\"z\",\"k\":1.5}" },
+              "{\"from\":\"a\",\"to\":\"z\",\"k\":1.5}" },
         };
         size_t rifiutati = 0;
         for (size_t i = 0; i < sizeof casi / sizeof casi[0]; i++) {
@@ -839,7 +839,7 @@ int main(void)
         json_libera(p);
         /* e la sana si riporta via: [M7] dopo difende il conto ESATTO
          * delle vive e una chiave in piu' lo farebbe urlare */
-        p = tool(s, "del", "{\"key\":\"sana\"}");
+        p = tool(s, "delete", "{\"key\":\"sana\"}");
         if (!e_vero(p, "deleted")) {
             fprintf(stderr, "GATE [M10] ROTTO: la sana non si pulisce\n");
             return 1;
@@ -1166,13 +1166,13 @@ int main(void)
         }
         printf("     budget largo: identico a oggi (%d %s, valori"
                " interi, zero omissioni)\n",
-               (int)n2, n2 == 1 ? "voce" : "entries");
+               (int)n2, n2 == 1 ? "voce" : "voci");
         json_libera(p);
 
         /* intervallo col budget: il totale c'e' ancora, il batch si
          * adatta e le omissioni si contano */
         p = tool_misurato(s, "range",
-                "{\"da\":\"u00100\",\"a\":\"u00199\",\"k\":32,"
+                "{\"from\":\"u00100\",\"to\":\"u00199\",\"k\":32,"
                 "\"byte_max\":600}",
                 &ie, &plen);
         if (ie) {
@@ -1206,11 +1206,11 @@ int main(void)
 
         /* e col budget largo l'intervallo resta quello di sempre */
         rif = tool(s, "range",
-                   "{\"da\":\"u00100\",\"a\":\"u00199\",\"k\":32}");
+                   "{\"from\":\"u00100\",\"to\":\"u00199\",\"k\":32}");
         size_t nr = json_get(rif, "matches")->n;
         json_libera(rif);
         p = tool_misurato(s, "range",
-                "{\"da\":\"u00100\",\"a\":\"u00199\",\"k\":32,"
+                "{\"from\":\"u00100\",\"to\":\"u00199\",\"k\":32,"
                 "\"byte_max\":1048576}",
                 &ie, &plen);
         om = json_num(json_get(p, "omitted"), &valido);
@@ -1225,7 +1225,7 @@ int main(void)
                " (%zu voci, zero omissioni)\n", nr);
 
         /* il banco lascia il db come l'ha trovato */
-        p = tool(s, "del", "{\"key\":\"cap15/grande\"}");
+        p = tool(s, "delete", "{\"key\":\"cap15/grande\"}");
         if (!e_vero(p, "deleted")) {
             fprintf(stderr, "GATE ROTTO: la pulizia del valore grande\n");
             return 1;
@@ -1425,7 +1425,7 @@ int main(void)
         for (int i = 0; i < 5; i++) {
             char args[96];
             snprintf(args, sizeof args, "{\"key\":\"%s\"}", pulizia[i]);
-            p = tool_e(s, "del", args, &ie);
+            p = tool_e(s, "delete", args, &ie);
             json_libera(p);
             if (ie) {
                 fprintf(stderr, "GATE [M15] ROTTO: la pulizia di %s\n",
@@ -1694,7 +1694,7 @@ int main(void)
         {
             const char *req =
                 "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\","
-                "\"params\":{\"name\":\"cerca\",\"arguments\":"
+                "\"params\":{\"name\":\"search\",\"arguments\":"
                 "{\"query\":\"password\"}}}";
             char *r1 = grezzo(s, req, NULL);
             char *r2 = grezzo(s, req, NULL);
@@ -1714,7 +1714,7 @@ int main(void)
         for (size_t i = 0; i < sizeof seed / sizeof seed[0]; i++) {
             char args[96];
             snprintf(args, sizeof args, "{\"key\":\"%s\"}", seed[i][0]);
-            jval_t *p = tool_e(s, "del", args, &ie);
+            jval_t *p = tool_e(s, "delete", args, &ie);
             json_libera(p);
             if (ie) {
                 fprintf(stderr, "GATE [M16] ROTTO: la pulizia di %s\n",
@@ -1846,7 +1846,14 @@ int main(void)
             }
             size_t el = 0;
             const char *err = json_str(json_get(p, "error"), &el);
-            if (!err || !strstr(err, esclusi[i].verbo)) {
+            /* l'ago e' la FRASE intera, non le lettere del verbo: `ask`
+             * e `get` sono tre lettere e combacerebbero per caso dentro
+             * un'altra parola — il verbo deve stare fra gli apici della
+             * frase che insegna, o il gate non prova niente */
+            char ago[96];
+            snprintf(ago, sizeof ago, "the verb '%s' is not served",
+                     esclusi[i].verbo);
+            if (!err || !strstr(err, ago)) {
                 fprintf(stderr, "GATE [M17] ROTTO: l'errore di \"%s\" non"
                                 " nomina il verbo chiesto\n",
                         esclusi[i].verbo);
@@ -1854,8 +1861,11 @@ int main(void)
             }
             if (esclusi[i].gemello) {
                 const char *sug = json_str(json_get(p, "hint"), &el);
+                char ago_gemello[64];
+                snprintf(ago_gemello, sizeof ago_gemello, "use '%s'",
+                         esclusi[i].gemello);
                 if (!sug || strcmp(sug, esclusi[i].gemello) != 0 ||
-                        !strstr(err, esclusi[i].gemello)) {
+                        !strstr(err, ago_gemello)) {
                     fprintf(stderr, "GATE [M17] ROTTO: l'errore di \"%s\""
                                     " non rimanda a \"%s\"\n",
                             esclusi[i].verbo, esclusi[i].gemello);
@@ -2143,7 +2153,7 @@ int main(void)
             char argd[128];
             snprintf(argd, sizeof argd, "{\"key\":\"%s\"}",
                      fix[i].chiave);
-            pp = tool_e(sp, "del", argd, &ie);
+            pp = tool_e(sp, "delete", argd, &ie);
             json_libera(pp);
             if (ie) {
                 fprintf(stderr, "GATE [M18] ROTTO: la del di %s\n",
@@ -2267,7 +2277,7 @@ int main(void)
                 return 1;
             }
         }
-        jval_t *p = tool_e(sm, "del", "{\"key\":\"m19/chiave-1\"}", &ie);
+        jval_t *p = tool_e(sm, "delete", "{\"key\":\"m19/chiave-1\"}", &ie);
         json_libera(p);
         if (ie) {
             fprintf(stderr, "GATE [M19] ROTTO: la del\n");
@@ -3265,7 +3275,7 @@ int main(void)
             char args[256];
             int ie = 0;
             snprintf(args, sizeof args, "{\"key\":\"%s\"}", scena[i][0]);
-            jval_t *p = tool_e(s, "del", args, &ie);
+            jval_t *p = tool_e(s, "delete", args, &ie);
             json_libera(p);
             if (ie) {
                 fprintf(stderr, "GATE [S] ROTTO: la pulizia di %s\n",
@@ -3365,7 +3375,7 @@ int main(void)
                 char args[128];
                 snprintf(args, sizeof args,
                          "{\"key\":\"prodotti/%s-%s\"}", fam[f], var[v]);
-                jval_t *p = tool_e(s, "del", args, &ie);
+                jval_t *p = tool_e(s, "delete", args, &ie);
                 json_libera(p);
                 if (ie) {
                     fprintf(stderr, "GATE [S6] ROTTO: la pulizia\n");
@@ -3451,7 +3461,7 @@ int main(void)
             genera_sostituzione(refuso, sizeof refuso, originale, 1);
             snprintf(reqs[i], 256,
                      "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\","
-                     "\"params\":{\"name\":\"chiedi\",\"arguments\":"
+                     "\"params\":{\"name\":\"ask\",\"arguments\":"
                      "{\"query\":\"%s\",\"k\":8}}}", refuso);
         }
         double *camp = malloc(n * sizeof *camp);
@@ -3494,7 +3504,7 @@ int main(void)
             if (!reqs[i]) { fprintf(stderr, "memoria\n"); return 1; }
             size_t pos = (size_t)snprintf(reqs[i], 2048,
                     "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\","
-                    "\"params\":{\"name\":\"presente\",\"arguments\":"
+                    "\"params\":{\"name\":\"exists\",\"arguments\":"
                     "{\"keys\":[");
             for (int c = 0; c < 64; c++)
                 pos += (size_t)snprintf(reqs[i] + pos, 2048 - pos,
@@ -3542,8 +3552,8 @@ int main(void)
             uint32_t da = prng() % (N_CHIAVI - 100);
             snprintf(reqs[i], 256,
                      "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\","
-                     "\"params\":{\"name\":\"intervallo\",\"arguments\":"
-                     "{\"da\":\"u%05u\",\"a\":\"u%05u\",\"k\":32}}}",
+                     "\"params\":{\"name\":\"range\",\"arguments\":"
+                     "{\"from\":\"u%05u\",\"to\":\"u%05u\",\"k\":32}}}",
                      da, da + 99);
         }
         double *camp = malloc(n * sizeof *camp);
@@ -3590,7 +3600,7 @@ int main(void)
             if (!reqs[i]) { fprintf(stderr, "memoria\n"); return 1; }
             snprintf(reqs[i], 256,
                      "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\","
-                     "\"params\":{\"name\":\"cerca\",\"arguments\":"
+                     "\"params\":{\"name\":\"search\",\"arguments\":"
                      "{\"query\":\"u%04u\",\"k\":5}}}",
                      (unsigned)(prng() % 1000));
         }
@@ -4151,7 +4161,7 @@ int main(void)
         printf("     assente: stato dichiarato, e nessun byte inventato\n");
 
         /* cancellata: nessuna resurrezione, la carta dice assente */
-        p = tool(sc, "del", "{\"key\":\"carta/ttl\"}");
+        p = tool(sc, "delete", "{\"key\":\"carta/ttl\"}");
         json_libera(p);
         c = tool(sc, "encoding", "{\"key\":\"carta/ttl\"}");
         stato = json_str(json_get(c, "state"), &sl);
