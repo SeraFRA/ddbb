@@ -64,7 +64,13 @@ static int leggi_riga(char **buf, size_t *cap, size_t *len)
 
 int main(int argc, char **argv)
 {
-    uint32_t adesso = 0;
+    /* [I8] il server parte a tick 1, e non e' un dettaglio: 0 e' la
+     * sentinella di "per sempre" nella scadenza (motore_scadenza), e una
+     * sentinella vale solo se il valore non e' raggiungibile dall'altra
+     * parte. Partendo a 0 la prima put nasceva a 0 e la carta di una
+     * chiave mostrava nato 0 con scadenza 0 - due significati sullo
+     * stesso numero (trovato dal gate di come_vive, 6-12). */
+    uint32_t adesso = 1;
     if (argc >= 3) {
         unsigned long t = strtoul(argv[2], NULL, 10);
         if (t > 4294967295ul) {

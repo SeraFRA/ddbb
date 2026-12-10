@@ -27,7 +27,10 @@
 
 int main(int argc, char **argv)
 {
-    uint32_t adesso = 0;
+    /* [I8] il custode parte a tick 1 come il guscio stdio: 0 resta la
+     * sentinella di "per sempre" nella scadenza, e una sentinella vale
+     * solo se nessuno la abita (vedi mcp_stdio.c). */
+    uint32_t adesso = 1;
     if (argc >= 3) {
         unsigned long t = strtoul(argv[2], NULL, 10);
         if (t > 4294967295ul) {

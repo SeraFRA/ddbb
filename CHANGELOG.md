@@ -14,6 +14,17 @@ mai quella di un LLM.
 
 ## [Unreleased]
 
+- **Il server parte a tick 1, come il contratto diceva gia'** (6-12).
+  `motore_scadenza` usa 0 come sentinella di "per sempre", e la sua
+  giustificazione scritta era "il server parte a tick 1, quindi lo 0 non
+  e' un tick raggiungibile". Non era vero: `mcp_stdio` e `mcp_gateway`
+  partivano da 0, e la prima put nasceva a 0 — cosi' la carta di una
+  chiave (`come_vive`) mostrava `nato: 0` e `scadenza: 0`, due significati
+  sullo stesso numero. Ora i due gusci partono a 1 (il motore non cambia:
+  chi chiama in process sceglie il suo tick). Il gate sta dove parla il
+  binario vero: `python/prova_fumo.py` verifica `nato >= 1`, `tick >= 1`
+  e `scadenza 0` con `ttl 0`.
+
 - **`come_vive`: la carta d'identita' di una chiave** (6-12). L'analogo di
   `OBJECT ENCODING` per un motore che non ha encoding ma ha un record:
   stato (`viva` | `assente` | `scaduta_non_sepolta`), dove sta il record
