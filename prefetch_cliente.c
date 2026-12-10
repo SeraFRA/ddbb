@@ -48,14 +48,14 @@ static size_t pagina(gateway_cliente_t *cl, const char *da, size_t da_n,
     if (jbuf_init(&req) != 0)
         return 0;
     /* la virgoletta di apertura la scrive il LITERALE, non il testo:
-     * con il cursore vuoto jbuf_testo non emette NULLA, e "da": senza
+     * con il cursore vuoto jbuf_testo non emette NULLA, e "from": senza
      * la sua stringa e' JSON rotto — il primo giro del cammino moriva
      * di -32700 (fail-open: niente predizioni, il bug invisibile). */
     JBUF_LIT(&req, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":"
-                   "\"tools/call\",\"params\":{\"name\":\"intervallo\","
-                   "\"arguments\":{\"da\":\"");
+                   "\"tools/call\",\"params\":{\"name\":\"range\","
+                   "\"arguments\":{\"from\":\"");
     jbuf_testo(&req, da, da_n);
-    JBUF_LIT(&req, "\",\"a\":\"");
+    JBUF_LIT(&req, "\",\"to\":\"");
     jbuf_testo(&req, "\xff\xff\xff\xff", 4);
     JBUF_LIT(&req, "\",\"k\":");
     jbuf_num(&req, (double)PAGINA_K);
@@ -95,7 +95,7 @@ static size_t pagina(gateway_cliente_t *cl, const char *da, size_t da_n,
     json_libera(busta);
     if (!dentro)
         return 0;
-    const jval_t *trovate = json_get(dentro, "trovate");
+    const jval_t *trovate = json_get(dentro, "matches");
     if (!trovate || trovate->tipo != J_ARR) {
         json_libera(dentro);
         return 0;
@@ -104,7 +104,7 @@ static size_t pagina(gateway_cliente_t *cl, const char *da, size_t da_n,
     size_t n = 0;
     for (size_t i = 0; i < trovate->n && n < cap_voci; i++) {
         size_t kl = 0;
-        const char *k = json_str(json_get(trovate->figli[i], "chiave"),
+        const char *k = json_str(json_get(trovate->figli[i], "key"),
                                  &kl);
         if (!k || kl == 0)
             continue;
