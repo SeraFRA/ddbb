@@ -30,16 +30,16 @@ the value**. On load:
 - the declared count at offset 8 is a declaration, not a measurement: the
   loader trusts the records it validated and reports the difference.
 
-The snapshot is **compacted by construction**: `salva` compacts first, so a
+The snapshot is **compacted by construction**: `save` compacts first, so a
 snapshot never contains garbage or tombstones. That is why the file is smaller
 than the arena after a session full of overwrites.
 
 ## Atomic save: tmp + rename
 
-`salva` composes `<nome>.tmp`, writes the whole snapshot, flushes, `fsync`s,
-closes, and then **renames it over** `<nome>`. Rename is atomic within a
+`save` composes `<name>.tmp`, writes the whole snapshot, flushes, `fsync`s,
+closes, and then **renames it over** `<name>`. Rename is atomic within a
 directory, so a reader sees either the whole old file or the whole new one —
-never half a save. A crash in the middle leaves `<nome>.tmp` behind, which the
+never half a save. A crash in the middle leaves `<name>.tmp` behind, which the
 next save overwrites; it costs disk, never correctness.
 
 ## The WAL: what the snapshot would have lost
@@ -88,7 +88,7 @@ sitting in the process buffer — durability that lies. The cost is measured at
    snapshot at a tick *above* the log's records, replayed TTLs get longer than
    they should. The fix (a tick stored inside `PDB1`, format v2 with a
    back-compatible loader) is in the obituary, not in the code.
-5. **Truncate after the snapshot, never before.** `salva` truncates the log,
+5. **Truncate after the snapshot, never before.** `save` truncates the log,
    so the log only ever spans two snapshots. A crash between snapshot and
    truncation replays the last batch again — idempotent with a frozen clock.
    The opposite order would drop a batch that the old snapshot does not
@@ -97,7 +97,7 @@ sitting in the process buffer — durability that lies. The cost is measured at
 
 One writer, no group commit: batching 32 records amortises the `fsync` about
 30×, but at an agent's pace that batch never fills in a whole session, so it
-would degenerate into "fsync only at `salva`" — i.e. not a WAL. The number, not
+would degenerate into "fsync only at `save`" — i.e. not a WAL. The number, not
 the taste, closed that option.
 
 ## What a crash actually costs

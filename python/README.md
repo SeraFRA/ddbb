@@ -14,7 +14,7 @@ python -m ddbb                  # il REPL (da solo, con un terminale)
 python -m ddbb key nota/prova   # come vive quella chiave: la sua carta
 python -m ddbb doctor           # la diagnosi: cosa e' rotto, e perche'
 python -m ddbb --modo small tools
-python -m ddbb --db memoria.db call cerca query=aws k=3
+python -m ddbb --db memoria.db call search query=aws k=3
 ```
 
 ## Il REPL, e la carta di una chiave
@@ -24,19 +24,19 @@ chiesti al server (non a una lista scritta a mano) e l'errore che insegna
 stampato **intero**. Dentro:
 
 ```
-ddbb[deterministico memoria.db]> put chiave=nota/alfa valore=0123456789
-ddbb[deterministico memoria.db]> \encoding nota/alfa
-ddbb[deterministico memoria.db]> \verbi
-ddbb[deterministico memoria.db]> \stat
-ddbb[deterministico memoria.db]> \q
+ddbb[deterministic memoria.db]> put key=nota/alfa value=0123456789
+ddbb[deterministic memoria.db]> \encoding nota/alfa
+ddbb[deterministic memoria.db]> \verbi
+ddbb[deterministic memoria.db]> \stat
+ddbb[deterministic memoria.db]> \q
 ```
 
 Due dettagli che sono il punto, non decorazione:
 
-- **i tipi degli argomenti vengono dal catalogo**: `valore=42` resta la
+- **i tipi degli argomenti vengono dal catalogo**: `value=42` resta la
   stringa `"42"` dove lo schema dice stringa, e diventa intero solo dove il
   server dichiara intero. Prima un'euristica del client trasformava
-  `valore=0123456789` nel numero `123456789`, e il server lo rifiutava per
+  `value=0123456789` nel numero `123456789`, e il server lo rifiutava per
   colpa del client;
 - **si legge da stdin**, quindi il REPL funziona anche senza terminale:
   `printf '\verbi\n' | python -m ddbb` e' un test e anche un uso.
@@ -45,7 +45,7 @@ Due dettagli che sono il punto, non decorazione:
 stato, regione, ttl e scadenza, byte veri (`header + chiave + valore`), byte
 del derivato semantico, quota d'arena, cosa direbbe il bloom. E' l'equivalente
 dell'`OBJECT ENCODING` di Redis, e il payload che legge e' il verbo
-`come_vive`.
+`encoding`.
 
 In Python:
 
@@ -54,21 +54,21 @@ from ddbb import Cliente
 
 with Cliente(db="memoria.db", modo="small") as c:
     print(c.modo)                       # il modo dichiarato nel saluto
-    print(c.catalogo())                 # ['cerca', 'apri', 'ricorda']
-    c.tool("ricorda", chiave="nota/prova", valore="ciao")
-    print(c.tool("cerca", query="prova"))
+    print(c.catalogo())                 # ['search', 'open', 'remember']
+    c.tool("remember", key="nota/prova", value="ciao")
+    print(c.tool("search", query="prova"))
 ```
 
 ## Il dottore
 
 `python -m ddbb --db memoria.db doctor` non misura: **diagnostica**. Tre
-verdetti soli (`ok`, `attenzione`, `guasto`), ogni soglia scritta accanto, e
-`exit 1` se c'e' almeno un guasto - cosi' la CI puo' usarlo come gate.
+verdetti soli (`ok`, `warning`, `fault`), ogni soglia scritta accanto, e
+`exit 1` se c'e' almeno un fault - cosi' la CI puo' usarlo come gate.
 
 I due controlli che contano sono quelli che ci hanno morso davvero:
 
 - **snapshot vuoto con WAL pieno**: le chiavi vivono solo nel log, e chi legge
-  lo snapshot (il prefetcher) non le vede. Il rimedio sta nel referto: `salva`;
+  lo snapshot (il prefetcher) non le vede. Il rimedio sta nel referto: `save`;
 - **hook muto**: nessuna predizione parcheggiata da piu' di 24 ore. Un
   fail-open non si annuncia da solo, e il dottore e' il "sono vivo?" che
   mancava.
@@ -79,7 +79,7 @@ cercati in `tools/list` - non ci sono per contratto [M18], e la prima versione
 del dottore gridava "il server e' vecchio" contro un server nuovo.
 
 Un db posseduto da un altro processo (il caso normale di un connettore) non e'
-un guasto: i controlli sul vivo si saltano, e il referto lo dice.
+un fault: i controlli sul vivo si saltano, e il referto lo dice.
 
 ## Il binario: tre porte e nessun segreto
 
@@ -106,6 +106,6 @@ sorgenti.
   trovano, e nessun addestramento li inventa;
 - il motore tiene fino a 65536 chiavi vive: e' una memoria di lavoro, non
   un magazzino;
-- il modo del db (`deterministico`, `addestrata`, `small`) si sceglie per
+- il modo del db (`deterministic`, `trained`, `small`) si sceglie per
   **processo**, non per chiave;
 - un refuso di un carattere, non due.

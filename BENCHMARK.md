@@ -124,7 +124,7 @@ made the **second hop**. The 1.5B searched 57 times and opened the found key
 namespace-less key 31 times and got 31 `null`s.
 
 So the search now carries the value of its first hits, and opening resolves the
-forgotten namespace by itself, declaring it (`risolto_da`, `confidenza`) and
+forgotten namespace by itself, declaring it (`resolved_from`, `confidence`) and
 staying `null` below threshold — silence rather than invention. Contract `[S8]`.
 
 The counterfactual was measured before the fix and called it: the right answer
@@ -133,9 +133,10 @@ already sat in the **first** search hit in 13/48 runs (0.5B), 38/48 (1.5B),
 samples.
 
 One thing the fix did not cure: the 3B still passes an argument the small
-profile does not accept (`modo: "addestrata"`), 49 times out of 126 calls. The
-teaching error names the reason and it retried — it scores 85.4% while doing
-it. A model fighting the catalog is a real cost, and it is in the numbers.
+profile does not accept (`mode: "trained"`, recorded as `modo: "addestrata"` in
+the 0.1 transcripts), 49 times out of 126 calls. The teaching error names the
+reason and it retried — it scores 85.4% while doing it. A model fighting the
+catalog is a real cost, and it is in the numbers.
 
 ---
 
@@ -221,19 +222,19 @@ an artefact before it measured the pack — is in
 The pack is not the only lesson from the same runs. Two more, both about the
 catalogue:
 
-- **One verb does not hold `[S10]`.** `cerca` carries the value already, and yet
-  the 0.5B drops from 88 to 38 solved tasks without `apri`: a catalog is a
+- **One verb does not hold `[S10]`.** `search` carries the value already, and yet
+  the 0.5B drops from 88 to 38 solved tasks without `open`: a catalog is a
   ladder, not a weight.
 - **A profile must not advertise what it does not have `[S9]`.** In phase 4 the
-  3B asked for `modo: "addestrata"` **49 times out of 126 calls** while the
+  3B asked for `mode: "trained"` **49 times out of 126 calls** while the
   schema advertised it. After `[S9]` removed the argument from the small face,
   the wasted requests fell from 49 to 0 and its calls from 126 to 60.
 
-The budget knobs follow the same rule: `valore_max: 0` means "no value" while
+The budget knobs follow the same rule: `value_max: 0` means "no value" while
 `byte_max: 0` means "no limit" — two opposite polarities in one schema are a
 footgun, not a knob, and a model did send that `0`. In `small` the budget is the
-layer's decision: a fixed **128-byte ceiling**, always declared (`byte_totali`
-and `troncato` are never omitted).
+layer's decision: a fixed **128-byte ceiling**, always declared (`total_bytes`
+and `truncated` are never omitted).
 
 ---
 
@@ -266,7 +267,7 @@ yourself.
 
 | measured | the number |
 |---|---|
-| tool calls | 3,307, of which **331 are memory calls (10.0%)**: `put` 115, `salva` 83, `get` 74, `del` 21 |
+| tool calls | 3,307, of which **331 are memory calls (10.0%)**: `put` 115, `save` 83, `get` 74, `delete` 21 |
 | the whiteboard at the end | **30 live entries, 51,287 bytes**; median 1,759 B, largest 3,038 B |
 | two sources agreeing | the log counts 50 keys written, 20 deleted, 30 alive; `audit` says 30 alive, 30 declared, coherent |
 | **the dominant use case** | **one key rewritten 32 times**: `in-corso/prossima-sessione`, the "where I left off" note, 1,177 bytes |
@@ -275,7 +276,7 @@ yourself.
 The most frequent use of ddbb is not a knowledge base. It is **the handover
 note**: one short entry kept current and read at every re-entry, plus findings
 that are read once and **killed explicitly** when they enter the repo (20 of 50
-keys died that way — that is why `del` is in the contract).
+keys died that way — that is why `delete` is in the contract).
 
 Two contracts came out of that loop, each with its gate: `[S8]` (the search
 answers with the value, the open resolves the key) and `[S9]` (the small

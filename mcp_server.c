@@ -2174,7 +2174,7 @@ static int tool_prefill(mcp_t *s, const jval_t *arg, jbuf_t *out)
         return 1;
     double bd = 0;
     if (arg_intero(out, arg, "byte_max",
-                   "un intero 0..4096 (0 = nessun limite)",
+                   "an integer 0..4096 (0 = no limit)",
                    0.0, (double)PREFILL_BYTE_MAX, 0,
                    (double)PREFILL_BYTE_DEF, &bd) != 0)
         return 1;
@@ -3307,7 +3307,7 @@ static const gemello_t GEMELLI[] = {
      * MENTRE c'era — l'insegnamento valeva in una direzione sola. I due
      * verbi che esistono solo nel modo small hanno qui il loro gemello */
     { "remember",   "put",     "writes key, value and ttl" },
-    { "open",       "get",     "the exact value (peek for the preview)" },
+    { "open",       "get",     "the exact value; peek for the preview" },
     { "delete",     NULL,      NULL },
     { "advance",    NULL,      NULL },
     { "audit",      NULL,      NULL },
