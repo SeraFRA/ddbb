@@ -42,10 +42,10 @@ python -m ddbb validate                 # the binary answers: ping + verb list
 python -m ddbb                          # the REPL: write, look, ask why
 python -m ddbb --db memoria.db key nota/prova   # how a key lives: its card
 python -m ddbb --db memoria.db doctor          # what is broken, and why
-python -m ddbb --modo small tools       # what a small model actually sees: 3 verbs
+python -m ddbb --mode small tools       # what a small model actually sees: 3 verbs
 # the small profile's two verbs: write a note, read it back
-python -m ddbb --modo small --db memoria.db call remember key=nota/prova value="prima nota"
-python -m ddbb --modo small --db memoria.db call open key=nota/prova
+python -m ddbb --mode small --db memoria.db call remember key=nota/prova value="prima nota"
+python -m ddbb --mode small --db memoria.db call open key=nota/prova
 ```
 
 The first `--db memoria.db` creates the file: an absent path is a new database,
@@ -138,7 +138,7 @@ pip install ./python && python -m ddbb validate
 make mcp_server
 ```
 
-`python -m ddbb scarica` fetches the right asset and checks it against
+`python -m ddbb download` fetches the right asset and checks it against
 `SHA256SUMS-0.1.1.txt`: no wheel carries a binary blob, because a blob nobody
 recompiles is a blob that rots.
 

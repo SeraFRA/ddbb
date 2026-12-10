@@ -1,10 +1,10 @@
 """ddbb.cli - the command line, for whoever does not want to write Python.
 
-    python -m ddbb dove                       # which binary am I using
-    python -m ddbb scarica                    # the release attachment
-    python -m ddbb --modo small tools         # the verbs of that mode
+    python -m ddbb where                      # which binary am I using
+    python -m ddbb download                   # the release attachment
+    python -m ddbb --mode small tools         # the verbs of that mode
     python -m ddbb --db memoria.db call search query=aws k=3
-    python -m ddbb serve --db memoria.db --modo trained
+    python -m ddbb serve --db memoria.db --mode trained
 
 `call` prints the JSON payload exactly as the server gave it: no make-up
 that hides a field (who reads it must see `total_bytes`, `truncated`,
@@ -13,6 +13,10 @@ that hides a field (who reads it must see `total_bytes`, `truncated`,
 The arguments of the verbs are written `key=value`. The value is
 interpreted: `true`/`false` become booleans, an integer becomes an integer,
 the rest stays a string. Whoever needs real JSON passes `--json`.
+
+The names of the commands and of the options are English, like the wire;
+the 0.1 Italian spellings (`dove`, `scarica`, `--modo`, `--forza`) are
+translated on the way in and keep working - an old habit is not an error.
 """
 
 from __future__ import annotations
@@ -29,24 +33,30 @@ from .repl import render_carta, repl
 
 USO = """ddbb %s - the external memory, from the command line
 
-  ddbb [--modo M] [--db FILE] [--tick N] COMMAND [ARGUMENTS]
+  ddbb [--mode M] [--db FILE] [--tick N] COMMAND [ARGUMENTS]
 
 commands:
   repl                      the interactive prompt (also: `ddbb` alone)
   doctor                    the diagnosis: what is broken and why
   key KEY                   how that key lives: its card
-  dove                      the path of the binary I would use
-  scarica [--forza]         download the release attachment (with SHA256)
+  where                     the path of the binary I would use
+  download [--force]        download the release attachment (with SHA256)
   validate                  does the binary answer? (ping + verbs listed)
   tools                     the verbs served in this mode
   serve [ARGS]              replace this process with the MCP server
   call VERB [k=v ...]       call a verb and print the JSON payload
 
 examples:
-  ddbb --modo small tools
+  ddbb --mode small tools
   ddbb --db memoria.db call search query=aws k=3
   ddbb --db memoria.db call open key=nota/prova byte_max=128
 """ % VERSIONE
+
+# i nomi della 0.1, in ingresso: comandi e opzioni si traducono una volta
+# sola qui, cosi' il resto del file conosce solo il nome del contratto
+ALIAS_COMANDI = {"dove": "where", "scarica": "download"}
+ALIAS_OPZIONI = {"--modo": "--mode", "--forza": "--force"}
+
 
 
 def _argomenti(pezzi: list[str]) -> dict:
@@ -63,7 +73,8 @@ def _argomenti(pezzi: list[str]) -> dict:
 
 
 def main(argv: list[str] | None = None) -> int:
-    resti = list(sys.argv[1:] if argv is None else argv)
+    resti = [ALIAS_OPZIONI.get(p, p)
+             for p in (sys.argv[1:] if argv is None else argv)]
     modo = None
     db = None
     tick = None
@@ -74,8 +85,9 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"{opzione} wants a value", file=sys.stderr)
                 sys.exit(2)
             return resti.pop(0)
-        if opzione == "--modo":
+        if opzione == "--mode":
             modo = valore()
+
         elif opzione == "--db":
             db = valore()
         elif opzione == "--tick":
@@ -91,6 +103,8 @@ def main(argv: list[str] | None = None) -> int:
             return 2
 
     comando = resti.pop(0) if resti else None
+    if comando:
+        comando = ALIAS_COMANDI.get(comando, comando)
     if not comando:
         # no command: with a terminal we enter the repl. It is the lesson of
         # redis-cli - the product is tried by typing, not by reading. Without
@@ -103,12 +117,12 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     try:
-        if comando == "dove":
+        if comando == "where":
             print(trova_binario())
             return 0
 
-        if comando == "scarica":
-            print(scarica(forza="--forza" in resti))
+        if comando == "download":
+            print(scarica(forza="--force" in resti))
             return 0
 
         if comando == "serve":

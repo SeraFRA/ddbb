@@ -3,12 +3,12 @@
 Three doors, in declared order:
   1. DDBB_BIN (an environment variable): whoever sets it knows what they do;
   2. the PATH (mcp_server / mcp_server.exe): whoever installed it system-wide;
-  3. the cache of this package, where `scarica` puts the binary of the
+  3. the cache of this package, where `download` puts the binary of the
      release, with the SHA256 check of the release's own SHA256SUMS.
 
 No binary is packaged inside the wheel: a blob inside a .whl is a blob nobody
 recompiles. The declared defect: without a network and without DDBB_BIN,
-`scarica` fails -- and it says so, with the exact address.
+`download` fails -- and it says so, with the exact address.
 """
 
 from __future__ import annotations
@@ -93,7 +93,7 @@ def trova_binario(versione: str = VERSIONE) -> str:
         return nel_path
     # The cache counts on EVERY platform that has an attachment, macOS
     # included: earlier the name was asked for only on windows/linux, and on
-    # macOS the cache was never consulted (whoever had just run `scarica` was
+    # macOS the cache was never consulted (whoever had just run `download` was
     # told the binary was not there). On a platform without an attachment
     # `nome_allegato` raises the error that explains how to compile: here it
     # becomes a `None` and we end in the generic message, which lists all
@@ -109,7 +109,7 @@ def trova_binario(versione: str = VERSIONE) -> str:
     raise ErroreBinario(
         "engine binary not found. Three ways, in order of annoyance: "
         "(a) DDBB_BIN=/path/to/mcp_server; (b) put it in the PATH; "
-        "(c) `python -m ddbb scarica` fetches the attachment of release "
+        "(c) `python -m ddbb download` fetches the attachment of release "
         f"v{versione}; (d) or `make mcp_server` in the repo (one line, "
         "gcc, zero dependencies)")
 

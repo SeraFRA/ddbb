@@ -32,9 +32,9 @@ the agent will ask next.
 git clone https://github.com/SeraFRA/ddbb && cd ddbb
 pip install ./python                       # the client only, stdlib only
 
-python -m ddbb --modo small call remember key=nota/prova value="hello"
-python -m ddbb --modo small call search   query=nota
-python -m ddbb --modo small call open     key=nota/prova
+python -m ddbb --mode small call remember key=nota/prova value="hello"
+python -m ddbb --mode small call search   query=nota
+python -m ddbb --mode small call open     key=nota/prova
 ```
 
 The wire speaks English — verbs, arguments, payload keys and error sentences.

@@ -302,7 +302,7 @@ def servi(argv: list[str]) -> int:
     """Replaces this process with the server, for real MCP clients.
 
     It serves one purpose: putting a line
-    `python -m ddbb serve --modo small --db memoria.db` in an MCP
+    `python -m ddbb serve --mode small --db memoria.db` in an MCP
     configuration instead of the absolute path of the binary. The stdio
     handles are inherited, so the wire stays the usual one.
     """
