@@ -1101,13 +1101,13 @@ void mcp_profilo_imposta(mcp_t *s, int small)
 static const char *msg_motore(int codice)
 {
     switch (codice) {
-    case MOTORE_ERR_MEMORIA: return "memoria esaurita";
-    case MOTORE_ERR_PIENO:   return "arena al tetto di sicurezza";
-    case MOTORE_ERR_MANCA:   return "chiave assente";
-    case MOTORE_ERR_IO:      return "errore di I/O";
-    case MOTORE_ERR_FORMATO: return "formato del file non valido";
-    case MOTORE_ERR_TTL:     return "ttl oltre la finestra dell'anello (4096)";
-    default:                 return "errore del motore";
+    case MOTORE_ERR_MEMORIA: return "memory exhausted";
+    case MOTORE_ERR_PIENO:   return "arena at its safety ceiling";
+    case MOTORE_ERR_MANCA:   return "missing key";
+    case MOTORE_ERR_IO:      return "I/O error";
+    case MOTORE_ERR_FORMATO: return "invalid file format";
+    case MOTORE_ERR_TTL:     return "ttl beyond the window of the ring (4096)";
+    default:                 return "engine error";
     }
 }
 
@@ -1132,21 +1132,21 @@ static void payload_errore(jbuf_t *out, int codice, const char *msg)
 static void payload_errore_arg(jbuf_t *out, const char *nome,
                                const char *atteso, const jval_t *v)
 {
-    JBUF_LIT(out, "{\"error\":\"l'argomento '");
+    JBUF_LIT(out, "{\"error\":\"the argument '");
     jbuf_testo(out, nome, strlen(nome));
-    JBUF_LIT(out, "' deve essere ");
+    JBUF_LIT(out, "' must be ");
     jbuf_testo(out, atteso, strlen(atteso));
-    JBUF_LIT(out, ": hai mandato ");
+    JBUF_LIT(out, ": you sent ");
     if (!v) {
-        JBUF_LIT(out, "niente (manca)");
+        JBUF_LIT(out, "nothing (missing)");
     } else if (v->tipo == J_NUM && (v->num != v->num ||
                                    v->num > 1e308 || v->num < -1e308)) {
-        JBUF_LIT(out, "un numero non finito");
+        JBUF_LIT(out, "a non-finite number");
     } else {
         jbuf_t tmp;
         if (jbuf_init(&tmp) != 0 || json_scrivi(&tmp, v) != 0 ||
                 tmp.rotto) {
-            JBUF_LIT(out, "un valore che non si sa descrivere");
+            JBUF_LIT(out, "a value that cannot be described");
         } else {
             jbuf_testo(out, tmp.p, tmp.n);
         }
@@ -1181,10 +1181,10 @@ static int manopola_vietata_small(jbuf_t *out, const jval_t *arg,
  * valore: l'argomento cambia (budget della risposta o della voce), il
  * rimedio e il numero no — 128 byte fissi, decisi dal layer [S9](2) */
 #define SMALL_MANOPOLA_COSA \
-    "assente in questo profilo: il budget lo decide il layer, con un" \
-    " tetto FISSO di 128 byte, e il troncato con byte_totali lo dichiara" \
-    " sempre; per girarla si avvia il server con" \
-    " MOTORE_MCP_MODO=deterministico o =addestrata"
+    "absent in this profile: the layer decides the budget, with a" \
+    " FIXED cap of 128 bytes, and truncated with total_bytes declares" \
+    " it always; to turn it, start the server with" \
+    " MOTORE_MCP_MODO=deterministic or =trained"
 
 /* [M14] la stringa required: torna il valore col suo len, NULL =
  * l'errore che insegna e' gia' scritto nel payload. Anche "arguments"
@@ -1195,7 +1195,7 @@ static const char *arg_stringa(jbuf_t *out, const jval_t *arg,
 {
     const jval_t *v = json_get(arg, nome);
     if (!v || v->tipo != J_STR) {
-        payload_errore_arg(out, nome, "una stringa", v);
+        payload_errore_arg(out, nome, "a string", v);
         return NULL;
     }
     if (len)
@@ -1390,7 +1390,7 @@ static int tool_put(mcp_t *s, const jval_t *arg, jbuf_t *out)
     if (!valore)
         return 1;
     double ttl = 0;
-    if (arg_intero(out, arg, "ttl", "un intero 0..4294967295",
+    if (arg_intero(out, arg, "ttl", "an integer 0..4294967295",
                    0.0, 4294967295.0, 0, 0.0, &ttl) != 0)
         return 1;
     /* la finestra dell'anello si verifica PRIMA dell'inchiostro: il WAL
@@ -1404,7 +1404,7 @@ static int tool_put(mcp_t *s, const jval_t *arg, jbuf_t *out)
     if (s->wal && wal_put(s->wal, chiave, kl, valore, vl,
                           (uint32_t)ttl, motore_adesso(s->mo)) != WAL_OK) {
         payload_errore(out, MOTORE_ERR_IO,
-                        "WAL non scrivibile: put rifiutata (durabilita' o niente)");
+                        "WAL not writable: put refused (durability or nothing)");
         return 1;
     }
     int r = motore_put(s->mo, chiave, kl, valore, vl, (uint32_t)ttl);
@@ -1422,9 +1422,9 @@ static int tool_put(mcp_t *s, const jval_t *arg, jbuf_t *out)
         if (s->wal &&
                 wal_del(s->wal, chiave, kl, motore_adesso(s->mo)) != WAL_OK)
             payload_errore(out, MOTORE_ERR_IO,
-                           "put rifiutata E la compensazione caduta:"
-                           " il WAL e' compromesso, da qui ogni"
-                           " scrittura si rifiuta");
+                           "put refused AND the compensation failed:"
+                           " the WAL is compromised, from here every"
+                           " write is refused");
         else
             payload_errore(out, r, msg_motore(r));
         return 1;
@@ -1477,7 +1477,7 @@ static int tool_sbircia(mcp_t *s, const jval_t *arg, jbuf_t *out)
     if (!chiave)
         return 1;
     double bd = 0;
-    if (arg_intero(out, arg, "byte_max", "un intero 1..4096",
+    if (arg_intero(out, arg, "byte_max", "an integer 1..4096",
                    1.0, 4096.0, 0, 128.0, &bd) != 0)
         return 1;
     uint32_t vl = 0;
@@ -1522,11 +1522,11 @@ static int tool_tutto_di(mcp_t *s, const jval_t *arg, jbuf_t *out)
         return 1;
     double bd = 0;
     if (arg_intero(out, arg, "byte_max",
-                   "un intero 0..1048576 (0 = nessun limite)",
+                   "an integer 0..1048576 (0 = no limit)",
                    0.0, 1048576.0, 0, 0.0, &bd) != 0)
         return 1;
     double vd = 0;
-    if (arg_intero(out, arg, "neighbours", "un intero 1..64",
+    if (arg_intero(out, arg, "neighbours", "an integer 1..64",
                    1.0, 64.0, 0, 8.0, &vd) != 0)
         return 1;
     uint32_t vl = 0;
@@ -1563,7 +1563,7 @@ static int tool_tutto_di(mcp_t *s, const jval_t *arg, jbuf_t *out)
     }
     char *tetto = malloc(plen + 4);
     if (!tetto) {
-        payload_errore(out, -32603, "memoria finita per i vicini");
+        payload_errore(out, -32603, "out of memory for the neighbours");
         return 1;
     }
     memcpy(tetto, chiave, plen);
@@ -1620,13 +1620,13 @@ static int tool_chiedi(mcp_t *s, const jval_t *arg, jbuf_t *out)
      * disciplina dei numeri sporchi (NaN, frazioni: gialli della
      * review del capitolo 11) vive in arg_intero, una volta sola */
     double kd = 0;
-    if (arg_intero(out, arg, "k", "un intero 1..8",
+    if (arg_intero(out, arg, "k", "an integer 1..8",
                    1.0, (double)CHIEDI_K_MAX, 0,
                    (double)CHIEDI_K_MAX, &kd) != 0)
         return 1;
     double bd = 0;
     if (arg_intero(out, arg, "byte_max",
-                   "un intero 0..1048576 (0 = nessun limite)",
+                   "an integer 0..1048576 (0 = no limit)",
                    0.0, 1048576.0, 0, 0.0, &bd) != 0)
         return 1;
     size_t k = (size_t)kd;
@@ -1658,22 +1658,22 @@ static int tool_chiedi(mcp_t *s, const jval_t *arg, jbuf_t *out)
 static int tool_intervallo(mcp_t *s, const jval_t *arg, jbuf_t *out)
 {
     size_t dal = 0, al = 0;
-    const char *da = arg_stringa(out, arg, "da", &dal);
+    const char *da = arg_stringa(out, arg, "from", &dal);
     if (!da)
         return 1;
-    const char *a = arg_stringa(out, arg, "a", &al);
+    const char *a = arg_stringa(out, arg, "to", &al);
     if (!a)
         return 1;
     /* il range 1..64 che la description dichiara: il default resta
      * meta' del cap, come sempre */
     double kd = 0;
-    if (arg_intero(out, arg, "k", "un intero 1..64",
+    if (arg_intero(out, arg, "k", "an integer 1..64",
                    1.0, (double)INTERVALLO_K_MAX, 0,
                    (double)(INTERVALLO_K_MAX / 2), &kd) != 0)
         return 1;
     double bd = 0;
     if (arg_intero(out, arg, "byte_max",
-                   "un intero 0..1048576 (0 = nessun limite)",
+                   "an integer 0..1048576 (0 = no limit)",
                    0.0, 1048576.0, 0, 0.0, &bd) != 0)
         return 1;
     size_t k = (size_t)kd;
@@ -1712,19 +1712,19 @@ static int tool_presente(mcp_t *s, const jval_t *arg, jbuf_t *out)
     const jval_t *arr = json_get(arg, "keys");
     if (!arr || arr->tipo != J_ARR || arr->n == 0) {
         payload_errore_arg(out, "keys",
-                           "un array di stringhe non vuoto", arr);
+                           "a non-empty array of strings", arr);
         return 1;
     }
     if (arr->n > PRESENTE_BATCH_MAX) {
-        payload_errore(out, -32602, "max 256 chiavi per chiamata");
+        payload_errore(out, -32602, "max 256 keys per call");
         return 1;
     }
     for (size_t i = 0; i < arr->n; i++) {
         if (!json_str(arr->figli[i], NULL)) {
             char msg[128];
             snprintf(msg, sizeof msg,
-                     "l'argomento 'chiavi' deve essere un array di"
-                     " stringhe: l'elemento %zu non lo e'", i);
+                     "the argument 'keys' must be an array of"
+                     " strings: element %zu is not one", i);
             payload_errore(out, -32602, msg);
             return 1;
         }
@@ -1759,7 +1759,7 @@ static int tool_del(mcp_t *s, const jval_t *arg, jbuf_t *out)
     if (s->wal && wal_del(s->wal, chiave, kl,
                           motore_adesso(s->mo)) != WAL_OK) {
         payload_errore(out, MOTORE_ERR_IO,
-                        "WAL non scrivibile: delete rifiutata (durabilita' o niente)");
+                        "WAL not writable: delete refused (durability or nothing)");
         return 1;
     }
     int r = motore_del(s->mo, chiave, kl);
@@ -1781,9 +1781,9 @@ static int tool_del(mcp_t *s, const jval_t *arg, jbuf_t *out)
             payload_errore(out, r, msg_motore(r));
         else
             payload_errore(out, MOTORE_ERR_IO,
-                          "delete rifiutata E la compensazione caduta:"
-                          " il WAL e' compromesso, da qui ogni"
-                          " scrittura si rifiuta");
+                          "delete refused AND the compensation failed:"
+                          " the WAL is compromised, from here every"
+                          " write is refused");
         return 1;
     }
     JBUF_LIT(out, "{\"deleted\":true}");
@@ -1793,7 +1793,7 @@ static int tool_del(mcp_t *s, const jval_t *arg, jbuf_t *out)
 static int tool_avanza(mcp_t *s, const jval_t *arg, jbuf_t *out)
 {
     double td = 0;
-    if (arg_intero(out, arg, "now", "un intero 0..4294967295",
+    if (arg_intero(out, arg, "now", "an integer 0..4294967295",
                    0.0, 4294967295.0, 1, 0.0, &td) != 0)
         return 1;
     motore_avanza(s->mo, (uint32_t)td);   /* l'orologio e' tuo [M6][I8] */
@@ -1873,24 +1873,24 @@ static int tool_salva(mcp_t *s, const jval_t *arg, jbuf_t *out)
         jv = NULL;                       /* null = "non l'ho dato" */
     } else if (jv && (jv->tipo != J_STR || jv->str_len == 0)) {
         payload_errore_arg(out, "name",
-                           "una stringa non vuota, oppure niente per salvare"
-                           " sul file del db", jv);
+                           "a non-empty string, or nothing to save"
+                           " into the db file", jv);
         return 1;
     }
     char risolto[1024];
     const char *richiesto = jv ? jv->str : NULL;
     if (!richiesto && !s->percorso_db[0]) {
         payload_errore(out, -32602,
-                       "questo db vive in memoria e non ha un file: dammi un"
-                       " nome (salva nome=...), oppure apri il server su un"
-                       " percorso");
+                       "this db lives in memory and has no file: give me a"
+                       " name (save name=...), or open the server on a"
+                       " path");
         return 1;
     }
     nome = nome_di_salvataggio(s, richiesto, risolto, sizeof risolto);
     if (!nome) {
         payload_errore(out, -32602,
-                       "questo db vive in memoria e non ha un file: dammi un"
-                       " nome (salva nome=...)");
+                       "this db lives in memory and has no file: give me a"
+                       " name (save name=...)");
         return 1;
     }
     /* [S3] la tabella della ricerca viaggia nel db PRIMA dello snapshot:
@@ -1918,7 +1918,7 @@ static int tool_salva(mcp_t *s, const jval_t *arg, jbuf_t *out)
     if (s->wal && strcmp(nome, s->percorso_db) == 0) {
         if (wal_taglia(s->wal) != WAL_OK) {
             payload_errore(out, MOTORE_ERR_IO,
-                           "snapshot salvato ma WAL non tagliato: riprova il salva");
+                           "snapshot saved but the WAL was not truncated: retry the save");
             return 1;
         }
     }
@@ -1968,8 +1968,8 @@ static int tool_come_vive(mcp_t *s, const jval_t *arg, jbuf_t *out)
     motore_carta_t c;
     if (motore_carta(s->mo, chiave, kl, &c) != MOTORE_OK) {
         payload_errore(out, -32603,
-                       "i derivati sono stantii e non si riparano: la"
-                       " carta non sarebbe vera");
+                       "the derivatives are stale and cannot be repaired: the"
+                       " card would not be true");
         return 1;
     }
     JBUF_LIT(out, "{\"key\":\"");
@@ -1990,10 +1990,10 @@ static int tool_come_vive(mcp_t *s, const jval_t *arg, jbuf_t *out)
     jbuf_num(out, (double)motore_adesso(s->mo));
     if (c.stato == MOTORE_CARTA_ASSENTE) {
         if (c.bloom)
-            JBUF_LIT(out, ",\"note\":\"il bloom lo dichiara PRESENTE ma la"
-                         " chiave non c'e': falsa positiva (0,777% misurato)"
-                         " o filtro stantio fino alla prossima"
-                         " ricomposizione [I9]\"");
+            JBUF_LIT(out, ",\"note\":\"the bloom declares it PRESENT but the"
+                         " key is not there: false positive (0,777% measured)"
+                         " or a stale filter until the next"
+                         " recomposition [I9]\"");
         JBUF_LIT(out, "}");
         return 0;
     }
@@ -2025,9 +2025,9 @@ static int tool_come_vive(mcp_t *s, const jval_t *arg, jbuf_t *out)
     jbuf_num(out, (double)c.arena_mille);
     JBUF_LIT(out, "}");
     if (c.stato == MOTORE_CARTA_SCADUTA)
-        JBUF_LIT(out, ",\"note\":\"il TTL l'ha uccisa: la sepoltura avviene"
-                     " alla prima lettura che la incontra [I3], o al"
-                     " prossimo avanza\"");
+        JBUF_LIT(out, ",\"note\":\"the TTL killed it: the burial happens"
+                     " at the first read that meets it [I3], or at the"
+                     " next advance\"");
     JBUF_LIT(out, "}");
     return 0;
 }
@@ -2092,7 +2092,7 @@ static int tool_prefetch_stat(mcp_t *s, const jval_t *arg, jbuf_t *out)
     (void)arg;                            /* la misura non prende ordini */
     if (!s->pf) {
         payload_errore(out, -32602,
-                       "il parcheggio vive solo su un db da file");
+                       "the parking lot only lives on a file db");
         return 1;
     }
     uint64_t parcheggiate = 0, vive = 0, hit = 0, morte = 0;
@@ -2880,7 +2880,7 @@ static int tool_cerca(mcp_t *s, const jval_t *arg, jbuf_t *out)
     if (!query)
         return 1;
     double kd = 0;
-    if (arg_intero(out, arg, "k", "un intero 1..32",
+    if (arg_intero(out, arg, "k", "an integer 1..32",
                    1.0, (double)CERCA_K_MAX, 0,
                    (double)CERCA_K_DEFAULT, &kd) != 0)
         return 1;
@@ -2895,7 +2895,7 @@ static int tool_cerca(mcp_t *s, const jval_t *arg, jbuf_t *out)
     if (small) {
         if (manopola_vietata_small(out, arg, "byte_max",
                                    SMALL_MANOPOLA_COSA) ||
-                manopola_vietata_small(out, arg, "valore_max",
+                manopola_vietata_small(out, arg, "value_max",
                                        SMALL_MANOPOLA_COSA))
             return 1;
         bd = 0.0;                    /* nessun budget chiesto: la
@@ -2903,15 +2903,15 @@ static int tool_cerca(mcp_t *s, const jval_t *arg, jbuf_t *out)
         vmax = (double)SMALL_TETTO_BYTE;
     } else {
         if (arg_intero(out, arg, "byte_max",
-                       "un intero 0..1048576 (0 = nessun limite)",
+                       "an integer 0..1048576 (0 = no limit)",
                        0.0, 1048576.0, 0, 0.0, &bd) != 0)
             return 1;
         /* [S8] il valore in risposta: acceso nel modo small (dove il
          * secondo salto non si fa) e spento nei modi pieni, dove la
          * risposta resta identica a prima byte per byte. valore_max e' il
          * budget per voce. */
-        if (arg_intero(out, arg, "valore_max",
-                       "un intero 0..4096 (0 = nessun valore)",
+        if (arg_intero(out, arg, "value_max",
+                       "an integer 0..4096 (0 = no value)",
                        0.0, 4096.0, 0, 128.0, &vmax) != 0)
             return 1;
     }
@@ -2921,7 +2921,7 @@ static int tool_cerca(mcp_t *s, const jval_t *arg, jbuf_t *out)
         const jval_t *jc = json_get(arg, "with_values");
         if (jc) {
             if (jc->tipo != J_BOOL) {
-                payload_errore_arg(out, "with_values", "true o false", jc);
+                payload_errore_arg(out, "with_values", "true or false", jc);
                 return 1;
             }
             con_valori = jc->booleano;
@@ -2945,13 +2945,13 @@ static int tool_cerca(mcp_t *s, const jval_t *arg, jbuf_t *out)
          * finge di aver imparato. */
         if (jm && small) {
             payload_errore_arg(out, "mode",
-                               "assente in questo profilo: il modo small non "
-                               "ha un lessico e non impara, quindi non c'e' "
-                               "niente da scegliere (per il modo addestrata "
-                               "si avvia il server con "
-                               "MOTORE_MCP_MODO=addestrata; gli argomenti di "
-                               "questa ricerca sono query, k, con_valori — "
-                               "il budget lo decide il layer: 128 byte)",
+                               "absent in this profile: the small mode has no"
+                               " lexicon and does not learn, so there is"
+                               " nothing to choose (for the trained mode you"
+                               " start the server with"
+                               " MOTORE_MCP_MODO=trained; the arguments of"
+                               " this search are query, k, with_values --"
+                               " the layer decides the budget: 128 bytes)",
                                jm);
             return 1;
         }
@@ -2961,9 +2961,9 @@ static int tool_cerca(mcp_t *s, const jval_t *arg, jbuf_t *out)
                 if (modo_db != MCP_MODO_ADDESTRATA) {
                     char atteso[256];
                     snprintf(atteso, sizeof atteso,
-                             "\"exact\": questo db e' in modo %s e non"
-                             " impara (per il modo addestrata:"
-                             " MOTORE_MCP_MODO=addestrata)",
+                             "\"exact\": this db is in %s mode and does not"
+                             " learn (for the trained mode:"
+                             " MOTORE_MCP_MODO=trained)",
                              modo_nome(modo_db));
                     payload_errore_arg(out, "mode", atteso, jm);
                     return 1;
@@ -2971,7 +2971,7 @@ static int tool_cerca(mcp_t *s, const jval_t *arg, jbuf_t *out)
                 addestrata = 1;
             } else if (!md || strcmp(md, "exact") != 0) {
                 payload_errore_arg(out, "mode",
-                                   "\"esatta\" o \"addestrata\"", jm);
+                                   "\"exact\" or \"trained\"", jm);
                 return 1;
             } else {
                 addestrata = 0;      /* la via di fuga: confrontare */
@@ -2991,7 +2991,7 @@ static int tool_cerca(mcp_t *s, const jval_t *arg, jbuf_t *out)
     cerca_voce_t voci[CERCA_K_MAX];
     size_t nv = 0;
     if (cerca_classifica(s, qnorm, qn, k, addestrata, voci, &nv) != 0) {
-        payload_errore(out, -32603, "memoria finita per la ricerca");
+        payload_errore(out, -32603, "out of memory for the search");
         return 1;
     }
 
@@ -3072,14 +3072,14 @@ typedef struct {
 #define MODI_PIENI     (MODO_DET_BIT | MODO_ADD_BIT)
 
 static const profilo_voce_t PROFILI[] = {
-    { "cerca",     MODO_DET_BIT | MODO_ADD_BIT | MODO_SMALL_BIT },
-    { "apri",      MODO_SMALL_BIT },
-    { "ricorda",   MODO_SMALL_BIT },
+    { "search",   MODO_DET_BIT | MODO_ADD_BIT | MODO_SMALL_BIT },
+    { "open",     MODO_SMALL_BIT },
+    { "remember", MODO_SMALL_BIT },
     /* [S7] il giudizio vive SOLO nel modo addestrata: in deterministico
      * sarebbe una promessa rotta, in small un veleno per il lessico */
-    { "giudica",   MODO_ADD_BIT },
+    { "judge",    MODO_ADD_BIT },
     /* cancellare si puo' sempre: la privacy non e' un modo */
-    { "dimentica", MODI_PIENI },
+    { "forget",   MODI_PIENI },
 };
 
 #define N_PROFILI (sizeof PROFILI / sizeof PROFILI[0])
@@ -3110,13 +3110,14 @@ static int servito(const mcp_t *s, const char *nome)
     return (profili_di(nome) & bit_del_modo(s)) != 0;
 }
 
-/* [M21] GLI ALIAS INGLESI: un nome inglese, un verbo di casa.
+/* [M21] GLI ALIAS: il filo parla inglese, e l'italiano resta una porta.
  *
- * Perche' esiste: i verbi hanno nomi italiani, e chi arriva da fuori
- * scrive `search` senza aver letto niente. Rifiutarlo sarebbe un errore
- * che insegna, ma costerebbe un giro al modello e una spiegazione a chi
- * prova il prodotto: qui il nome inglese E' il verbo, e nessun catalogo
- * cambia (tools/list resta quello del profilo, una faccia sola).
+ * Perche' esiste (la storia): fino alla 0.1 i verbi avevano nomi italiani
+ * e chi arrivava da fuori scriveva `search` senza aver letto niente;
+ * l'alias inglese nacque allora come cortesia. Dalla 0.2 il verso si e'
+ * girato: il nome CANONICO e' l'inglese (e' quello che c'e' in
+ * tools/list), e l'italiano viaggia come alias in INGRESSO — chi ha
+ * imparato i nomi vecchi non si rompe, e un log della 0.1 si rilegge.
  *
  * Perche' NON e' un secondo nome nel catalogo: due voci che elencano lo
  * stesso verbo raddoppierebbero il lessico che [S7]/[M17] difendono, e in
@@ -3125,9 +3126,9 @@ static int servito(const mcp_t *s, const char *nome)
  *
  * La risoluzione avviene PRIMA di tutto il resto, quindi l'alias eredita
  * esattamente le regole del verbo canonico — compreso l'errore che
- * insegna del profilo (`write` in small porta a `ricorda`, perche' porta
- * a `put` e `put` ha il suo gemello). Un alias non e' una scorciatoia con
- * regole proprie: e' lo stesso verbo con un altro nome.
+ * insegna del profilo (`remember` in deterministico porta a `put`, perche'
+ * e' lo stesso verbo con un altro nome). Un alias non e' una scorciatoia
+ * con regole proprie: e' lo stesso verbo con un altro nome.
  */
 typedef struct {
     const char *alias;
@@ -3135,24 +3136,30 @@ typedef struct {
 } alias_t;
 
 static const alias_t ALIAS[] = {
-    { "search",   "cerca" },
-    { "find",     "cerca" },
-    { "ask",      "chiedi" },
-    { "peek",     "sbircia" },
-    { "describe", "tutto_di" },
-    { "open",     "apri" },
-    { "read",     "apri" },
-    { "remember", "ricorda" },
-    { "write",    "put" },
-    { "delete",   "del" },
-    { "range",    "intervallo" },
-    { "exists",   "presente" },
-    { "advance",  "avanza" },
-    { "save",     "salva" },
-    { "metrics",  "metriche" },
-    { "forget",   "dimentica" },
-    { "judge",    "giudica" },
-    { "encoding", "come_vive" },
+    /* i nomi della 0.1: le chiavi dei log pubblicati, la memoria di chi
+     * li ha letti */
+    { "cerca",     "search" },
+    { "chiedi",    "ask" },
+    { "sbircia",   "peek" },
+    { "tutto_di",  "describe" },
+    { "intervallo", "range" },
+    { "presente",  "exists" },
+    { "del",       "delete" },
+    { "avanza",    "advance" },
+    { "salva",     "save" },
+    { "metriche",  "metrics" },
+    { "come_vive", "encoding" },
+    { "dimentica", "forget" },
+    { "giudica",   "judge" },
+    { "apri",      "open" },
+    { "ricorda",   "remember" },
+    /* e i sinonimi inglesi che un modello scrive d'istinto, senza aver
+     * letto il catalogo */
+    { "find",      "search" },
+    { "read",      "open" },
+    { "write",     "put" },
+    { "store",     "put" },
+    { "look",      "peek" },
 };
 
 #define N_ALIAS (sizeof ALIAS / sizeof ALIAS[0])
@@ -3170,6 +3177,69 @@ static const char *verbo_canonico(const char *nome)
     return nome;
 }
 
+/* [M21] GLI ARGOMENTI: il contratto sono i nomi inglesi, l'italiano resta
+ * una porta.
+ *
+ * Perche' esiste: i verbi si sono girati in inglese (canonico = inglese,
+ * alias = italiano) e gli argomenti seguono la stessa regola — chi ha in
+ * mano un log della 0.1 rilegge `chiave`/`valore`/`da`/`a` e la chiamata
+ * passa lo stesso. La cortesia costa una tabella e una funzione, e non
+ * una riga in ogni tool: la rinormalizzazione avviene UNA volta, prima di
+ * tutto il resto, quindi ogni tool legge solo il nome inglese e l'errore
+ * che insegna [M14] nomina sempre il nome del contratto.
+ *
+ * Perche' si rinomina sul posto e non si riscrive un secondo oggetto: due
+ * copie dell'argomento sono due verita' che possono divergere (e il
+ * chiamante potrebbe leggerne una mentre il tool legge l'altra). Qui il
+ * parse e' nostro, l'oggetto e' nostro, e non lo vede nessuno dopo.
+ *
+ * Se la memoria non c'e', l'alias resta dov'e': il tool risponde con
+ * l'errore che nomina `key` assente. Fail-open dichiarato, non silenzio.
+ */
+typedef struct {
+    const char *italiano;
+    const char *inglese;
+} argomento_alias_t;
+
+static const argomento_alias_t ARGOMENTI[] = {
+    { "chiave",     "key" },
+    { "chiavi",     "keys" },
+    { "valore",     "value" },
+    { "valore_max", "value_max" },
+    { "con_valori", "with_values" },
+    { "da",         "from" },
+    { "a",          "to" },
+    { "adesso",     "now" },
+    { "traccia",    "trace" },
+    { "risolvi",    "resolve" },
+    { "utile",      "useful" },
+    { "modo",       "mode" },
+    { "nome",       "name" },
+};
+
+#define N_ARGOMENTI (sizeof ARGOMENTI / sizeof ARGOMENTI[0])
+
+static void argomenti_normalizza(jval_t *arg)
+{
+    if (!arg || arg->tipo != J_OBJ)
+        return;
+    for (size_t i = 0; i < arg->n; i++) {
+        for (size_t j = 0; j < N_ARGOMENTI; j++) {
+            if (!arg->chiavi[i] ||
+                    strcmp(arg->chiavi[i], ARGOMENTI[j].italiano) != 0)
+                continue;
+            size_t len = strlen(ARGOMENTI[j].inglese);
+            char *nuovo = malloc(len + 1);
+            if (!nuovo)
+                return;              /* fail-open: parla l'errore [M14] */
+            memcpy(nuovo, ARGOMENTI[j].inglese, len + 1);
+            free(arg->chiavi[i]);
+            arg->chiavi[i] = nuovo;
+            break;
+        }
+    }
+}
+
 /* [M18] I VERBI DI SERVIZIO: rispondono in OGNI modo e non compaiono in
  * tools/list. `prefill` e' del BANCO, non del modello: il braccio del
  * prefill lo chiama per costruire il pacco, e in small un quarto verbo
@@ -3181,8 +3251,8 @@ static const char *verbo_canonico(const char *nome)
  * e' esattamente cio' che [M17] chiama bugia quando il padrone e' il
  * modello — qui il padrone e' il banco, e il silenzio nella lista e'
  * dichiarato qui sopra, non scoperto da chi legge il catalogo. */
-static const char *const SERVIZIO[] = { "prefill", "metriche",
-                                        "come_vive" };
+static const char *const SERVIZIO[] = { "prefill", "metrics",
+                                        "encoding" };
 #define N_SERVIZIO (sizeof SERVIZIO / sizeof SERVIZIO[0])
 
 static int di_servizio(const char *nome)
@@ -3205,27 +3275,28 @@ typedef struct {
 
 static const gemello_t GEMELLI[] = {
     /* dai verbi del profilo pieno al gemello del modo small... */
-    { "put",        "ricorda", "scrive chiave, valore e ttl" },
-    { "get",        "apri",    "il valore esatto, col tetto di 128 byte"
-                               " deciso dal layer" },
-    { "sbircia",    "apri",    "il valore bounded: il tetto di 128 byte e'"
-                               " gia' del layer" },
-    { "tutto_di",   "apri",    "il valore bounded (scadenza e vicini no)" },
-    { "chiedi",     "cerca",   "le chiavi che contengono le parole, con la"
-                               " confidenza" },
-    { "intervallo", "cerca",   "l'intervallo ordinato no: qui cerca le"
-                               " parole" },
-    { "presente",   "cerca",   "cerca trova la chiave per nome" },
+    { "put",        "remember", "writes key, value and ttl" },
+    { "get",        "open",     "the exact value, with the 128-byte cap"
+                               " decided by the layer" },
+    { "peek",       "open",     "the bounded value: the 128-byte cap is"
+                               " already the layer's" },
+    { "describe",   "open",     "the bounded value (no expiry, no"
+                               " neighbours)" },
+    { "ask",        "search",   "the keys that contain the words, with the"
+                               " confidence" },
+    { "range",      "search",   "no ordered range here: this searches the"
+                               " words" },
+    { "exists",     "search",   "search finds the key by name" },
     /* ...e indietro: il banco del pacchetto Python ha chiesto `ricorda` a
      * un db deterministico e si e' sentito dire "serve il profilo pieno"
      * MENTRE c'era — l'insegnamento valeva in una direzione sola. I due
      * verbi che esistono solo nel modo small hanno qui il loro gemello */
-    { "ricorda",    "put",     "scrive chiave, valore e ttl" },
-    { "apri",       "get",     "il valore esatto (sbircia per l'anteprima)" },
-    { "del",        NULL,      NULL },
-    { "avanza",     NULL,      NULL },
+    { "remember",   "put",     "writes key, value and ttl" },
+    { "open",       "get",     "the exact value (peek for the preview)" },
+    { "delete",     NULL,      NULL },
+    { "advance",    NULL,      NULL },
     { "audit",      NULL,      NULL },
-    { "salva",      NULL,      NULL },
+    { "save",       NULL,      NULL },
     { "prefetch_stat", NULL,   NULL },
 };
 
@@ -3242,25 +3313,25 @@ static void payload_errore_profilo(const mcp_t *s, jbuf_t *out,
             break;
         }
     (void)s;                        /* il testo vale in tutti e tre i modi */
-    JBUF_LIT(out, "{\"error\":\"il verbo '");
+    JBUF_LIT(out, "{\"error\":\"the verb '");
     jbuf_testo(out, verbo, strlen(verbo));
     if (g && g->gemello) {
-        JBUF_LIT(out, "' non e' servito in questo modo: usa '");
+        JBUF_LIT(out, "' is not served in this mode: use '");
         jbuf_testo(out, g->gemello, strlen(g->gemello));
         JBUF_LIT(out, "' (");
         jbuf_testo(out, g->cosa, strlen(g->cosa));
-        JBUF_LIT(out, "). tools/list elenca i verbi del modo");
-    } else if (strcmp(verbo, "giudica") == 0) {
+        JBUF_LIT(out, "). tools/list lists the verbs of the mode");
+    } else if (strcmp(verbo, "judge") == 0) {
         /* [S7] il giudizio non ha gemello: il rimedio e' un MODO, e la
          * frase lo dice con la variabile in chiaro */
-        JBUF_LIT(out, "' non e' servito qui: l'apprendimento vive nel"
-                      " modo addestrata (MOTORE_MCP_MODO=addestrata). In"
-                      " modo deterministico questa memoria non impara, e"
-                      " nel profilo small non si giudica");
+        JBUF_LIT(out, "' is not served here: learning lives in the"
+                      " trained mode (MOTORE_MCP_MODO=trained). In"
+                      " deterministic mode this memory does not learn, and"
+                      " in the small profile there is no judging");
     } else {
-        JBUF_LIT(out, "' non e' servito in questo modo e non ha"
-                      " gemello qui: serve il profilo pieno"
-                      " (modo deterministico o addestrata)");
+        JBUF_LIT(out, "' is not served in this mode and has no twin here:"
+                      " the full profile is needed"
+                      " (deterministic or trained mode)");
     }
     JBUF_LIT(out, "\",\"code\":");
     jbuf_num(out, (double)-32602);
@@ -3293,7 +3364,7 @@ static int tool_apri(mcp_t *s, const jval_t *arg, jbuf_t *out)
             return 1;
         bd = (double)SMALL_TETTO_BYTE;   /* il tetto e' del layer */
     } else if (arg_intero(out, arg, "byte_max",
-                          "un intero 0..1048576 (0 = tutto il valore)",
+                          "an integer 0..1048576 (0 = the whole value)",
                           0.0, 1048576.0, 0, 0.0, &bd) != 0) {
         return 1;
     }
@@ -3312,7 +3383,7 @@ static int tool_apri(mcp_t *s, const jval_t *arg, jbuf_t *out)
         const jval_t *jr = json_get(arg, "resolve");
         if (jr) {
             if (jr->tipo != J_BOOL) {
-                payload_errore_arg(out, "resolve", "true o false", jr);
+                payload_errore_arg(out, "resolve", "true or false", jr);
                 return 1;
             }
             risolvi = jr->booleano;
@@ -3326,7 +3397,7 @@ static int tool_apri(mcp_t *s, const jval_t *arg, jbuf_t *out)
         cerca_voce_t voci[1];
         size_t nv = 0;
         if (cerca_classifica(s, qnorm, qn, 1, 0, voci, &nv) != 0) {
-            payload_errore(out, -32603, "memoria finita per la risoluzione");
+            payload_errore(out, -32603, "out of memory for the resolution");
             return 1;
         }
         if (nv > 0 && voci[0].chiave_len < sizeof risolta) {
@@ -3414,7 +3485,7 @@ static int tool_giudica(mcp_t *s, const jval_t *arg, jbuf_t *out)
      * modo addestrata, e qui si ripete la regola nell'unico punto che
      * scrive — due porte, una verita' (il costo e' un confronto) */
     if (mcp_modo(s) != MCP_MODO_ADDESTRATA) {
-        payload_errore_profilo(s, out, "giudica");
+        payload_errore_profilo(s, out, "judge");
         return 1;
     }
     size_t kl = 0;
@@ -3423,7 +3494,7 @@ static int tool_giudica(mcp_t *s, const jval_t *arg, jbuf_t *out)
         return 1;
     const jval_t *ju = json_get(arg, "useful");
     if (!ju || ju->tipo != J_BOOL) {
-        payload_errore_arg(out, "useful", "true o false", ju);
+        payload_errore_arg(out, "useful", "true or false", ju);
         return 1;
     }
     const jval_t *jq = json_get(arg, "query");
@@ -3433,7 +3504,7 @@ static int tool_giudica(mcp_t *s, const jval_t *arg, jbuf_t *out)
     if (jq) {
         const char *q = json_str(jq, NULL);
         if (!q) {
-            payload_errore_arg(out, "query", "una stringa", jq);
+            payload_errore_arg(out, "query", "a string", jq);
             return 1;
         }
         nt = ricerca_tokenizza(q, strlen(q), tok, tl, CERCA_TOKENS_MAX);
@@ -3474,328 +3545,334 @@ static int tool_dimentica(mcp_t *s, const jval_t *arg, jbuf_t *out)
 
 static const tool_t CATALOGO[] = {
 { "put",
-  "Scrive una coppia chiave/valore, con TTL opzionale in tick (INTERO; "
-  "le frazioni e i non-numeri si rifiutano). Il TTL e' "
-  "inclusivo: la entry nata a t con TTL T e' morta quando adesso >= t + T; "
-  "0 = per sempre. Sovrascrive la chiave esistente. Oltre 4096 tick il TTL "
-  "viene rifiutato (e' la finestra dell'anello di scadenze).",
+  "Writes a key/value pair, with an optional TTL in ticks (INTEGER; "
+  "fractions and non-numbers are refused). The TTL is "
+  "inclusive: the entry born at t with TTL T is dead when now >= t + T; "
+  "0 = forever. Overwrites an existing key. Above 4096 ticks the TTL "
+  "is refused (that is the window of the expiry ring).",
   "{\"type\":\"object\",\"properties\":{"
   "\"key\":{\"type\":\"string\"},"
   "\"value\":{\"type\":\"string\"},"
   "\"ttl\":{\"type\":\"integer\",\"description\":"
-  "\"vita in tick; 0 = per sempre (default 0)\"}"
-  "},\"required\":[\"chiave\",\"valore\"]}",
+  "\"lifetime in ticks; 0 = forever (default 0)\"}"
+  "},\"required\":[\"key\",\"value\"]}",
   tool_put },
 
 { "get",
-  "Ritorna il valore della chiave ESATTA con confidenza 1.0, oppure null: "
-  "il silenzio e' onesto, mai bugie. Se non ricordi la chiave esatta, "
-  "usa chiedi. Se il valore e' grande e ti basta un'idea, usa sbircia "
-  "(paga solo l'anteprima, non tutto).",
+  "Returns the value of the EXACT key with confidence 1.0, or null: "
+  "silence is honest, never a lie. If you do not remember the exact key, "
+  "use ask. If the value is large and a glance is enough, use peek "
+  "(you pay only the preview, not the whole value).",
   "{\"type\":\"object\",\"properties\":{"
   "\"key\":{\"type\":\"string\"}"
-  "},\"required\":[\"chiave\"]}",
+  "},\"required\":[\"key\"]}",
   tool_get },
 
-{ "sbircia",
-  "ANTEPRIMA, NON TUTTO: i primi byte_max byte del valore di una chiave "
-  "(byte_max: intero 1..4096, default 128). La finestra di contesto e' "
-  "la risorsa cara e la decide il LAYER, non il modello. Torna chiave, "
-  "l'anteprima, la dimensione TOTALE esatta (byte_totali) e troncato "
-  "vero/falso: il taglio e' SEMPRE dichiarato, chi legge sa quanto e' "
-  "stato tagliato e quanto resta. Chiave assente -> null (il silenzio "
-  "e' onesto). Se serve tutto il valore, usa get.",
+{ "peek",
+  "PREVIEW, NOT THE WHOLE VALUE: the first byte_max bytes of a key's "
+  "value (byte_max: integer 1..4096, default 128). The context window is "
+  "the expensive resource and the LAYER decides it, not the model. Returns "
+  "key, the preview, the exact TOTAL size (total_bytes) and truncated "
+  "true/false: the cut is ALWAYS declared, so whoever reads knows how much "
+  "was cut and how much is left. Missing key -> null (silence is "
+  "honest). If you need the whole value, use get.",
   "{\"type\":\"object\",\"properties\":{"
   "\"key\":{\"type\":\"string\"},"
   "\"byte_max\":{\"type\":\"integer\",\"description\":"
-  "\"byte del valore da mostrare (1..4096; default 128)\"}"
-  "},\"required\":[\"chiave\"]}",
+  "\"bytes of the value to show (1..4096; default 128)\"}"
+  "},\"required\":[\"key\"]}",
   tool_sbircia },
 
-{ "tutto_di",
-  "La scoperta completa di una chiave in UNA chiamata: per un modello "
-  "piccolo ogni giro in piu' e' una chance di fallire in piu'. Torna "
-  "valore, dimensione totale (byte_totali), troncato, scadenza "
-  "assoluta in tick (0 = per sempre) e i vicini: le chiavi del SUO "
-  "namespace (prefisso fino all'ultima '/'; senza '/' e' l'intera "
-  "arena), se stessa compresa, in ordine, SOLO I NOMI — i valori sono "
-  "l'affare di sbircia/get. byte_max limita il valore (0 = nessun "
-  "limite); vicini quanti nomi al massimo (1..64, default 8), col "
-  "totale vero anche oltre il cap. Chiave assente -> null.",
+{ "describe",
+  "The full discovery of a key in ONE call: for a small model every extra "
+  "round trip is one more chance to fail. Returns value, total size "
+  "(total_bytes), truncated, absolute expiry in ticks (0 = forever) and "
+  "the neighbours: the keys of ITS namespace (prefix up to the last '/'; "
+  "without '/' it is the whole arena), itself included, in order, NAMES "
+  "ONLY -- values are the business of peek/get. byte_max caps the value "
+  "(0 = no limit); neighbours is how many names at most (1..64, default "
+  "8), with the true total even beyond the cap. Missing key -> null.",
   "{\"type\":\"object\",\"properties\":{"
   "\"key\":{\"type\":\"string\"},"
   "\"byte_max\":{\"type\":\"integer\",\"description\":"
-  "\"byte del valore da mostrare (0..1048576; 0 = nessun limite)\"},"
+  "\"bytes of the value to show (0..1048576; 0 = no limit)\"},"
   "\"neighbours\":{\"type\":\"integer\",\"description\":"
-  "\"max nomi di vicini (1..64; default 8)\"}"
-  "},\"required\":[\"chiave\"]}",
+  "\"max neighbour names (1..64; default 8)\"}"
+  "},\"required\":[\"key\"]}",
   tool_tutto_di },
 
-{ "chiedi",
-  "La domanda probabile: fino a k (intero 1..8, default 8) risposte "
-  "vicine alla query, OGNUNA con chiave, valore e confidenza dichiarata "
-  "(1.0 = esatta, altrimenti similarita' Jaccard 0..1). ATTENZIONE: la "
-  "similarita' e' SINTATTICA (bigrammi posizionali + MinHash), NON "
-  "semantica: capisce refusi e chiavi quasi identiche, NON sinonimi. "
-  "Confidenza bassa = ritenta con un'altra formulazione: e' "
-  "auto-correzione a un giro. byte_max (intero 0..1048576, default 0 = "
-  "nessun limite) e' il budget della risposta: presente, le voci che "
-  "non ci stanno si troncano o si omettono — e si dichiara quanto e' "
-  "stato tagliato (omessi, troncato per voce).",
+{ "ask",
+  "The probable question: up to k (integer 1..8, default 8) answers close "
+  "to the query, EACH with key, value and declared confidence (1.0 = "
+  "exact, otherwise Jaccard similarity 0..1). WARNING: the similarity is "
+  "SYNTACTIC (positional bigrams + MinHash), NOT semantic: it understands "
+  "typos and nearly identical keys, NOT synonyms. Low confidence = try "
+  "another wording: it is one-round self-correction. byte_max (integer "
+  "0..1048576, default 0 = no limit) is the budget of the answer: when "
+  "present, entries that do not fit are truncated or omitted -- and it "
+  "declares how much was cut (omitted, truncated per entry).",
   "{\"type\":\"object\",\"properties\":{"
   "\"query\":{\"type\":\"string\"},"
   "\"k\":{\"type\":\"integer\",\"description\":"
-  "\"max risposte (1..8; default 8)\"},"
+  "\"max answers (1..8; default 8)\"},"
   "\"byte_max\":{\"type\":\"integer\",\"description\":"
-  "\"budget della risposta in byte (0..1048576; 0 = nessun limite)\"}"
+  "\"budget of the answer in bytes (0..1048576; 0 = no limit)\"}"
   "},\"required\":[\"query\"]}",
   tool_chiedi },
 
-{ "intervallo",
-  "Tutte le chiavi vive in [da, a] in ordine di chiave, col valore: il "
-  "lavoro che un indice hash non sa fare. Ritorna fino a k coppie "
-  "(intero 1..64, default 32) PIU' il totale delle corrispondenze "
-  "anche oltre il cap. byte_max (intero 0..1048576, default 0 = nessun "
-  "limite) e' il budget della risposta: presente, le voci che non ci "
-  "stano si troncano o si omettono — e si dichiara quanto e' stato "
-  "tagliato (omessi, troncato per voce).",
+{ "range",
+  "Every live key in [from, to] in key order, with its value: the work a "
+  "hash index cannot do. Returns up to k pairs (integer 1..64, default "
+  "32) PLUS the total number of matches even beyond the cap. byte_max "
+  "(integer 0..1048576, default 0 = no limit) is the budget of the "
+  "answer: when present, entries that do not fit are truncated or "
+  "omitted -- and it declares how much was cut (omitted, truncated per "
+  "entry).",
   "{\"type\":\"object\",\"properties\":{"
-  "\"da\":{\"type\":\"string\"},"
-  "\"a\":{\"type\":\"string\"},"
+  "\"from\":{\"type\":\"string\"},"
+  "\"to\":{\"type\":\"string\"},"
   "\"k\":{\"type\":\"integer\",\"description\":"
-  "\"max coppie (1..64; default 32)\"},"
+  "\"max pairs (1..64; default 32)\"},"
   "\"byte_max\":{\"type\":\"integer\",\"description\":"
-  "\"budget della risposta in byte (0..1048576; 0 = nessun limite)\"}"
-  "},\"required\":[\"da\",\"a\"]}",
+  "\"budget of the answer in bytes (0..1048576; 0 = no limit)\"}"
+  "},\"required\":[\"from\",\"to\"]}",
   tool_intervallo },
 
-{ "presente",
-  "Prefiltro economico e BATCH: una chiamata, N chiavi (max 256), N "
-  "verdetti. 0 = certamente non c'e' (mai falsi negativi sulle vive), "
-  "1 = probabilmente c'e' (Bloom: le cancellate restano \"1\" fino alla "
-  "prossima compattazione — e' un filtro, non un indice). Usalo per "
-  "decidere SE val la pena chiamare get o chiedi.",
+{ "exists",
+  "Cheap prefilter and BATCH: one call, N keys (max 256), N verdicts. "
+  "0 = certainly not there (never false negatives on live keys), "
+  "1 = probably there (Bloom: deleted keys stay \"1\" until the next "
+  "compaction -- it is a filter, not an index). Use it to decide "
+  "WHETHER it is worth calling get or ask.",
   "{\"type\":\"object\",\"properties\":{"
   "\"keys\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}"
-  "},\"required\":[\"chiavi\"]}",
+  "},\"required\":[\"keys\"]}",
   tool_presente },
 
-{ "del",
-  "Cancella una chiave. Errore MANCA se la chiave non esiste.",
+{ "delete",
+  "Deletes a key. A missing key is an ERROR said out loud (code and "
+  "reason), not a silent success: deleting what is not there is not a "
+  "confirmation.",
   "{\"type\":\"object\",\"properties\":{"
   "\"key\":{\"type\":\"string\"}"
-  "},\"required\":[\"chiave\"]}",
+  "},\"required\":[\"key\"]}",
   tool_del },
 
-{ "avanza",
-  "Muove il tempo del motore al tick ASSOLUTO (non un delta) e fa scadere "
-  "in batch. L'orologio e' del chiamante: il server non ha un orologio "
-  "da muro, il tempo si muove solo se lo muovi tu.",
+{ "advance",
+  "Moves the engine clock to the ABSOLUTE tick (not a delta) and expires "
+  "in batch. The clock belongs to the caller: the server has no wall "
+  "clock, time moves only if you move it.",
   "{\"type\":\"object\",\"properties\":{"
-  "\"now\":{\"type\":\"integer\",\"description\":\"tick assoluto\"}"
-  "},\"required\":[\"adesso\"]}",
+  "\"now\":{\"type\":\"integer\",\"description\":\"absolute tick\"}"
+  "},\"required\":[\"now\"]}",
   tool_avanza },
 
 { "audit",
-  "Autoverifica del contratto: conta le entry vive camminando l'arena e "
-  "le confronta col contatore interno. coerente=false = contratto rotto: "
-  "non fidarti dei dati.",
+  "Self-check of the contract: counts the live entries walking the arena "
+  "and compares them with the internal counter. coherent=false = broken "
+  "contract: do not trust the data.",
   "{\"type\":\"object\",\"properties\":{}}",
   tool_audit },
 
-{ "salva",
-  "Scrive lo snapshot compattato su disco (formato PDB1, CRC-32 per "
-  "entry, prefisso sicuro in lettura) e taglia il WAL quando lo snapshot"
-  " e' il file del db [W5]. SENZA `nome` salva sul file che questo server"
-  " POSSIEDE: e' il caso normale, e non chiede di indovinare la cartella"
-  " di lavoro del processo. Un nome RELATIVO si risolve nella cartella"
-  " del db (non nella cwd), un nome assoluto si usa com'e' — salvare"
-  " altrove resta possibile, ma allora il WAL non si taglia: e' il log di"
-  " un altro db.",
+{ "save",
+  "Writes the compacted snapshot to disk (PDB1 format, CRC-32 per "
+  "entry, safe prefix on read) and truncates the WAL when the snapshot"
+  " is the db file [W5]. WITHOUT `name` it saves to the file this server"
+  " OWNS: that is the normal case, and it does not ask you to guess the"
+  " working directory of the process. A RELATIVE name resolves in the"
+  " folder of the db (not the cwd), an absolute name is used as it is --"
+  " saving elsewhere stays possible, but then the WAL is not truncated:"
+  " it is the log of another db.",
   "{\"type\":\"object\",\"properties\":{"
   "\"name\":{\"type\":\"string\",\"description\":"
-  "\"dove salvare; assente = il file del db\"}"
+  "\"where to save; absent = the db file\"}"
   "}}",
   tool_salva },
 
 { "prefetch_stat",
-  "La MISURA del prefetcher speculativo (capitolo 12): quante "
-  "predizioni parcheggiate, quante vive, quanti colpi (get di una "
-  "chiave parcheggiata), quante morte senza colpo (inquinamento), "
-  "hit_rate, e il bilancio in byte (risparmio delle scoperte evitate "
-  "meno spesa degli handle iniettati). LIMITI: le predizioni vengono "
-  "dalla similarita' SINTATTICA della traccia di ragionamento, non "
-  "semantica; hit_rate basso = la speculazione costa piu' di quanto "
-  "risparmia: il dato e' onesto anche quando smentisce.",
+  "The MEASURE of the speculative prefetcher (chapter 12): how many "
+  "predictions parked, how many live, how many hits (a get of a parked "
+  "key), how many died without a hit (pollution), hit_rate, and the "
+  "balance in bytes (the savings of avoided discoveries minus the cost "
+  "of the injected handles). LIMITS: predictions come from the "
+  "SYNTACTIC similarity of the reasoning trace, not semantic; a low "
+  "hit_rate = speculation costs more than it saves: the number is "
+  "honest even when it contradicts the idea.",
   "{\"type\":\"object\",\"properties\":{}}",
   tool_prefetch_stat },
 
-{ "metriche",
-  "LE METRICHE DELL'ARENA, per chi guarda da fuori: arena (usato, capacita, "
-  "capacita_max, spazzatura), vive CONTATE e DICHIARATE col verdetto di "
-  "coerenza [I7], voci, slot (entry, tomb, fattore di carico DICHIARATO "
-  "x10), bloom (bit, sonde risparmiate), tempo (scadute in blocco), ordine "
-  "(confine, passi del recinto), tick e guasto dichiarato. READ-ONLY: non "
-  "scrive, non muove l'orologio [I8], non compatta. LIMITI: sono CIFRE, non "
-  "chiavi — i nomi si chiedono a `intervallo`, e i valori a `apri`/`get`; "
-  "il conteggio [I7] costa una passeggiata dell'arena, quindi si chiama per "
-  "GUARDARE, non in un ciclo stretto. Verbo di SERVIZIO: risponde in ogni "
-  "modo e non compare in tools/list (non e' un verbo del modello).",
+{ "metrics",
+  "THE ARENA METRICS, for whoever looks from outside: arena (used, "
+  "capacity, capacity_max, garbage), live entries COUNTED and DECLARED "
+  "with the coherence verdict [I7], entries, slots (entries, tombstones, "
+  "load factor DECLARED x10), bloom (bits, probes saved), time (expired "
+  "in batch), order (fence, passes of the enclosure), tick and the "
+  "declared fault. READ-ONLY: it writes nothing, does not move the clock "
+  "[I8], does not compact. LIMITS: these are NUMBERS, not keys -- names "
+  "are asked to `range`, values to `open`/`get`; the [I7] count costs one "
+  "walk of the arena, so call it to LOOK, not in a tight loop. SERVICE "
+  "verb: it answers in every mode and does not appear in tools/list (it "
+  "is not a model verb).",
   "{\"type\":\"object\",\"properties\":{}}",
   tool_metriche },
 
-{ "come_vive",
-  "LA CARTA D'IDENTITA' DI UNA CHIAVE: come vive dentro l'arena. Dove sta"
-  " il suo record (regione ordinata o giovane), quanto pesa davvero (header"
-  " + chiave + valore), quanto pesa il suo derivato semantico, se il bloom"
-  " lo dichiara presente e che quota dell'arena viva occupa. Una chiave"
-  " ASSENTE ha la sua carta lo stesso (\"assente\"), e una SCADUTA ma non"
-  " ancora sepolta si vede come \"expired_unburied\": la diagnosi e' la"
-  " risposta, e una lettura che la consumasse cancellerebbe la prova."
-  " READ-ONLY: non scrive, non muove l'orologio, non conta sonde. Verbo di"
-  " SERVIZIO: risponde in ogni modo e non compare in tools/list (non e' un"
-  " verbo del modello, e' il verbo di chi guarda).",
+{ "encoding",
+  "THE IDENTITY CARD OF A KEY: how it lives inside the arena. Where its"
+  " record is (sorted or young region), how much it really weighs (header"
+  " + key + value), how much its semantic derivative weighs, whether the"
+  " bloom declares it present and what share of the live arena it takes."
+  " A MISSING key has its card anyway (\"absent\"), and an EXPIRED but not"
+  " yet buried key shows up as \"expired_unburied\": the diagnosis is the"
+  " answer, and a read that consumed it would erase the evidence."
+  " READ-ONLY: it writes nothing, does not move the clock, does not count"
+  " probes. SERVICE verb: it answers in every mode and does not appear in"
+  " tools/list (it is not a model verb, it is the verb of whoever looks).",
   "{\"type\":\"object\",\"properties\":{\"key\":{\"type\":\"string\"}},"
-  "\"required\":[\"chiave\"]}",
+  "\"required\":[\"key\"]}",
   tool_come_vive },
 
 { "prefill",
-  "Il PACCO del braccio prefill: le chiavi che ti serviranno in questo "
-  "turno, coi loro VALORI, pronte da usare senza un secondo giro. E' una "
-  "PREDIZIONE, NON CERTEZZA: le chiavi le sceglie il prefetcher dalla "
-  "similarita' SINTATTICA della traccia (non semantica: i sinonimi restano "
-  "fuori), e la confidenza per voce e' la QUOTA del turno (0..1, tre "
-  "decimali): non e' la confidenza dell'esatto (1.000 e' la firma di "
-  "get/apri), e vale 1.000 solo nel caso degenere di UNA sola chiave "
-  "viva, dove la quota e' 1 per costruzione. "
-  "traccia (required) e' il testo del turno; byte_max (intero 0..4096, "
-  "default 1024) e' il budget del payload INTERO: le voci intere entrano "
-  "finche' ci stanno, la prima che non ci sta entra col valore TAGLIATO e "
-  "lo dichiara (troncato, byte_totali), le altre si omettono — e troncato "
-  "e' SEMPRE scritto. \"byte\" e' quanto pesa il pacco (le voci). "
-  "0 = nessun limite dichiarato. NESSUN RISULTATO = silenzio onesto: "
-  "voci vuote e byte 0, mai un'invenzione. READ-ONLY: non scrive niente, "
-  "non muove il tempo, non conta colpi; il valore e' quello del motore AL "
-  "MOMENTO DELLA CHIAMATA. Al massimo 4 voci per pacco (si pagano in "
-  "contesto), e una chiave gia' scritta nella traccia non entra (dedup). "
-  "VERBO DI SERVIZIO: risponde in ogni modo e NON compare in tools/list — "
-  "il catalogo che il modello legge resta quello del suo profilo (tre "
-  "verbi in small), e questa porta e' del BANCO.",
+  "The PACKAGE of the prefill arm: the keys you will need in this "
+  "turn, with their VALUES, ready to use without a second round trip. It "
+  "is a PREDICTION, NOT A CERTAINTY: the prefetcher picks the keys from "
+  "the SYNTACTIC similarity of the trace (not semantic: synonyms stay "
+  "out), and the confidence per entry is the SHARE of the turn (0..1, "
+  "three decimals): it is not the confidence of the exact match (1.000 is"
+  " the signature of get/open), and it is 1.000 only in the degenerate "
+  "case of ONE live key, where the share is 1 by construction. "
+  "trace (required) is the text of the turn; byte_max (integer 0..4096, "
+  "default 1024) is the budget of the WHOLE payload: whole entries enter "
+  "while they fit, the first that does not fit enters with a TRUNCATED "
+  "value and says so (truncated, total_bytes), the others are omitted -- "
+  "and truncated is ALWAYS written. \"bytes\" is what the package weighs "
+  "(the entries). "
+  "0 = no declared limit. NO RESULT = honest silence: "
+  "empty entries and 0 bytes, never an invention. READ-ONLY: it writes "
+  "nothing, does not move time, does not count hits; the value is the one "
+  "of the engine AT THE MOMENT OF THE CALL. At most 4 entries per "
+  "package (they are paid in context), and a key already written in the "
+  "trace does not enter (dedup). "
+  "SERVICE VERB: it answers in every mode and does NOT appear in "
+  "tools/list -- the catalog the model reads stays the one of its profile "
+  "(three verbs in small), and this door belongs to the BENCH.",
   "{\"type\":\"object\",\"properties\":{"
   "\"trace\":{\"type\":\"string\",\"description\":"
-  "\"il testo del turno dell'agente (cio' che sta per pensare o chiedere)\"},"
+  "\"the text of the agent's turn (what it is about to think or ask)\"},"
   "\"byte_max\":{\"type\":\"integer\",\"description\":"
-  "\"budget del payload in byte (0..4096; default 1024; 0 = nessun "
-  "limite)\"}"
-  "},\"required\":[\"traccia\"]}",
+  "\"budget of the payload in bytes (0..4096; default 1024; 0 = no "
+  "limit)\"}"
+  "},\"required\":[\"trace\"]}",
   tool_prefill },
 
-{ "cerca",
-  "La ricerca PERMISSIVA: dati pochi token, trova le chiavi che li "
-  "contengono ANCHE quando il namespace e' omesso, storpiato o "
-  "assente. Non serve la chiave esatta: 'aws' trova "
-  "secrets/password-aws, 'grafana' trova secrets/password-grafana, un "
-  "refuso di un carattere passa. Torna fino a k nomi (intero 1..32, "
-  "default 5) OGNUNA con la confidenza DICHIARATA 0..1 (mai 1.0: "
-  "quello e' della chiave esatta) e la dimensione del valore "
-  "(valore_byte) — i valori sono l'affare di apri. Ordine "
-  "deterministico: confidenza decrescente, poi chiave piu' corta, poi "
-  "byte. Nessun risultato = array vuoto (silenzio onesto, mai un "
-  "pareggio finto). byte_max (intero 0..1048576, default 0 = nessun "
-  "limite) e' il budget della risposta: presente, le voci che non ci "
-  "stanno si OMETTONO e si contano (omessi). LIMITI: cerca per FORMA "
-  "(casefold, separatori unificati, sottostringa, refuso di un "
-  "carattere), NON per significato: i sinonimi restano fuori. "
-  "NEL MODO SMALL LA RISPOSTA PORTA ANCHE IL VALORE delle prime voci "
-  "(valore, byte_totali, troncato) col tetto FISSO di 128 byte deciso "
-  "dal layer: in quel profilo valore_max e byte_max non esistono, e chi "
-  "li manda riceve l'errore che insegna. Un modello piccolo non fa il "
-  "secondo salto, quindi il primo deve bastare. Nei modi pieni i valori "
-  "non arrivano salvo con_valori:true (e li' le due manopole ci sono).",
+{ "search",
+  "The PERMISSIVE search: given a few tokens, it finds the keys that "
+  "contain them EVEN when the namespace is omitted, mangled or "
+  "missing. You do not need the exact key: 'aws' finds "
+  "secrets/password-aws, 'grafana' finds secrets/password-grafana, a "
+  "one-character typo still passes. Returns up to k names (integer 1..32, "
+  "default 5) EACH with the DECLARED confidence 0..1 (never 1.0: "
+  "that belongs to the exact key) and the size of the value "
+  "(value_bytes) -- values are the business of open. Order "
+  "deterministic: decreasing confidence, then shorter key, then "
+  "bytes. No result = empty array (honest silence, never a fake "
+  "tie). byte_max (integer 0..1048576, default 0 = no "
+  "limit) is the budget of the answer: when present, entries that do not "
+  "fit are OMITTED and counted (omitted). LIMITS: it searches by SHAPE "
+  "(casefold, unified separators, substring, one-character "
+  "typo), NOT by meaning: synonyms stay out. "
+  "IN SMALL MODE THE ANSWER ALSO CARRIES THE VALUE of the first entries "
+  "(value, total_bytes, truncated) with the FIXED cap of 128 bytes decided "
+  "by the layer: in that profile value_max and byte_max do not exist, and "
+  "whoever sends them receives the error that teaches. A small model does "
+  "not make the second hop, so the first one must be enough. In the full "
+  "modes values do not arrive unless with_values:true (and there the two "
+  "knobs exist).",
   "{\"type\":\"object\",\"properties\":{"
   "\"query\":{\"type\":\"string\"},"
   "\"k\":{\"type\":\"integer\",\"description\":"
-  "\"max nomi (1..32; default 5)\"},"
+  "\"max names (1..32; default 5)\"},"
   "\"byte_max\":{\"type\":\"integer\",\"description\":"
-  "\"budget della risposta in byte (0..1048576; 0 = nessun limite)\"},"
+  "\"budget of the answer in bytes (0..1048576; 0 = no limit)\"},"
   "\"with_values\":{\"type\":\"boolean\",\"description\":"
-  "\"porta il valore delle voci (default: true nel modo small, false "
-  "nei modi pieni)\"},"
-  "\"valore_max\":{\"type\":\"integer\",\"description\":"
-  "\"budget in byte del valore di ogni voce (0..4096; default 128; "
-  "0 = nessun valore)\"},"
+  "\"carries the value of the entries (default: true in small mode, false "
+  "in the full modes)\"},"
+  "\"value_max\":{\"type\":\"integer\",\"description\":"
+  "\"byte budget of the value of each entry (0..4096; default 128; "
+  "0 = no value)\"},"
   "\"mode\":{\"type\":\"string\",\"description\":"
-  "\"esatta oppure addestrata: il secondo pesa i token col lessico "
-  "imparato dai giudizi, e dichiara la VERSIONE della tabella (indice). "
-  "Senza giudizi i due modi sono identici. Il DEFAULT e' quello del db "
-  "(deterministico -> esatta, addestrata -> addestrata): chiedere "
-  "addestrata a un db deterministico e' un errore che insegna\"}"
+  "\"exact or trained: the latter weighs the tokens with the lexicon "
+  "learned from the judgements, and declares the VERSION of the table "
+  "(index). Without judgements the two modes are identical. The DEFAULT "
+  "is the one of the db (deterministic -> exact, trained -> trained): "
+  "asking for trained on a deterministic db is an error that teaches\"}"
   "},\"required\":[\"query\"]}",
   tool_cerca },
-{ "giudica",
-  "Il giudizio che INSEGNA alla ricerca: dice se una chiave era utile per "
-  "una query. chiave (required) e utile (required, true/false); query "
-  "opzionale — senza, il giudizio va ai segmenti della chiave, che e' un "
-  "segnale piu' debole. Il segnale resta nel NAMESPACE della chiave: si "
-  "impara dove si e' giudicato, e secrets/ non impara dai prodotti/. "
-  "Il click implicito (apri dopo cerca) conta da solo. Torna giudicato, "
-  "token (quanti token hanno imparato) e indice, la versione della "
-  "tabella: due run sullo stesso indice danno la stessa classifica. "
-  "SERVITO SOLO NEL MODO ADDESTRATA: in modo deterministico la memoria "
-  "non impara e il verbo non compare in tools/list.",
+{ "judge",
+  "The judgement that TEACHES the search: it says whether a key was "
+  "useful for a query. key (required) and useful (required, true/false); "
+  "query optional -- without it the judgement goes to the segments of the "
+  "key, which is a weaker signal. The signal stays in the NAMESPACE of "
+  "the key: you learn where you judged, and secrets/ does not learn from "
+  "products/. The implicit click (open after search) counts on its own. "
+  "Returns judged, tokens (how many tokens learned) and index, the "
+  "version of the table: two runs on the same index give the same "
+  "ranking. SERVED ONLY IN TRAINED MODE: in deterministic mode the "
+  "memory does not learn and the verb does not appear in tools/list.",
   "{\"type\":\"object\",\"properties\":{"
   "\"key\":{\"type\":\"string\"},"
   "\"useful\":{\"type\":\"boolean\"},"
   "\"query\":{\"type\":\"string\"}},"
-  "\"required\":[\"chiave\",\"utile\"]}",
+  "\"required\":[\"key\",\"useful\"]}",
   tool_giudica },
-{ "dimentica",
-  "AZZERA cio' che la ricerca ha imparato, e cancella la copia su disco: "
-  "dopo, l'indice torna quello del db senza giudizi e la classifica torna "
-  "identica a prima di imparare. E' il verbo della privacy: il log dei "
-  "giudizi e' sensibile quanto le chiavi, e si cancella in un gesto solo.",
+{ "forget",
+  "WIPES what the search learned, and deletes the copy on disk: "
+  "after that the index is the one of the db without judgements and the "
+  "ranking is identical to the one before learning. It is the verb of "
+  "privacy: the judgement log is as sensitive as the keys, and it is "
+  "erased in one gesture.",
   "{\"type\":\"object\",\"properties\":{}}",
   tool_dimentica },
 
-/* [M17] i due verbi che esistono SOLO nel profilo small: il banco
- * prova entrambi i profili, e tools/list non mente mai su cosa serve.
- * [S9] Per questo la loro descrizione E' la faccia del profilo: nessuna
- * manopola del budget (la decide il layer, 128 byte fissi), e chi la
- * manda lo stesso riceve l'errore che insegna. */
-{ "apri",
-  "Il valore ESATTO di una chiave: il verbo unico "
-  "del profilo small (get e sbircia insieme). Il valore e' BOUNDED dal "
-  "layer: i primi 128 byte, col patto DICHIARATO — "
-  "byte_totali (la dimensione vera) e troncato vero/falso, sempre. Qui "
-  "il budget non si chiede: un modello piccolo non gira manopole, e il "
-  "tetto lo mette il layer. "
-  "Se la chiave esatta non c'e', la RISOLVE con la stessa ricerca di "
-  "cerca (namespace omesso, maiuscole, un refuso) e lo DICHIARA: "
-  "risolto_da (cio' che hai chiesto) e confidenza (0..1). Sotto soglia, "
-  "o con risolvi:false, la chiave assente resta null (il silenzio e' "
-  "onesto, mai bugie). Se non ricordi il nome esatto, apri risolve da "
-  "solo; cerca serve a vedere le alternative.",
+/* [M17] the two verbs that exist ONLY in the small profile: the bench
+ * tries both profiles, and tools/list never lies about what is served.
+ * [S9] That is why their description IS the face of the profile: no
+ * budget knob (the layer decides it, 128 fixed bytes), and whoever sends
+ * it anyway receives the error that teaches. */
+{ "open",
+  "The EXACT value of a key: the single verb "
+  "of the small profile (get and peek together). The value is BOUNDED by "
+  "the layer: the first 128 bytes, with the DECLARED pact -- "
+  "total_bytes (the real size) and truncated true/false, always. Here "
+  "the budget is not asked for: a small model does not turn knobs, and the "
+  "cap is set by the layer. "
+  "If the exact key is not there, it RESOLVES it with the same search as "
+  "search (omitted namespace, case, a typo) and DECLARES it: "
+  "resolved_from (what you asked for) and confidence (0..1). Below "
+  "threshold, or with resolve:false, the missing key stays null (silence "
+  "is honest, never a lie). If you do not remember the exact name, open "
+  "resolves by itself; search is to see the alternatives.",
   "{\"type\":\"object\",\"properties\":{"
   "\"key\":{\"type\":\"string\"},"
   "\"resolve\":{\"type\":\"boolean\",\"description\":"
-  "\"risolvi la chiave permissivamente se non esiste (default true)\"}"
-  "},\"required\":[\"chiave\"]}",
+  "\"resolves the key permissively when it does not exist (default "
+  "true)\"}"
+  "},\"required\":[\"key\"]}",
   tool_apri },
 
-{ "ricorda",
-  "Scrive una coppia chiave/valore, con TTL opzionale in tick "
-  "(INTERO; le frazioni e i non-numeri si rifiutano). Il TTL e' "
-  "inclusivo: la entry nata a t con TTL T e' morta quando adesso >= "
-  "t + T; 0 = per sempre. Sovrascrive la chiave esistente. Oltre 4096 "
-  "tick il TTL viene rifiutato (e' la finestra dell'anello di "
-  "scadenze). Chiavi a namespace (in-corso/..., nota/...): cerca le "
-  "intervalla per prefisso.",
+{ "remember",
+  "Writes a key/value pair, with an optional TTL in ticks "
+  "(INTEGER; fractions and non-numbers are refused). The TTL is "
+  "inclusive: the entry born at t with TTL T is dead when now >= "
+  "t + T; 0 = forever. Overwrites the existing key. Above 4096 "
+  "ticks the TTL is refused (that is the window of the "
+  "expiry ring). Namespaced keys (in-corso/..., nota/...): search lists"
+  " them by prefix.",
   "{\"type\":\"object\",\"properties\":{"
   "\"key\":{\"type\":\"string\"},"
   "\"value\":{\"type\":\"string\"},"
   "\"ttl\":{\"type\":\"integer\",\"description\":"
-  "\"vita in tick; 0 = per sempre (default 0)\"}"
-  "},\"required\":[\"chiave\",\"valore\"]}",
+  "\"lifetime in ticks; 0 = forever (default 0)\"}"
+  "},\"required\":[\"key\",\"value\"]}",
   tool_ricorda },
 };
 
@@ -3825,28 +3902,28 @@ typedef struct {
 } faccia_t;
 
 static const faccia_t FACCIA_SMALL[] = {
-{ "cerca",
-  "La ricerca PERMISSIVA del profilo small: dati pochi token trova le "
-  "chiavi che li contengono ANCHE quando il namespace e' omesso, "
-  "storpiato o assente (un refuso di un carattere passa). Torna fino a "
-  "k voci (intero 1..32, default 5) e OGNUNA PORTA IL VALORE: valore, "
-  "byte_totali (la dimensione vera) e troncato vero/falso. Il valore e' "
-  "BOUNDED dal layer con un tetto FISSO di 128 byte: qui il budget non "
-  "si chiede (un modello piccolo non gira manopole) e il troncato lo "
-  "dichiara sempre. Qui il secondo "
-  "salto non serve: la prima risposta basta. Ogni voce dichiara la "
-  "confidenza 0..1 (mai 1.0: quello e' della chiave esatta). Nessun "
-  "risultato = array vuoto (silenzio onesto). LIMITI: cerca "
-  "per FORMA, non per significato: i sinonimi restano fuori. Gli "
-  "argomenti sono query, k, con_valori: questo "
-  "profilo non pesa i token con un lessico imparato, e non ha nessun "
-  "argomento per chiederlo.",
+{ "search",
+  "The PERMISSIVE search of the small profile: given a few tokens it "
+  "finds the keys that contain them EVEN when the namespace is omitted, "
+  "mangled or missing (a one-character typo passes). Returns up to "
+  "k entries (integer 1..32, default 5) and EACH ONE CARRIES THE VALUE: "
+  "value, total_bytes (the real size) and truncated true/false. The value "
+  "is BOUNDED by the layer with a FIXED cap of 128 bytes: here the budget "
+  "is not asked for (a small model does not turn knobs) and truncated "
+  "declares itself always. Here the second "
+  "hop is not needed: the first answer is enough. Every entry declares the "
+  "confidence 0..1 (never 1.0: that belongs to the exact key). No "
+  "result = empty array (honest silence). LIMITS: it searches "
+  "by SHAPE, not by meaning: synonyms stay out. The "
+  "arguments are query, k, with_values: this "
+  "profile does not weigh the tokens with a learned lexicon, and has no "
+  "argument to ask for it.",
   "{\"type\":\"object\",\"properties\":{"
   "\"query\":{\"type\":\"string\"},"
   "\"k\":{\"type\":\"integer\",\"description\":"
-  "\"max nomi (1..32; default 5)\"},"
+  "\"max names (1..32; default 5)\"},"
   "\"with_values\":{\"type\":\"boolean\",\"description\":"
-  "\"porta il valore delle voci (default: true in questo profilo)\"}"
+  "\"carries the value of the entries (default: true in this profile)\"}"
   "},\"required\":[\"query\"]}" },
 };
 
@@ -3979,7 +4056,7 @@ int mcp_gestisci(mcp_t *s, const char *richiesta, size_t len,
         prefetch_consuma(s->pf, s->staging, s->richieste);
 
     if (!root) {
-        risposta_errore(&b, NULL, -32700, "JSON non valido");
+        risposta_errore(&b, NULL, -32700, "invalid JSON");
     } else {
         const jval_t *id = json_get(root, "id");
         const char *metodo = json_str(json_get(root, "method"), NULL);
@@ -3987,7 +4064,7 @@ int mcp_gestisci(mcp_t *s, const char *richiesta, size_t len,
 
         if (!metodo) {
             if (id)
-                risposta_errore(&b, id, -32600, "manca il method");
+                risposta_errore(&b, id, -32600, "missing method");
         } else if (!id) {
             /* notifica: accettata, nessuna risposta e' la risposta */
         } else if (strcmp(metodo, "initialize") == 0) {
@@ -4017,6 +4094,9 @@ int mcp_gestisci(mcp_t *s, const char *richiesta, size_t len,
             const char *nome = verbo_canonico(
                 json_str(json_get(params, "name"), NULL));
             const jval_t *args = json_get(params, "arguments");
+            /* [M21] prima di tutto il resto: l'italiano diventa il nome
+             * del contratto, una volta sola */
+            argomenti_normalizza((jval_t *)args);
             const tool_t *t = trova_tool(s, nome);
             if (!t && escluso_dal_profilo(s, nome)) {
                 /* [M17] il verbo esiste, ma non qui: l'errore che
@@ -4024,8 +4104,8 @@ int mcp_gestisci(mcp_t *s, const char *richiesta, size_t len,
                 jbuf_t payload;
                 if (jbuf_init(&payload) != 0) {
                     risposta_errore(&b, id, -32603,
-                                    "memoria: l'errore che insegna non"
-                                    " ha potuto nemmeno scriversi");
+                                    "memory: the error that teaches could not even"
+                                    " be written");
                 } else {
                     payload_errore_profilo(s, &payload, nome);
                     scrivi_result_tool(&b, id, payload.p, payload.n, 1);
@@ -4033,15 +4113,15 @@ int mcp_gestisci(mcp_t *s, const char *richiesta, size_t len,
                     jbuf_libera(&payload);
                 }
             } else if (!t) {
-                risposta_errore(&b, id, -32602, "tool sconosciuto");
+                risposta_errore(&b, id, -32602, "unknown tool");
             } else {
                 jbuf_t payload;
                 /* gialli della review: l'init non si controllava e un
                  * malloc caduto toccava la struct morta a mani nude */
                 if (jbuf_init(&payload) != 0) {
                     risposta_errore(&b, id, -32603,
-                                   "memoria: il tool non ha potuto"
-                                   " nemmeno cominciare");
+                                   "memory: the tool could not even"
+                                   " begin");
                 } else {
                     int is_error = t->gira(s, args, &payload);
                     scrivi_result_tool(&b, id, payload.p, payload.n,
@@ -4051,7 +4131,7 @@ int mcp_gestisci(mcp_t *s, const char *richiesta, size_t len,
                 }
             }
         } else {
-            risposta_errore(&b, id, -32601, "method sconosciuto");
+            risposta_errore(&b, id, -32601, "unknown method");
         }
     }
     json_libera(root);

@@ -349,7 +349,7 @@ int main(void)
                 fprintf(stderr, "memoria\n");
                 return 1;
             }
-            if (!strstr(ris, "alive")) {
+            if (!strstr(ris, "viva")) {
                 fprintf(stderr, "GATE [W1] ROTTO: %s non ha"
                         " sopravvissuto al crash del custode\n", attese[i]);
                 return 1;
