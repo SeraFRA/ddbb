@@ -284,6 +284,53 @@ def main() -> int:
              letto.returncode == 0 and '"42"' in letto.stdout,
              letto.stdout[:200])
 
+    print("[7] il dottore: diagnosi con la soglia scritta accanto")
+    with tempfile.TemporaryDirectory() as cartella:
+        db = str(Path(cartella) / "doc.db")
+        ambiente = dict(os.environ)
+        ambiente["DDBB_BIN"] = trova_binario()
+        ambiente["PYTHONPATH"] = str(Path(__file__).resolve().parent)
+
+        def ddbb(*argomenti: str, stdin: str = "") -> subprocess.CompletedProcess:
+            return subprocess.run(
+                [sys.executable, "-m", "ddbb", *argomenti],
+                input=stdin, capture_output=True, text=True,
+                encoding="utf-8", env=ambiente, cwd=cartella, timeout=60)
+
+        # (a) l'hook che ci ha morso: WAL pieno e snapshot mai scritto
+        ddbb("--db", db, "call", "put", "chiave=nota/doc", "valore=ciao")
+        prima_salva = ddbb("--db", db, "doctor")
+        gate("il dottore vede lo snapshot vuoto col WAL pieno",
+             prima_salva.returncode == 1 and "snapshot vuoto" in prima_salva.stdout,
+             prima_salva.stdout[:200])
+        gate("e dice il rimedio, non solo il guasto",
+             "`salva`" in prima_salva.stdout, prima_salva.stdout[:200])
+
+        # (b) dopo il salva il guasto sparisce e l'exit torna 0
+        ddbb("--db", db, "call", "salva")
+        dopo_salva = ddbb("--db", db, "doctor")
+        gate("dopo `salva` non c'e' piu' il guasto",
+             "snapshot vuoto" not in dopo_salva.stdout,
+             dopo_salva.stdout[:200])
+        gate("exit 0 quando non ci sono guasti", dopo_salva.returncode == 0,
+             dopo_salva.stdout[-120:])
+
+        # (c) i verbi di servizio si PROVANO: non sono in tools/list [M18]
+        gate("il dottore prova `come_vive` invece di cercarlo nel catalogo",
+             "verbi di servizio" in dopo_salva.stdout
+             and "come_vive" in dopo_salva.stdout, dopo_salva.stdout[:300])
+
+        # (d) un file che non e' un db e' un guasto, non un forse
+        rotto = Path(cartella) / "rotto.db"
+        rotto.write_bytes(b"XXXX")
+        esito = ddbb("--db", str(rotto), "doctor")
+        gate("un file con la magia sbagliata e' un guasto",
+             esito.returncode == 1 and "PDB1" in esito.stdout,
+             esito.stdout[:200])
+        gate("e il dottore non apre un db che non si legge",
+             "non apro un db che non si legge" in esito.stdout,
+             esito.stdout[:300])
+
     if errori:
         print(f"\nFALLITO: {errori} gate rotti")
         return 1

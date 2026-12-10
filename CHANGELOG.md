@@ -14,6 +14,20 @@ mai quella di un LLM.
 
 ## [Unreleased]
 
+- **`ddbb doctor`: la diagnosi, con la soglia accanto** (10-12). Tre verdetti
+  soli (`ok`, `attenzione`, `guasto`) e `exit 1` sui guasti, cosi' la CI puo'
+  usarlo come gate. I due controlli che contano sono i due guasti veri di
+  questa casa: **snapshot vuoto con WAL pieno** (le chiavi vivono solo nel log
+  e il prefetcher, che legge lo snapshot, taceva) e **hook muto** (nessuna
+  predizione da 24h: un fail-open non si annuncia da solo). Poi arena,
+  indice, coerenza [I7], versione client/server, e i verbi di servizio
+  PROVATI invece che cercati in `tools/list`. Un db posseduto da un altro
+  processo non e' un guasto: i controlli sul vivo si saltano e si dichiara.
+  Due difetti trovati scrivendolo: il controllo della magia leggeva 12 byte e
+  li confrontava con i 4 di `PDB1` (ogni db era "non PDB1"), e il client
+  leggeva lo stderr di un server morente prima che fosse morto - ora aspetta,
+  e il messaggio `[I11]` arriva. Gate [7] di `prova_fumo.py`: 7 gate.
+
 - **Il REPL e `ddbb key`: il prodotto si prova scrivendo** (10-12). La
   lezione di `redis-cli`: il collo di bottiglia non e' piu' il motore, e'
   quanto ci mette uno a capire che gli serve. `python -m ddbb` con un

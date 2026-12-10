@@ -24,6 +24,7 @@ from .binario import (VERSIONE, ErroreBinario, percorso_eseguibile,
                       scarica, trova_binario)
 from .cliente import (Cliente, ErroreTool, argomenti_da_pezzi,
                       argomenti_tipizzati, servi)
+from .dottore import GUASTO, diagnosi, render
 from .repl import render_carta, repl
 
 USO = """ddbb %s - la memoria esterna, dalla riga di comando
@@ -32,6 +33,7 @@ USO = """ddbb %s - la memoria esterna, dalla riga di comando
 
 comandi:
   repl                      il prompt interattivo (anche: `ddbb` da solo)
+  doctor                    la diagnosi: cosa e' rotto e perche'
   key CHIAVE                come vive quella chiave: la sua carta
   dove                      il percorso del binario che userei
   scarica [--forza]         scarica l'allegato del rilascio (con SHA256)
@@ -126,6 +128,11 @@ def main(argv: list[str] | None = None) -> int:
                 for nome in c.catalogo():
                     print(f"  {nome}")
             return 0
+
+        if comando == "doctor":
+            esiti = diagnosi(db, modo)
+            print(render(esiti, db))
+            return 1 if any(livello == GUASTO for livello, _, _ in esiti) else 0
 
         if comando == "key":
             if not resti:
