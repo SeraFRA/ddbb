@@ -109,6 +109,16 @@ def main() -> int:
                          valore="60 euro")
         gate("put scrive", scritto.get("scritto") in (True, None)
              and "errore" not in scritto, str(scritto))
+        # [I8] la sentinella dello 0 vale solo se il server non ci abita:
+        # il guscio parte a tick 1, quindi una put nasce sopra lo zero e
+        # scadenza 0 resta "per sempre" senza ambiguita' (trovato dalla
+        # carta di come_vive: prima nato 0 e scadenza 0 sullo stesso numero)
+        carta = c.tool("come_vive", chiave="nota/tastiera-meccanica")
+        gate("il server parte a tick 1: nato e tick sopra la sentinella",
+             carta.get("stato") == "viva" and carta.get("nato", 0) >= 1
+             and carta.get("tick", 0) >= 1, str(carta))
+        gate("ttl 0 vuol dire per sempre: scadenza 0 e nato non-zero",
+             carta.get("scadenza") == 0 and carta.get("ttl") == 0, str(carta))
         c.tool("put", chiave="nota/tastiera-memb", valore="25 euro")
         trovate = c.tool("cerca", query="tastiera")
         gate("in deterministico cerca torna una LISTA (forma di sempre)",
