@@ -120,7 +120,7 @@ int main(void)
         return 1;
     }
 
-    ui_intestazione_t in = { "fixture del gate", "deterministico",
+    ui_intestazione_t in = { "fixture del gate", "deterministic",
                              "arena di prova (RAM)", 16, 0 };
     size_t hp = ui_html(m, &in, pagina, CAP_PAGINA);
     size_t hp2 = ui_html(m, &in, json, CAP_PAGINA);      /* seconda volta */
@@ -208,7 +208,7 @@ int main(void)
         goto rotto;
     }
     int okn = 0;
-    double contate = json_num(json_get(json_get(radice, "vive"), "contate"),
+    double contate = json_num(json_get(json_get(radice, "live"), "counted"),
                               &okn);
     if (!okn || (int)contate != vive) {
         fprintf(stderr, "GATE [U1e] ROTTO: il JSON dice %g vive contate, la"
@@ -258,15 +258,15 @@ int main(void)
     int coerente = (conta_vive(m) == (int)v.vive);
     char metriche[2048];
     snprintf(metriche, sizeof metriche,
-             "{\"arena\":{\"usato\":%zu,\"capacita\":%zu,"
-             "\"capacita_max\":%zu,\"spazzatura\":%zu},"
-             "\"vive\":{\"contate\":%d,\"dichiarate\":%zu,\"coerente\":%s},"
-             "\"voci\":%zu,\"slot\":{\"totale\":%zu,\"entry\":%zu,"
-             "\"tomb\":%zu,\"load_factor_x10\":%zu},"
-             "\"bloom\":{\"bit\":%zu,\"sonde_risparmiate\":%llu},"
-             "\"tempo\":{\"scadute_batch\":%llu},"
-             "\"ordine\":{\"fino\":%zu,\"recinto\":%zu},"
-             "\"tick\":%lu,\"guasto\":%s}",
+             "{\"arena\":{\"used\":%zu,\"capacity\":%zu,"
+             "\"capacity_max\":%zu,\"garbage\":%zu},"
+             "\"live\":{\"counted\":%d,\"declared\":%zu,\"coherent\":%s},"
+             "\"entries\":%zu,\"slots\":{\"total\":%zu,\"entry\":%zu,"
+             "\"tombstones\":%zu,\"load_factor_x10\":%zu},"
+             "\"bloom\":{\"bits\":%zu,\"probes_saved\":%llu},"
+             "\"time\":{\"expired_batch\":%llu},"
+             "\"order\":{\"sorted_until\":%zu,\"fence\":%zu},"
+             "\"tick\":%lu,\"fault\":%s}",
              v.usato, v.capacita, v.capacita_max, v.spazzatura,
              vive, v.vive, coerente ? "true" : "false",
              v.voci, v.slot, v.entry, v.tomb, v.load_factor_x10,
@@ -275,7 +275,7 @@ int main(void)
              v.ordinato_fino, v.recinto, (unsigned long)v.tick,
              v.guasto ? "true" : "false");
 
-    ui_intestazione_t senza_tabella = { "fixture del gate", "deterministico",
+    ui_intestazione_t senza_tabella = { "fixture del gate", "deterministic",
                                         "arena di prova (RAM)", 0, 0 };
     ui_stato_t da_motore, da_filo;
     ui_stato_da_motore(m, &senza_tabella, &da_motore);
@@ -306,12 +306,12 @@ int main(void)
 
     /* ---- [U5] SUL FILO IL VALORE NON SI CHIEDE (la colonna dice ignoto) */
     const char *chiavi_filo =
-        "{\"totali\":7,\"trovate\":["
-        "{\"chiave\":\"zeta/alfa\",\"valore\":\"a\",\"confidenza\":1.0},"
-        "{\"chiave\":\"zeta/beta\",\"valore\":\"bb\",\"confidenza\":0.5},"
-        "{\"chiave\":\"zeta/gamma\",\"valore\":\"ccc\","
-        "\"confidenza\":0.25}]}";
-    ui_intestazione_t con_tabella = { "fixture del gate", "deterministico",
+        "{\"total\":7,\"matches\":["
+        "{\"key\":\"zeta/alfa\",\"value\":\"a\",\"confidence\":1.0},"
+        "{\"key\":\"zeta/beta\",\"value\":\"bb\",\"confidence\":0.5},"
+        "{\"key\":\"zeta/gamma\",\"value\":\"ccc\","
+        "\"confidence\":0.25}]}";
+    ui_intestazione_t con_tabella = { "fixture del gate", "deterministic",
                                       "gateway 127.0.0.1:1", 16, 0 };
     if (!ui_stato_da_filo(metriche, strlen(metriche), chiavi_filo,
                           strlen(chiavi_filo), &con_tabella, &da_filo)) {
@@ -356,7 +356,7 @@ int main(void)
         motore_chiudi(lungo);
         goto rotto_pagine;
     }
-    ui_intestazione_t una = { "lunga", "deterministico", "RAM", 1, 0 };
+    ui_intestazione_t una = { "lunga", "deterministic", "RAM", 1, 0 };
     ui_stato_t st_l;
     ui_stato_da_motore(lungo, &una, &st_l);
     if (st_l.n_chiavi != 1 || !st_l.chiavi[0].troncata ||

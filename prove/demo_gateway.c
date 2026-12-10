@@ -125,7 +125,7 @@ static jval_t *payload_di(jval_t *risp)
 static const char GET_LAVAGNA[] =
     "{\"jsonrpc\":\"2.0\",\"id\":50,\"method\":\"tools/call\","
     "\"params\":{\"name\":\"get\",\"arguments\":"
-    "{\"chiave\":\"lavagna/viva\"}}}";
+    "{\"key\":\"lavagna/viva\"}}}";
 
 int main(void)
 {
@@ -145,8 +145,8 @@ int main(void)
         size_t rl = 0;
         snprintf(req, sizeof req, "{\"jsonrpc\":\"2.0\",\"id\":1,"
                  "\"method\":\"tools/call\",\"params\":{\"name\":"
-                 "\"put\",\"arguments\":{\"chiave\":\"lavagna/seme\","
-                 "\"valore\":\"la prima voce che nessuno ha ancora\"}}}");
+                 "\"put\",\"arguments\":{\"key\":\"lavagna/seme\","
+                 "\"value\":\"la prima voce che nessuno ha ancora\"}}}");
         if (mcp_gestisci(seme, req, strlen(req), &r, &rl) != 0 || !r) {
             fprintf(stderr, "GATE ROTTO: il seme non scrive\n");
             return 1;
@@ -154,7 +154,7 @@ int main(void)
         free(r);
         snprintf(req, sizeof req, "{\"jsonrpc\":\"2.0\",\"id\":2,"
                  "\"method\":\"tools/call\",\"params\":{\"name\":"
-                 "\"salva\",\"arguments\":{\"nome\":\"" DB "\"}}}");
+                 "\"salva\",\"arguments\":{\"name\":\"" DB "\"}}}");
         r = NULL;
         if (mcp_gestisci(seme, req, strlen(req), &r, &rl) != 0 || !r) {
             fprintf(stderr, "GATE ROTTO: il seme non salva\n");
@@ -203,8 +203,8 @@ int main(void)
         jval_t *ra = chiedi_al_custode(g, &A,
                  "{\"jsonrpc\":\"2.0\",\"id\":10,\"method\":\"tools/call\","
                  "\"params\":{\"name\":\"put\",\"arguments\":"
-                 "{\"chiave\":\"lavagna/viva\","
-                 "\"valore\":\"scritta-da-A\"}}}");
+                 "{\"key\":\"lavagna/viva\","
+                 "\"value\":\"scritta-da-A\"}}}");
         if (!ra) {
             fprintf(stderr, "GATE [L1] ROTTO: la put di A non risponde\n");
             return 1;
@@ -217,13 +217,13 @@ int main(void)
         }
         jval_t *p = payload_di(rb);
         size_t vl = 0;
-        const char *v = p ? json_str(json_get(p, "valore"), &vl) : NULL;
+        const char *v = p ? json_str(json_get(p, "value"), &vl) : NULL;
         if (!v || strcmp(v, "scritta-da-A") != 0) {
             fprintf(stderr, "GATE [L1] ROTTO: B non vede cio' che A ha"
                     " scritto (valore: %s)\n", v ? v : "null");
             return 1;
         }
-        double conf = json_num(json_get(p, "confidenza"), NULL);
+        double conf = json_num(json_get(p, "confidence"), NULL);
         if (conf != 1.0) {
             fprintf(stderr, "GATE [L3] ROTTO: confidenza %.3f != 1.0"
                     " [M3]\n", conf);
@@ -310,14 +310,14 @@ int main(void)
         jval_t *r = chiedi_al_custode(g, &A,
                  "{\"jsonrpc\":\"2.0\",\"id\":30,\"method\":\"tools/call\","
                  "\"params\":{\"name\":\"put\",\"arguments\":"
-                 "{\"chiave\":\"lavagna/di-a\",\"valore\":\"viva\"}}}");
+                 "{\"key\":\"lavagna/di-a\",\"value\":\"viva\"}}}");
         if (!r)
             return 1;
         json_libera(r);
         jval_t *rb = chiedi_al_custode(g, &B,
                  "{\"jsonrpc\":\"2.0\",\"id\":31,\"method\":\"tools/call\","
                  "\"params\":{\"name\":\"put\",\"arguments\":"
-                 "{\"chiave\":\"lavagna/di-b\",\"valore\":\"viva\"}}}");
+                 "{\"key\":\"lavagna/di-b\",\"value\":\"viva\"}}}");
         if (!rb)
             return 1;
         json_libera(rb);
@@ -340,7 +340,7 @@ int main(void)
             char req[512];
             snprintf(req, sizeof req, "{\"jsonrpc\":\"2.0\",\"id\":40,"
                      "\"method\":\"tools/call\",\"params\":{\"name\":"
-                     "\"get\",\"arguments\":{\"chiave\":\"%s\"}}}",
+                     "\"get\",\"arguments\":{\"key\":\"%s\"}}}",
                      attese[i]);
             char *ris = NULL;
             size_t rl = 0;
@@ -349,7 +349,7 @@ int main(void)
                 fprintf(stderr, "memoria\n");
                 return 1;
             }
-            if (!strstr(ris, "viva")) {
+            if (!strstr(ris, "alive")) {
                 fprintf(stderr, "GATE [W1] ROTTO: %s non ha"
                         " sopravvissuto al crash del custode\n", attese[i]);
                 return 1;

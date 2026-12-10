@@ -117,8 +117,8 @@
  *              byte.record == 24 + chiave + valore, dove dichiarato,
  *              bloom vero, scadenza 0 col ttl 0 e nato+ttl col ttl
  *              (1010 col clock a 1000 e ttl 10). Assente: stato
- *              "assente" e nessun byte inventato. Cancellata: torna
- *              "assente" (nessuna resurrezione). READ-ONLY: due
+ *              "absent" e nessun byte inventato. Cancellata: torna
+ *              "absent" (nessuna resurrezione). READ-ONLY: due
  *              chiamate non muovono tick, vive contate ne'
  *              sonde_risparmiate (la diagnosi non falsa la misura)
  *
@@ -313,12 +313,12 @@ static int s6_posizione(mcp_t *s, const char *query, const char *bersaglio)
 {
     char args[256];
     snprintf(args, sizeof args,
-             "{\"query\":\"%s\",\"k\":32,\"modo\":\"addestrata\"}", query);
+             "{\"query\":\"%s\",\"k\":32,\"mode\":\"addestrata\"}", query);
     jval_t *p = tool(s, "cerca", args);
-    const jval_t *tr = json_get(p, "trovate");
+    const jval_t *tr = json_get(p, "matches");
     int pos = 0;
     for (size_t i = 0; tr && i < tr->n; i++) {
-        const char *k = json_str(json_get(tr->figli[i], "chiave"), NULL);
+        const char *k = json_str(json_get(tr->figli[i], "key"), NULL);
         if (k && strcmp(k, bersaglio) == 0) {
             pos = (int)i + 1;
             break;
@@ -335,11 +335,11 @@ static const char *s7_primo(const jval_t *p)
     if (!p)
         return NULL;
     if (p->tipo == J_ARR)
-        return p->n > 0 ? json_str(json_get(p->figli[0], "chiave"), NULL)
+        return p->n > 0 ? json_str(json_get(p->figli[0], "key"), NULL)
                         : NULL;
-    const jval_t *tr = json_get(p, "trovate");
+    const jval_t *tr = json_get(p, "matches");
     return (tr && tr->tipo == J_ARR && tr->n > 0)
-         ? json_str(json_get(tr->figli[0], "chiave"), NULL) : NULL;
+         ? json_str(json_get(tr->figli[0], "key"), NULL) : NULL;
 }
 
 /* [S7] la confidenza di UNA chiave nella risposta di cerca, o -1: il
@@ -349,14 +349,14 @@ static double s7_conf(const jval_t *p, const char *chiave)
 {
     if (!p || !chiave)
         return -1.0;
-    const jval_t *tr = (p->tipo == J_ARR) ? p : json_get(p, "trovate");
+    const jval_t *tr = (p->tipo == J_ARR) ? p : json_get(p, "matches");
     if (!tr || tr->tipo != J_ARR)
         return -1.0;
     for (size_t i = 0; i < tr->n; i++) {
-        const char *k = json_str(json_get(tr->figli[i], "chiave"), NULL);
+        const char *k = json_str(json_get(tr->figli[i], "key"), NULL);
         if (k && strcmp(k, chiave) == 0) {
             int ok = 0;
-            double c = json_num(json_get(tr->figli[i], "confidenza"), &ok);
+            double c = json_num(json_get(tr->figli[i], "confidence"), &ok);
             return ok ? c : -1.0;
         }
     }
@@ -371,11 +371,11 @@ static int stesse_voci(const jval_t *a, const jval_t *b)
     if (!a || !b || a->tipo != J_ARR || b->tipo != J_ARR || a->n != b->n)
         return 0;
     for (size_t i = 0; i < a->n; i++) {
-        const char *ka = json_str(json_get(a->figli[i], "chiave"), NULL);
-        const char *kb = json_str(json_get(b->figli[i], "chiave"), NULL);
+        const char *ka = json_str(json_get(a->figli[i], "key"), NULL);
+        const char *kb = json_str(json_get(b->figli[i], "key"), NULL);
         int oka = 0, okb = 0;
-        double ca = json_num(json_get(a->figli[i], "confidenza"), &oka);
-        double cb = json_num(json_get(b->figli[i], "confidenza"), &okb);
+        double ca = json_num(json_get(a->figli[i], "confidence"), &oka);
+        double cb = json_num(json_get(b->figli[i], "confidence"), &okb);
         if (!ka || !kb || strcmp(ka, kb) != 0 || !oka || !okb || ca != cb)
             return 0;
     }
@@ -559,10 +559,10 @@ int main(void)
     for (uint32_t i = 0; i < N_CHIAVI; i++) {
         char args[128];
         snprintf(args, sizeof args,
-                 "{\"chiave\":\"u%05u\",\"valore\":\"valore-di-u%05u\"}",
+                 "{\"key\":\"u%05u\",\"value\":\"valore-di-u%05u\"}",
                  i, i);
         jval_t *p = tool(s, "put", args);
-        if (!e_vero(p, "scritto")) {
+        if (!e_vero(p, "written")) {
             fprintf(stderr, "GATE ROTTO: put %u non ha scritto\n", i);
             return 1;
         }
@@ -572,10 +572,10 @@ int main(void)
     /* ---- [M3][M2] get esatto: valore e confidenza 1.0 */
     printf("[M3][M2] get esatto: il valore con la confidenza...\n");
     {
-        jval_t *p = tool(s, "get", "{\"chiave\":\"u00100\"}");
-        const char *v = json_str(json_get(p, "valore"), &vl);
+        jval_t *p = tool(s, "get", "{\"key\":\"u00100\"}");
+        const char *v = json_str(json_get(p, "value"), &vl);
         int valido = 0;
-        double conf = json_num(json_get(p, "confidenza"), &valido);
+        double conf = json_num(json_get(p, "confidence"), &valido);
         if (!v || strcmp(v, "valore-di-u00100") != 0) {
             fprintf(stderr, "GATE [M2] ROTTO: get senza il valore giusto\n");
             return 1;
@@ -590,7 +590,7 @@ int main(void)
     /* ---- [M4] get miss: null, non un errore */
     printf("[M4] get miss: il silenzio onesto...\n");
     {
-        jval_t *p = tool(s, "get", "{\"chiave\":\"zzzz-inesistente\"}");
+        jval_t *p = tool(s, "get", "{\"key\":\"zzzz-inesistente\"}");
         if (p->tipo != J_NULL) {
             fprintf(stderr, "GATE [M4] ROTTO: il miss non e' null\n");
             return 1;
@@ -615,10 +615,10 @@ int main(void)
         int trovata = 0;
         for (size_t i = 0; i < p->n; i++) {
             int valido = 0;
-            double conf = json_num(json_get(p->figli[i], "confidenza"),
+            double conf = json_num(json_get(p->figli[i], "confidence"),
                                    &valido);
             size_t vlen = 0;
-            const char *val = json_str(json_get(p->figli[i], "valore"),
+            const char *val = json_str(json_get(p->figli[i], "value"),
                                       &vlen);
             if (!valido || conf <= 0.0 || conf > 1.0) {
                 fprintf(stderr, "GATE [M3] ROTTO: confidenza assente o"
@@ -630,7 +630,7 @@ int main(void)
                                 " senza valore\n");
                 return 1;
             }
-            const char *chiave = json_str(json_get(p->figli[i], "chiave"),
+            const char *chiave = json_str(json_get(p->figli[i], "key"),
                                           NULL);
             if (chiave && strcmp(chiave, originale) == 0)
                 trovata = 1;
@@ -652,8 +652,8 @@ int main(void)
         jval_t *p = tool(s, "intervallo",
                          "{\"da\":\"u00100\",\"a\":\"u00199\",\"k\":32}");
         int valido = 0;
-        double totali = json_num(json_get(p, "totali"), &valido);
-        const jval_t *trovate = json_get(p, "trovate");
+        double totali = json_num(json_get(p, "total"), &valido);
+        const jval_t *trovate = json_get(p, "matches");
         if (!valido || totali != 100.0) {
             fprintf(stderr, "GATE [M2] ROTTO: totali %.0f != 100\n",
                     totali);
@@ -665,10 +665,10 @@ int main(void)
         }
         const char *precedente = NULL;
         for (size_t i = 0; i < trovate->n; i++) {
-            double conf = json_num(json_get(trovate->figli[i], "confidenza"),
+            double conf = json_num(json_get(trovate->figli[i], "confidence"),
                                    &valido);
             const char *chiave = json_str(json_get(trovate->figli[i],
-                                                   "chiave"), NULL);
+                                                   "key"), NULL);
             if (!valido || conf != 1.0) {
                 fprintf(stderr, "GATE [M3] ROTTO: intervallo senza"
                                 " confidenza 1.0\n");
@@ -690,7 +690,7 @@ int main(void)
         char args[2048];
         size_t pos = 0;
         pos += (size_t)snprintf(args + pos, sizeof args - pos,
-                                "{\"chiavi\":[");
+                                "{\"keys\":[");
         char chiave[16];
         for (int i = 0; i < 32; i++) {
             snprintf(chiave, sizeof chiave, "u%05u", prng() % N_CHIAVI);
@@ -741,18 +741,18 @@ int main(void)
     printf("[M6] TTL: put + avanza + get, senza orologio da muro...\n");
     {
         jval_t *p = tool(s, "put",
-                         "{\"chiave\":\"effimera\",\"valore\":\"muore\","
+                         "{\"key\":\"effimera\",\"value\":\"muore\","
                          "\"ttl\":50}");
         json_libera(p);
-        p = tool(s, "avanza", "{\"adesso\":60}");
+        p = tool(s, "avanza", "{\"now\":60}");
         int valido = 0;
-        double adesso = json_num(json_get(p, "adesso"), &valido);
+        double adesso = json_num(json_get(p, "now"), &valido);
         if (!valido || adesso != 60.0) {
             fprintf(stderr, "GATE [M6] ROTTO: avanza non torna il tick\n");
             return 1;
         }
         json_libera(p);
-        p = tool(s, "get", "{\"chiave\":\"effimera\"}");
+        p = tool(s, "get", "{\"key\":\"effimera\"}");
         if (p->tipo != J_NULL) {
             fprintf(stderr, "GATE [M6] ROTTO: la scaduta risponde\n");
             return 1;
@@ -764,18 +764,18 @@ int main(void)
     printf("del: la cancellazione e il suo errore onesto...\n");
     {
         jval_t *p = tool(s, "put",
-                         "{\"chiave\":\"tmp-x\",\"valore\":\"via\"}");
+                         "{\"key\":\"tmp-x\",\"value\":\"via\"}");
         json_libera(p);
-        p = tool(s, "del", "{\"chiave\":\"tmp-x\"}");
-        if (!e_vero(p, "cancellata")) {
+        p = tool(s, "del", "{\"key\":\"tmp-x\"}");
+        if (!e_vero(p, "deleted")) {
             fprintf(stderr, "GATE ROTTO: del non ha cancellato\n");
             return 1;
         }
         json_libera(p);
         int ie = 0;
-        p = tool_e(s, "del", "{\"chiave\":\"tmp-x\"}", &ie);
+        p = tool_e(s, "del", "{\"key\":\"tmp-x\"}", &ie);
         int valido = 0;
-        double cod = json_num(json_get(p, "codice"), &valido);
+        double cod = json_num(json_get(p, "code"), &valido);
         if (!ie || !valido || cod != (double)MOTORE_ERR_MANCA) {
             fprintf(stderr, "GATE ROTTO: il secondo del non dice MANCA\n");
             return 1;
@@ -790,11 +790,11 @@ int main(void)
     {
         static const struct { const char *nome; const char *args; } casi[] = {
             { "put",
-              "{\"chiave\":\"sporca\",\"valore\":\"v\",\"ttl\":2.5}" },
+              "{\"key\":\"sporca\",\"value\":\"v\",\"ttl\":2.5}" },
             { "put",
-              "{\"chiave\":\"sporca\",\"valore\":\"v\",\"ttl\":-1}" },
+              "{\"key\":\"sporca\",\"value\":\"v\",\"ttl\":-1}" },
             { "put",
-              "{\"chiave\":\"sporca\",\"valore\":\"v\",\"ttl\":1e999}" },
+              "{\"key\":\"sporca\",\"value\":\"v\",\"ttl\":1e999}" },
             { "chiedi",
               "{\"query\":\"sporca\",\"k\":2.5}" },
             { "chiedi",
@@ -807,7 +807,7 @@ int main(void)
             int ie = 0;
             jval_t *p = tool_e(s, casi[i].nome, casi[i].args, &ie);
             int valido = 0;
-            double cod = json_num(json_get(p, "codice"), &valido);
+            double cod = json_num(json_get(p, "code"), &valido);
             json_libera(p);
             if (ie && valido && cod == -32602)
                 rifiutati++;
@@ -821,14 +821,14 @@ int main(void)
         /* la porta ai numeri onesti resta aperta, e la sporca non ha
          * lasciato niente dietro di se' */
         jval_t *p = tool(s, "put",
-                         "{\"chiave\":\"sana\",\"valore\":\"v\",\"ttl\":7}");
-        if (!e_vero(p, "scritto")) {
+                         "{\"key\":\"sana\",\"value\":\"v\",\"ttl\":7}");
+        if (!e_vero(p, "written")) {
             fprintf(stderr, "GATE [M10] ROTTO: il ttl onesto non"
                             " scrive piu'\n");
             return 1;
         }
         json_libera(p);
-        p = tool(s, "get", "{\"chiave\":\"sporca\"}");
+        p = tool(s, "get", "{\"key\":\"sporca\"}");
         if (p->tipo != J_NULL) {
             fprintf(stderr, "GATE [M10] ROTTO: la put sporca ha scritto"
                             " comunque\n");
@@ -837,8 +837,8 @@ int main(void)
         json_libera(p);
         /* e la sana si riporta via: [M7] dopo difende il conto ESATTO
          * delle vive e una chiave in piu' lo farebbe urlare */
-        p = tool(s, "del", "{\"chiave\":\"sana\"}");
-        if (!e_vero(p, "cancellata")) {
+        p = tool(s, "del", "{\"key\":\"sana\"}");
+        if (!e_vero(p, "deleted")) {
             fprintf(stderr, "GATE [M10] ROTTO: la sana non si pulisce\n");
             return 1;
         }
@@ -926,15 +926,15 @@ int main(void)
     {
         jval_t *p = tool(s, "audit", "{}");
         int valido = 0;
-        double vive = json_num(json_get(p, "vive"), &valido);
-        double dich = json_num(json_get(p, "dichiarate"), &valido);
+        double vive = json_num(json_get(p, "live"), &valido);
+        double dich = json_num(json_get(p, "declared"), &valido);
         if (!valido || vive != (double)N_CHIAVI) {
             fprintf(stderr, "GATE [M7] ROTTO: vive %.0f != attese %d"
                             " (il conto indipendente del banco)\n",
                     vive, N_CHIAVI);
             return 1;
         }
-        if (dich != vive || !e_vero(p, "coerente")) {
+        if (dich != vive || !e_vero(p, "coherent")) {
             fprintf(stderr, "GATE [M7] ROTTO: audit non coerente\n");
             return 1;
         }
@@ -952,10 +952,10 @@ int main(void)
         grande[3584] = '\0';
         char args[4096];
         snprintf(args, sizeof args,
-                 "{\"chiave\":\"cap15/grande\",\"valore\":\"%s\"}",
+                 "{\"key\":\"cap15/grande\",\"value\":\"%s\"}",
                  grande);
         jval_t *p = tool(s, "put", args);
-        if (!e_vero(p, "scritto")) {
+        if (!e_vero(p, "written")) {
             fprintf(stderr, "GATE ROTTO: la put del valore grande\n");
             return 1;
         }
@@ -964,21 +964,21 @@ int main(void)
         int ie = 0;
         size_t plen = 0;
         p = tool_misurato(s, "sbircia",
-                          "{\"chiave\":\"cap15/grande\",\"byte_max\":128}",
+                          "{\"key\":\"cap15/grande\",\"byte_max\":128}",
                           &ie, &plen);
         if (ie) {
             fprintf(stderr, "GATE [M12] ROTTO: sbircia ha detto errore\n");
             return 1;
         }
         size_t vlen = 0;
-        (void)json_str(json_get(p, "valore"), &vlen);
+        (void)json_str(json_get(p, "value"), &vlen);
         int valido = 0;
-        double bt = json_num(json_get(p, "byte_totali"), &valido);
+        double bt = json_num(json_get(p, "total_bytes"), &valido);
         if (vlen != 128 || !valido || bt != 3584.0 ||
-                !e_vero(p, "troncato")) {
+                !e_vero(p, "truncated")) {
             fprintf(stderr, "GATE [M12] ROTTO: anteprima %zu byte,"
                             " totali %.0f, troncato %d\n",
-                    vlen, bt, e_vero(p, "troncato"));
+                    vlen, bt, e_vero(p, "truncated"));
             return 1;
         }
         if (plen >= 400) {
@@ -992,7 +992,7 @@ int main(void)
         json_libera(p);
 
         /* il confronto onesto: la get cieca paga TUTTO il valore */
-        p = tool_misurato(s, "get", "{\"chiave\":\"cap15/grande\"}",
+        p = tool_misurato(s, "get", "{\"key\":\"cap15/grande\"}",
                           &ie, &plen);
         if (ie || plen < 3584) {
             fprintf(stderr, "GATE [M12] ROTTO: la get non paga il"
@@ -1006,13 +1006,13 @@ int main(void)
         /* byte_max 4096: il valore intero, e troncato FALSO — una
          * risposta dichiarata, non un'assenza */
         p = tool(s, "sbircia",
-                 "{\"chiave\":\"cap15/grande\",\"byte_max\":4096}");
+                 "{\"key\":\"cap15/grande\",\"byte_max\":4096}");
         vlen = 0;
-        (void)json_str(json_get(p, "valore"), &vlen);
-        bt = json_num(json_get(p, "byte_totali"), &valido);
+        (void)json_str(json_get(p, "value"), &vlen);
+        bt = json_num(json_get(p, "total_bytes"), &valido);
         if (vlen != 3584 || !valido || bt != 3584.0 ||
-                json_get(p, "troncato") == NULL ||
-                e_vero(p, "troncato")) {
+                json_get(p, "truncated") == NULL ||
+                e_vero(p, "truncated")) {
             fprintf(stderr, "GATE [M12] ROTTO: il valore intero non si"
                             " dichiara non troncato\n");
             return 1;
@@ -1020,10 +1020,10 @@ int main(void)
         json_libera(p);
 
         /* il default dichiarato: senza byte_max, 128 */
-        p = tool(s, "sbircia", "{\"chiave\":\"cap15/grande\"}");
+        p = tool(s, "sbircia", "{\"key\":\"cap15/grande\"}");
         vlen = 0;
-        (void)json_str(json_get(p, "valore"), &vlen);
-        if (vlen != 128 || !e_vero(p, "troncato")) {
+        (void)json_str(json_get(p, "value"), &vlen);
+        if (vlen != 128 || !e_vero(p, "truncated")) {
             fprintf(stderr, "GATE [M12] ROTTO: il default di byte_max"
                             " non e' 128\n");
             return 1;
@@ -1031,7 +1031,7 @@ int main(void)
         json_libera(p);
 
         /* e il silenzio resta onesto: chiave assente -> null [M4] */
-        p = tool(s, "sbircia", "{\"chiave\":\"cap15/inesistente\"}");
+        p = tool(s, "sbircia", "{\"key\":\"cap15/inesistente\"}");
         if (p->tipo != J_NULL) {
             fprintf(stderr, "GATE [M12] ROTTO: il miss non e' null\n");
             return 1;
@@ -1070,8 +1070,8 @@ int main(void)
             return 1;
         }
         int valido = 0;
-        double om = json_num(json_get(p, "omessi"), &valido);
-        const jval_t *trovate = json_get(p, "trovate");
+        double om = json_num(json_get(p, "omitted"), &valido);
+        const jval_t *trovate = json_get(p, "matches");
         if (!valido || !trovate || trovate->tipo != J_ARR) {
             fprintf(stderr, "GATE [M13] ROTTO: senza omessi/trovate"
                             " la sagoma mente\n");
@@ -1102,9 +1102,9 @@ int main(void)
                             " detto errore\n");
             return 1;
         }
-        trovate = json_get(p, "trovate");
+        trovate = json_get(p, "matches");
         if (!trovate || trovate->tipo != J_ARR || trovate->n == 0 ||
-                !e_vero(trovate->figli[0], "troncato")) {
+                !e_vero(trovate->figli[0], "truncated")) {
             fprintf(stderr, "GATE [M13] ROTTO: la voce grande non"
                             " dichiara il troncamento\n");
             return 1;
@@ -1112,9 +1112,9 @@ int main(void)
         {
             int v2 = 0;
             double bt = json_num(json_get(trovate->figli[0],
-                                          "byte_totali"), &v2);
+                                          "total_bytes"), &v2);
             size_t vl = 0;
-            (void)json_str(json_get(trovate->figli[0], "valore"), &vl);
+            (void)json_str(json_get(trovate->figli[0], "value"), &vl);
             if (!v2 || bt != 3584.0 || vl == 0 || vl >= 3584) {
                 fprintf(stderr, "GATE [M13] ROTTO: il taglio non"
                                 " dichiara quanto resta\n");
@@ -1136,7 +1136,7 @@ int main(void)
         size_t n2 = rif->n;
         size_t vl2 = 0;
         if (n2 > 0)
-            (void)json_str(json_get(rif->figli[0], "valore"), &vl2);
+            (void)json_str(json_get(rif->figli[0], "value"), &vl2);
         json_libera(rif);
         p = tool_misurato(s, "chiedi",
                 "{\"query\":\"cap15/grande\",\"k\":8,\"byte_max\":1048576}",
@@ -1146,8 +1146,8 @@ int main(void)
                             " ha detto errore\n");
             return 1;
         }
-        om = json_num(json_get(p, "omessi"), &valido);
-        trovate = json_get(p, "trovate");
+        om = json_num(json_get(p, "omitted"), &valido);
+        trovate = json_get(p, "matches");
         size_t vl = 0;
         if (!valido || om != 0.0 || !trovate || trovate->n != n2) {
             fprintf(stderr, "GATE [M13] ROTTO: budget largo != oggi"
@@ -1155,8 +1155,8 @@ int main(void)
                     om, trovate ? trovate->n : (size_t)0, n2);
             return 1;
         }
-        (void)json_str(json_get(trovate->figli[0], "valore"), &vl);
-        if (json_get(trovate->figli[0], "troncato") != NULL ||
+        (void)json_str(json_get(trovate->figli[0], "value"), &vl);
+        if (json_get(trovate->figli[0], "truncated") != NULL ||
                 vl != vl2) {
             fprintf(stderr, "GATE [M13] ROTTO: col budget largo la"
                             " prima voce non e' quella di sempre\n");
@@ -1164,7 +1164,7 @@ int main(void)
         }
         printf("     budget largo: identico a oggi (%d %s, valori"
                " interi, zero omissioni)\n",
-               (int)n2, n2 == 1 ? "voce" : "voci");
+               (int)n2, n2 == 1 ? "voce" : "entries");
         json_libera(p);
 
         /* intervallo col budget: il totale c'e' ancora, il batch si
@@ -1178,9 +1178,9 @@ int main(void)
                             " ha detto errore\n");
             return 1;
         }
-        double tot = json_num(json_get(p, "totali"), &valido);
-        om = json_num(json_get(p, "omessi"), &valido);
-        trovate = json_get(p, "trovate");
+        double tot = json_num(json_get(p, "total"), &valido);
+        om = json_num(json_get(p, "omitted"), &valido);
+        trovate = json_get(p, "matches");
         if (!valido || tot != 100.0 || !trovate ||
                 trovate->tipo != J_ARR) {
             fprintf(stderr, "GATE [M13] ROTTO: intervallo senza totale"
@@ -1205,14 +1205,14 @@ int main(void)
         /* e col budget largo l'intervallo resta quello di sempre */
         rif = tool(s, "intervallo",
                    "{\"da\":\"u00100\",\"a\":\"u00199\",\"k\":32}");
-        size_t nr = json_get(rif, "trovate")->n;
+        size_t nr = json_get(rif, "matches")->n;
         json_libera(rif);
         p = tool_misurato(s, "intervallo",
                 "{\"da\":\"u00100\",\"a\":\"u00199\",\"k\":32,"
                 "\"byte_max\":1048576}",
                 &ie, &plen);
-        om = json_num(json_get(p, "omessi"), &valido);
-        trovate = json_get(p, "trovate");
+        om = json_num(json_get(p, "omitted"), &valido);
+        trovate = json_get(p, "matches");
         if (!valido || om != 0.0 || !trovate || trovate->n != nr) {
             fprintf(stderr, "GATE [M13] ROTTO: intervallo col budget"
                             " largo != oggi\n");
@@ -1223,8 +1223,8 @@ int main(void)
                " (%zu voci, zero omissioni)\n", nr);
 
         /* il banco lascia il db come l'ha trovato */
-        p = tool(s, "del", "{\"chiave\":\"cap15/grande\"}");
-        if (!e_vero(p, "cancellata")) {
+        p = tool(s, "del", "{\"key\":\"cap15/grande\"}");
+        if (!e_vero(p, "deleted")) {
             fprintf(stderr, "GATE ROTTO: la pulizia del valore grande\n");
             return 1;
         }
@@ -1239,7 +1239,7 @@ int main(void)
         int ie = 0;
         jval_t *p = tool_e(s, "chiedi",
                            "{\"query\":\"u00100\",\"k\":2.5}", &ie);
-        const char *err = json_str(json_get(p, "errore"), NULL);
+        const char *err = json_str(json_get(p, "error"), NULL);
         if (!ie || !err || !strstr(err, "'k'") || !strstr(err, "2.5")) {
             fprintf(stderr, "GATE [M14] ROTTO: k=2.5 non insegna:"
                             " %s\n", err ? err : "(niente errore)");
@@ -1249,8 +1249,8 @@ int main(void)
 
         /* il required mancante: l'errore lo nomina */
         p = tool_e(s, "get", "{}", &ie);
-        err = json_str(json_get(p, "errore"), NULL);
-        if (!ie || !err || !strstr(err, "chiave")) {
+        err = json_str(json_get(p, "error"), NULL);
+        if (!ie || !err || !strstr(err, "key")) {
             fprintf(stderr, "GATE [M14] ROTTO: il get senza chiave non"
                             " nomina il colpevole\n");
             return 1;
@@ -1259,8 +1259,8 @@ int main(void)
 
         /* il range sbagliato insegna pure: il tetto dichiarato */
         p = tool_e(s, "sbircia",
-                   "{\"chiave\":\"u00100\",\"byte_max\":5000}", &ie);
-        err = json_str(json_get(p, "errore"), NULL);
+                   "{\"key\":\"u00100\",\"byte_max\":5000}", &ie);
+        err = json_str(json_get(p, "error"), NULL);
         if (!ie || !err || !strstr(err, "byte_max") ||
                 !strstr(err, "5000")) {
             fprintf(stderr, "GATE [M14] ROTTO: byte_max=5000 non"
@@ -1272,7 +1272,7 @@ int main(void)
         /* e il tipo sbagliato pure: una stringa dove serve un intero */
         p = tool_e(s, "chiedi",
                    "{\"query\":\"u00100\",\"k\":\"otto\"}", &ie);
-        err = json_str(json_get(p, "errore"), NULL);
+        err = json_str(json_get(p, "error"), NULL);
         if (!ie || !err || !strstr(err, "'k'") || !strstr(err, "otto")) {
             fprintf(stderr, "GATE [M14] ROTTO: k=\"otto\" non insegna:"
                             " %s\n", err ? err : "(niente)");
@@ -1301,10 +1301,10 @@ int main(void)
         int ie = 0;
         /* l'orologio e' del chiamante [I8]: il gate lo fissa, cosi' la
          * scadenza attesa e' un numero, non una speranza */
-        jval_t *p = tool(s, "avanza", "{\"adesso\":1000}");
+        jval_t *p = tool(s, "avanza", "{\"now\":1000}");
         json_libera(p);
         p = tool_e(s, "put",
-                   "{\"chiave\":\"in-corso/cap15-x\",\"valore\":"
+                   "{\"key\":\"in-corso/cap15-x\",\"value\":"
                    "\"il verbo composito\",\"ttl\":10}", &ie);
         if (ie) {
             fprintf(stderr, "GATE [M15] ROTTO: la put di cap15-x\n");
@@ -1315,7 +1315,7 @@ int main(void)
         for (int i = 0; i < 3; i++) {
             char args[128];
             snprintf(args, sizeof args,
-                     "{\"chiave\":\"in-corso/%s\",\"valore\":"
+                     "{\"key\":\"in-corso/%s\",\"value\":"
                      "\"fratello %d\"}", fratelli[i], i);
             p = tool_e(s, "put", args, &ie);
             if (ie) {
@@ -1326,7 +1326,7 @@ int main(void)
             json_libera(p);
         }
         p = tool_e(s, "put",
-                   "{\"chiave\":\"nota/forestiera-cap15\",\"valore\":"
+                   "{\"key\":\"nota/forestiera-cap15\",\"value\":"
                    "\"non e' un vicino\"}", &ie);
         if (ie) {
             fprintf(stderr, "GATE [M15] ROTTO: la put della forestiera"
@@ -1337,30 +1337,30 @@ int main(void)
 
         size_t plen = 0;
         p = tool_misurato(s, "tutto_di",
-                          "{\"chiave\":\"in-corso/cap15-x\"}",
+                          "{\"key\":\"in-corso/cap15-x\"}",
                           &ie, &plen);
         if (ie) {
             fprintf(stderr, "GATE [M15] ROTTO: tutto_di rifiuta\n");
             return 1;
         }
         size_t vlen = 0;
-        (void)json_str(json_get(p, "valore"), &vlen);
+        (void)json_str(json_get(p, "value"), &vlen);
         int v = 0;
-        double bt = json_num(json_get(p, "byte_totali"), &v);
-        double scad = json_num(json_get(p, "scadenza"), NULL);
-        if (vlen != 18 || !v || bt != 18.0 || e_vero(p, "troncato") ||
+        double bt = json_num(json_get(p, "total_bytes"), &v);
+        double scad = json_num(json_get(p, "expires"), NULL);
+        if (vlen != 18 || !v || bt != 18.0 || e_vero(p, "truncated") ||
                 scad != 1010.0) {
             fprintf(stderr, "GATE [M15] ROTTO: il patto del valore non"
                     " tiene (vlen %zu, bt %f, scadenza %f)\n",
                     vlen, bt, scad);
             return 1;
         }
-        const jval_t *vic = json_get(p, "vicini");
+        const jval_t *vic = json_get(p, "neighbours");
         size_t plen_pref = 0;
-        const char *pref = json_str(json_get(vic, "prefisso"),
+        const char *pref = json_str(json_get(vic, "prefix"),
                                    &plen_pref);
-        const jval_t *tro = json_get(vic, "trovate");
-        double tot = json_num(json_get(vic, "totali"), NULL);
+        const jval_t *tro = json_get(vic, "matches");
+        double tot = json_num(json_get(vic, "total"), NULL);
         if (!pref || plen_pref != 9 || strncmp(pref, "in-corso/", 9) ||
                 !tro || tro->tipo != J_ARR || tro->n != 4 ||
                 tot != 4.0) {
@@ -1384,11 +1384,11 @@ int main(void)
 
         /* il valore bounded anche qui: byte_max taglia E dichiara */
         p = tool(s, "tutto_di",
-                 "{\"chiave\":\"in-corso/cap15-x\",\"byte_max\":8}");
+                 "{\"key\":\"in-corso/cap15-x\",\"byte_max\":8}");
         vlen = 0;
-        (void)json_str(json_get(p, "valore"), &vlen);
-        bt = json_num(json_get(p, "byte_totali"), &v);
-        if (vlen != 8 || !v || bt != 18.0 || !e_vero(p, "troncato")) {
+        (void)json_str(json_get(p, "value"), &vlen);
+        bt = json_num(json_get(p, "total_bytes"), &v);
+        if (vlen != 8 || !v || bt != 18.0 || !e_vero(p, "truncated")) {
             fprintf(stderr, "GATE [M15] ROTTO: byte_max non taglia e"
                             " non dichiara\n");
             return 1;
@@ -1397,9 +1397,9 @@ int main(void)
 
         /* il cap dei vicini: 2 nomi, ma il totale vero resta 4 */
         p = tool(s, "tutto_di",
-                 "{\"chiave\":\"in-corso/cap15-x\",\"vicini\":2}");
-        tro = json_get(json_get(p, "vicini"), "trovate");
-        tot = json_num(json_get(json_get(p, "vicini"), "totali"), NULL);
+                 "{\"key\":\"in-corso/cap15-x\",\"neighbours\":2}");
+        tro = json_get(json_get(p, "neighbours"), "matches");
+        tot = json_num(json_get(json_get(p, "neighbours"), "total"), NULL);
         if (!tro || tro->tipo != J_ARR || tro->n != 2 || tot != 4.0) {
             fprintf(stderr, "GATE [M15] ROTTO: il cap dei vicini mente"
                             " sul totale\n");
@@ -1408,7 +1408,7 @@ int main(void)
         json_libera(p);
 
         /* chiave assente -> null, come get [M4] */
-        p = tool(s, "tutto_di", "{\"chiave\":\"in-corso/mai-nata\"}");
+        p = tool(s, "tutto_di", "{\"key\":\"in-corso/mai-nata\"}");
         if (p->tipo != J_NULL) {
             fprintf(stderr, "GATE [M15] ROTTO: il silenzio del nulla"
                             " non e' onesto\n");
@@ -1422,7 +1422,7 @@ int main(void)
                                   "nota/forestiera-cap15" };
         for (int i = 0; i < 5; i++) {
             char args[96];
-            snprintf(args, sizeof args, "{\"chiave\":\"%s\"}", pulizia[i]);
+            snprintf(args, sizeof args, "{\"key\":\"%s\"}", pulizia[i]);
             p = tool_e(s, "del", args, &ie);
             json_libera(p);
             if (ie) {
@@ -1506,7 +1506,7 @@ int main(void)
         for (size_t i = 0; i < sizeof seed / sizeof seed[0]; i++) {
             char args[192];
             snprintf(args, sizeof args,
-                     "{\"chiave\":\"%s\",\"valore\":\"%s\"}",
+                     "{\"key\":\"%s\",\"value\":\"%s\"}",
                      seed[i][0], seed[i][1]);
             jval_t *p = tool_e(s, "put", args, &ie);
             if (ie) {
@@ -1537,9 +1537,9 @@ int main(void)
                 return 1;
             }
             size_t kl = 0;
-            const char *ck = json_str(json_get(p->figli[0], "chiave"), &kl);
+            const char *ck = json_str(json_get(p->figli[0], "key"), &kl);
             int ok = 0;
-            double conf = json_num(json_get(p->figli[0], "confidenza"), &ok);
+            double conf = json_num(json_get(p->figli[0], "confidence"), &ok);
             if (!ck || strcmp(ck, casi[i].attesa) != 0) {
                 fprintf(stderr, "GATE [M16] ROTTO: cerca \"%s\" mette in"
                                 " testa \"%s\", non \"%s\"\n",
@@ -1563,7 +1563,7 @@ int main(void)
             jval_t *p = tool(s, "cerca", "{\"query\":\"password-aws\"}");
             size_t kl = 0;
             const char *ck = (p->tipo == J_ARR && p->n > 0)
-                           ? json_str(json_get(p->figli[0], "chiave"), &kl)
+                           ? json_str(json_get(p->figli[0], "key"), &kl)
                            : NULL;
             if (!ck || strcmp(ck, "secrets/password-aws") != 0) {
                 fprintf(stderr, "GATE [M16] ROTTO: il namespace omesso non"
@@ -1584,8 +1584,8 @@ int main(void)
             int ok = 0;
             const jval_t *primo = (p->tipo == J_ARR && p->n > 0)
                                 ? p->figli[0] : NULL;
-            const char *ck = json_str(json_get(primo, "chiave"), &kl);
-            double conf = json_num(json_get(primo, "confidenza"), &ok);
+            const char *ck = json_str(json_get(primo, "key"), &kl);
+            double conf = json_num(json_get(primo, "confidence"), &ok);
             if (!ck || strcmp(ck, "secrets/password-grafana") != 0 ||
                     !ok || conf < 0.60 || conf >= 0.90) {
                 fprintf(stderr, "GATE [M16] ROTTO: il refuso \"grafna\" non"
@@ -1611,8 +1611,8 @@ int main(void)
             int ok = 0;
             const jval_t *primo = (p->tipo == J_ARR && p->n > 0)
                                 ? p->figli[0] : NULL;
-            const char *ck = json_str(json_get(primo, "chiave"), &kl);
-            double conf = json_num(json_get(primo, "confidenza"), &ok);
+            const char *ck = json_str(json_get(primo, "key"), &kl);
+            double conf = json_num(json_get(primo, "confidence"), &ok);
             if (!ck || strcmp(ck, "secrets/password-aws") != 0 ||
                     !ok || conf >= 0.60) {
                 fprintf(stderr, "GATE [M16] ROTTO: la query del 3B non"
@@ -1667,8 +1667,8 @@ int main(void)
             p = tool_misurato(s, "cerca",
                               "{\"query\":\"password\",\"byte_max\":120}",
                               &ie2, &plen);
-            const jval_t *tro = json_get(p, "trovate");
-            double om = json_num(json_get(p, "omessi"), NULL);
+            const jval_t *tro = json_get(p, "matches");
+            double om = json_num(json_get(p, "omitted"), NULL);
             if (ie2 || !tro || tro->tipo != J_ARR ||
                     (double)tro->n + om != 3.0) {
                 fprintf(stderr, "GATE [M16] ROTTO: il budget non conta le"
@@ -1711,7 +1711,7 @@ int main(void)
         /* pulizia: il banco non lascia chiavi di scena nell'arena */
         for (size_t i = 0; i < sizeof seed / sizeof seed[0]; i++) {
             char args[96];
-            snprintf(args, sizeof args, "{\"chiave\":\"%s\"}", seed[i][0]);
+            snprintf(args, sizeof args, "{\"key\":\"%s\"}", seed[i][0]);
             jval_t *p = tool_e(s, "del", args, &ie);
             json_libera(p);
             if (ie) {
@@ -1782,10 +1782,10 @@ int main(void)
         int ie = 0;
         char args_ricorda[128];
         snprintf(args_ricorda, sizeof args_ricorda,
-                 "{\"chiave\":\"secrets/password-aws\","
-                 "\"valore\":\"%s\"}", valore_scritto);
+                 "{\"key\":\"secrets/password-aws\","
+                 "\"value\":\"%s\"}", valore_scritto);
         p = tool_e(sm, "ricorda", args_ricorda, &ie);
-        if (ie || !e_vero(p, "scritto")) {
+        if (ie || !e_vero(p, "written")) {
             fprintf(stderr, "GATE [M17] ROTTO: ricorda non scrive\n");
             return 1;
         }
@@ -1793,7 +1793,7 @@ int main(void)
         p = tool_e(sm, "cerca", "{\"query\":\"aws\"}", &ie);
         size_t kl = 0;
         const char *ck = (p->tipo == J_ARR && p->n > 0)
-                       ? json_str(json_get(p->figli[0], "chiave"), &kl)
+                       ? json_str(json_get(p->figli[0], "key"), &kl)
                        : NULL;
         if (ie || !ck || strcmp(ck, "secrets/password-aws") != 0) {
             fprintf(stderr, "GATE [M17] ROTTO: cerca in profilo small non"
@@ -1805,14 +1805,14 @@ int main(void)
          * fisso 128 byte). Sotto il tetto il valore esce INTERO e troncato
          * falso (il gesto di get); la manopola rifiutata e il taglio
          * dichiarato sono i gate [S9] */
-        p = tool_e(sm, "apri", "{\"chiave\":\"secrets/password-aws\"}", &ie);
+        p = tool_e(sm, "apri", "{\"key\":\"secrets/password-aws\"}", &ie);
         size_t vlen = 0;
         int ok = 0;
-        (void)json_str(json_get(p, "valore"), &vlen);
-        double bt = json_num(json_get(p, "byte_totali"), &ok);
+        (void)json_str(json_get(p, "value"), &vlen);
+        double bt = json_num(json_get(p, "total_bytes"), &ok);
         if (ie || vlen != sizeof valore_scritto - 1 || !ok ||
                 bt != (double)(sizeof valore_scritto - 1) ||
-                e_vero(p, "troncato")) {
+                e_vero(p, "truncated")) {
             fprintf(stderr, "GATE [M17] ROTTO: apri non da' il valore intero"
                             " sotto il tetto del layer (vlen %zu, bt %.0f)\n",
                     vlen, bt);
@@ -1829,10 +1829,10 @@ int main(void)
             const char *gemello;     /* NULL = nessun gemello */
             const char *args;
         } esclusi[] = {
-            { "get",    "apri",    "{\"chiave\":\"secrets/password-aws\"}" },
+            { "get",    "apri",    "{\"key\":\"secrets/password-aws\"}" },
             { "chiedi", "cerca",   "{\"query\":\"aws\"}" },
-            { "put",    "ricorda", "{\"chiave\":\"k\",\"valore\":\"v\"}" },
-            { "salva",  NULL,      "{\"nome\":\"mai.db\"}" },
+            { "put",    "ricorda", "{\"key\":\"k\",\"value\":\"v\"}" },
+            { "salva",  NULL,      "{\"name\":\"mai.db\"}" },
         };
         for (size_t i = 0; i < sizeof esclusi / sizeof esclusi[0]; i++) {
             p = tool_e(sm, esclusi[i].verbo, esclusi[i].args, &ie);
@@ -1843,7 +1843,7 @@ int main(void)
                 return 1;
             }
             size_t el = 0;
-            const char *err = json_str(json_get(p, "errore"), &el);
+            const char *err = json_str(json_get(p, "error"), &el);
             if (!err || !strstr(err, esclusi[i].verbo)) {
                 fprintf(stderr, "GATE [M17] ROTTO: l'errore di \"%s\" non"
                                 " nomina il verbo chiesto\n",
@@ -1851,7 +1851,7 @@ int main(void)
                 return 1;
             }
             if (esclusi[i].gemello) {
-                const char *sug = json_str(json_get(p, "suggerito"), &el);
+                const char *sug = json_str(json_get(p, "hint"), &el);
                 if (!sug || strcmp(sug, esclusi[i].gemello) != 0 ||
                         !strstr(err, esclusi[i].gemello)) {
                     fprintf(stderr, "GATE [M17] ROTTO: l'errore di \"%s\""
@@ -1943,7 +1943,7 @@ int main(void)
         for (size_t i = 0; i < N_FIX; i++) {
             char argf[512];
             snprintf(argf, sizeof argf,
-                     "{\"chiave\":\"%s\",\"valore\":\"%s\"}",
+                     "{\"key\":\"%s\",\"value\":\"%s\"}",
                      fix[i].chiave, fix[i].valore);
             jval_t *pf = tool_e(sp, "put", argf, &ie);
             json_libera(pf);
@@ -1958,9 +1958,9 @@ int main(void)
          * chiave giusta, col valore del motore e la confidenza
          * dichiarata — che qui non e' mai 1.0 (quello e' l'esatto) */
         jval_t *pp = tool_e(sp, "prefill",
-                            "{\"traccia\":\"qual e' la password del mio"
+                            "{\"trace\":\"qual e' la password del mio"
                             " account github\"}", &ie);
-        const jval_t *voci = json_get(pp, "voci");
+        const jval_t *voci = json_get(pp, "entries");
         int okp = 0;
         double byte_a = json_num(json_get(pp, "byte"), &okp);
         int pos = 0;
@@ -1969,16 +1969,16 @@ int main(void)
         if (!ie && voci && voci->tipo == J_ARR) {
             for (size_t i = 0; i < voci->n; i++) {
                 const char *k = json_str(
-                    json_get(voci->figli[i], "chiave"), NULL);
+                    json_get(voci->figli[i], "key"), NULL);
                 if (k && strcmp(k, "secrets/password-github") == 0) {
                     pos = (int)i + 1;
                     int okc = 0;
-                    conf = json_num(json_get(voci->figli[i], "confidenza"),
+                    conf = json_num(json_get(voci->figli[i], "confidence"),
                                     &okc);
                     if (!okc)
                         conf = 0.0;
                     const char *v = json_str(
-                        json_get(voci->figli[i], "valore"), &vlen);
+                        json_get(voci->figli[i], "value"), &vlen);
                     if (!v)
                         vlen = 0;
                     break;
@@ -2004,10 +2004,10 @@ int main(void)
                             " byte, non i 300 del motore\n", vlen);
             return 1;
         }
-        if (!okp || byte_a <= 0.0 || e_vero(pp, "troncato")) {
+        if (!okp || byte_a <= 0.0 || e_vero(pp, "truncated")) {
             fprintf(stderr, "GATE [M18] ROTTO: il pacco senza budget non"
                             " dichiara il suo peso (byte %s, troncato %d)\n",
-                    okp ? "letto" : "assente", e_vero(pp, "troncato"));
+                    okp ? "letto" : "absent", e_vero(pp, "truncated"));
             return 1;
         }
         printf("     (a) \"...password del mio account github\" -> %d. %s,"
@@ -2019,17 +2019,17 @@ int main(void)
          * distribuzione piatta non stacca la prima chiave [P12] e il
          * pacco vuoto e' il risultato — mai un'invenzione [M4] */
         pp = tool_e(sp, "prefill",
-                    "{\"traccia\":\"quanto fa diciassette per ventitre\"}",
+                    "{\"trace\":\"quanto fa diciassette per ventitre\"}",
                     &ie);
-        voci = json_get(pp, "voci");
+        voci = json_get(pp, "entries");
         int okb = 0;
         double byte_b = json_num(json_get(pp, "byte"), &okb);
         if (ie || !voci || voci->tipo != J_ARR || voci->n != 0 ||
-                !okb || byte_b != 0.0 || e_vero(pp, "troncato")) {
+                !okb || byte_b != 0.0 || e_vero(pp, "truncated")) {
             fprintf(stderr, "GATE [M18] ROTTO: il turno estraneo ha ricevuto"
                             " un pacco (%zu voci, %.0f byte, troncato %d)\n",
                     voci && voci->tipo == J_ARR ? voci->n : (size_t)1,
-                    okb ? byte_b : -1.0, e_vero(pp, "troncato"));
+                    okb ? byte_b : -1.0, e_vero(pp, "truncated"));
             return 1;
         }
         printf("     (b) turno estraneo -> 0 voci, 0 byte: il silenzio e'"
@@ -2041,21 +2041,21 @@ int main(void)
          * risposta onesta: payload <= 80, troncato SEMPRE scritto */
         size_t bp1 = 0;
         pp = tool_misurato(sp, "prefill",
-                           "{\"traccia\":\"qual e' la password del mio"
+                           "{\"trace\":\"qual e' la password del mio"
                            " account github\",\"byte_max\":80}", &ie, &bp1);
-        voci = json_get(pp, "voci");
+        voci = json_get(pp, "entries");
         int ok1 = 0;
         double byte1 = json_num(json_get(pp, "byte"), &ok1);
         int voci_intere = 0;
         for (size_t i = 0; voci && voci->tipo == J_ARR && i < voci->n; i++)
-            if (!e_vero(voci->figli[i], "troncato"))
+            if (!e_vero(voci->figli[i], "truncated"))
                 voci_intere++;
         if (ie || bp1 > 80 || !ok1 || byte1 > 80.0 ||
-                !e_vero(pp, "troncato") || voci_intere != 0) {
+                !e_vero(pp, "truncated") || voci_intere != 0) {
             fprintf(stderr, "GATE [M18] ROTTO: con byte_max 80 il payload e'"
                             " %zu byte, byte %.0f, troncato %d, voci intere"
                             " %d\n", bp1, ok1 ? byte1 : -1.0,
-                    e_vero(pp, "troncato"), voci_intere);
+                    e_vero(pp, "truncated"), voci_intere);
             return 1;
         }
         printf("     (c1) byte_max 80 -> payload %zu byte <= 80, byte %.0f,"
@@ -2068,36 +2068,36 @@ int main(void)
          * byte_totali 300, la dimensione vera del valore nel motore */
         size_t bp2 = 0;
         pp = tool_misurato(sp, "prefill",
-                           "{\"traccia\":\"qual e' la password del mio"
+                           "{\"trace\":\"qual e' la password del mio"
                            " account github\",\"byte_max\":250}", &ie, &bp2);
-        voci = json_get(pp, "voci");
+        voci = json_get(pp, "entries");
         int ok2 = 0;
         double byte2 = json_num(json_get(pp, "byte"), &ok2);
         int tagliata = 0, bt_ok = 0;
         size_t vlen2 = 0;
         for (size_t i = 0; voci && voci->tipo == J_ARR && i < voci->n; i++) {
-            const char *k = json_str(json_get(voci->figli[i], "chiave"),
+            const char *k = json_str(json_get(voci->figli[i], "key"),
                                      NULL);
             if (!k || strcmp(k, "secrets/password-github") != 0)
                 continue;
             int okbt = 0;
-            double bt = json_num(json_get(voci->figli[i], "byte_totali"),
+            double bt = json_num(json_get(voci->figli[i], "total_bytes"),
                                  &okbt);
-            const char *v = json_str(json_get(voci->figli[i], "valore"),
+            const char *v = json_str(json_get(voci->figli[i], "value"),
                                      &vlen2);
-            if (e_vero(voci->figli[i], "troncato") && okbt && bt == 300.0 &&
+            if (e_vero(voci->figli[i], "truncated") && okbt && bt == 300.0 &&
                     v && vlen2 < 300)
                 tagliata = 1;
             if (okbt)
                 bt_ok = 1;
         }
         if (ie || bp2 > 250 || !ok2 || byte2 > 250.0 || !tagliata ||
-                !e_vero(pp, "troncato")) {
+                !e_vero(pp, "truncated")) {
             fprintf(stderr, "GATE [M18] ROTTO: con byte_max 250 il payload e'"
                             " %zu byte, byte %.0f, la voce da 300 byte"
                             " tagliata %d (byte_totali dichiarati %d),"
                             " troncato %d\n", bp2, ok2 ? byte2 : -1.0,
-                    tagliata, bt_ok, e_vero(pp, "troncato"));
+                    tagliata, bt_ok, e_vero(pp, "truncated"));
             return 1;
         }
         printf("     (c2) byte_max 250 -> payload %zu byte <= 250, byte %.0f,"
@@ -2109,8 +2109,8 @@ int main(void)
          * e un byte_max fuori range RIMANDA il valore ricevuto */
         pp = tool_e(sp, "prefill", "{}", &ie);
         size_t el = 0;
-        const char *err = json_str(json_get(pp, "errore"), &el);
-        if (!ie || !err || !strstr(err, "traccia")) {
+        const char *err = json_str(json_get(pp, "error"), &el);
+        if (!ie || !err || !strstr(err, "trace")) {
             fprintf(stderr, "GATE [M18] ROTTO: la traccia mancante non e'"
                             " un errore che la nomina\n");
             return 1;
@@ -2118,8 +2118,8 @@ int main(void)
         printf("     (d) traccia mancante -> l'errore la nomina\n");
         json_libera(pp);
         pp = tool_e(sp, "prefill",
-                    "{\"traccia\":\"ciao\",\"byte_max\":5000}", &ie);
-        err = json_str(json_get(pp, "errore"), &el);
+                    "{\"trace\":\"ciao\",\"byte_max\":5000}", &ie);
+        err = json_str(json_get(pp, "error"), &el);
         if (!ie || !err || !strstr(err, "byte_max") ||
                 !strstr(err, "5000")) {
             fprintf(stderr, "GATE [M18] ROTTO: byte_max 5000 non insegna"
@@ -2139,7 +2139,7 @@ int main(void)
          * produzione. */
         for (size_t i = 1; i < N_FIX; i++) {
             char argd[128];
-            snprintf(argd, sizeof argd, "{\"chiave\":\"%s\"}",
+            snprintf(argd, sizeof argd, "{\"key\":\"%s\"}",
                      fix[i].chiave);
             pp = tool_e(sp, "del", argd, &ie);
             json_libera(pp);
@@ -2150,16 +2150,16 @@ int main(void)
             }
         }
         pp = tool_e(sp, "prefill",
-                    "{\"traccia\":\"qual e' la password del mio"
+                    "{\"trace\":\"qual e' la password del mio"
                     " account github\"}", &ie);
-        voci = json_get(pp, "voci");
+        voci = json_get(pp, "entries");
         pos = 0;
         conf = 0.0;
         if (!ie && voci && voci->tipo == J_ARR && voci->n == 1) {
-            const char *k = json_str(json_get(voci->figli[0], "chiave"),
+            const char *k = json_str(json_get(voci->figli[0], "key"),
                                      NULL);
             int okc = 0;
-            conf = json_num(json_get(voci->figli[0], "confidenza"), &okc);
+            conf = json_num(json_get(voci->figli[0], "confidence"), &okc);
             if (k && strcmp(k, "secrets/password-github") == 0 && okc)
                 pos = 1;
         }
@@ -2189,8 +2189,8 @@ int main(void)
                 return 1;
             }
             jval_t *pj = tool(sl, "ricorda",
-                              "{\"chiave\":\"secrets/password-grafana\","
-                              "\"valore\":\"7781\"}");
+                              "{\"key\":\"secrets/password-grafana\","
+                              "\"value\":\"7781\"}");
             json_libera(pj);
             jval_t *elenco = chiama(sl, "{\"jsonrpc\":\"2.0\",\"id\":2,"
                                         "\"method\":\"tools/list\"}");
@@ -2212,9 +2212,9 @@ int main(void)
             json_libera(elenco);
             int ie2 = 0;
             pj = tool_e(sl, "prefill",
-                        "{\"traccia\":\"qual e' la password di"
+                        "{\"trace\":\"qual e' la password di"
                         " grafana?\"}", &ie2);
-            const jval_t *voci2 = json_get(pj, "voci");
+            const jval_t *voci2 = json_get(pj, "entries");
             size_t tot2 = voci2 && voci2->tipo == J_ARR ? voci2->n : 0;
             if (ie2 || tot2 == 0) {
                 fprintf(stderr, "GATE [M18] ROTTO: in small `prefill` non"
@@ -2257,7 +2257,7 @@ int main(void)
             char args[128], k[32];
             snprintf(k, sizeof k, "m19/chiave-%d", i);
             snprintf(args, sizeof args,
-                     "{\"chiave\":\"%s\",\"valore\":\"v%d\"}", k, i);
+                     "{\"key\":\"%s\",\"value\":\"v%d\"}", k, i);
             jval_t *p = tool_e(sm, "put", args, &ie);
             json_libera(p);
             if (ie) {
@@ -2265,13 +2265,13 @@ int main(void)
                 return 1;
             }
         }
-        jval_t *p = tool_e(sm, "del", "{\"chiave\":\"m19/chiave-1\"}", &ie);
+        jval_t *p = tool_e(sm, "del", "{\"key\":\"m19/chiave-1\"}", &ie);
         json_libera(p);
         if (ie) {
             fprintf(stderr, "GATE [M19] ROTTO: la del\n");
             return 1;
         }
-        p = tool_e(sm, "avanza", "{\"adesso\":7}", &ie);
+        p = tool_e(sm, "avanza", "{\"now\":7}", &ie);
         json_libera(p);
         if (ie) {
             fprintf(stderr, "GATE [M19] ROTTO: l'avanza al tick 7\n");
@@ -2285,15 +2285,15 @@ int main(void)
         size_t contate = motore_audit(mcp_motore(sm), &dichiarate);
 
         jval_t *pm = tool_e(sm, "metriche", "{}", &ie);
-        const jval_t *vive = json_get(pm, "vive");
+        const jval_t *vive = json_get(pm, "live");
         const jval_t *arena = json_get(pm, "arena");
-        const jval_t *slot = json_get(pm, "slot");
+        const jval_t *slot = json_get(pm, "slots");
         int okc = 0, okd = 0, okt = 0, okk = 0, oks = 0;
-        double c_contate = json_num(json_get(vive, "contate"), &okc);
-        double c_dich = json_num(json_get(vive, "dichiarate"), &okd);
+        double c_contate = json_num(json_get(vive, "counted"), &okc);
+        double c_dich = json_num(json_get(vive, "declared"), &okd);
         double tick = json_num(json_get(pm, "tick"), &okt);
-        double cap_max = json_num(json_get(arena, "capacita_max"), &okk);
-        double slot_tot = json_num(json_get(slot, "totale"), &oks);
+        double cap_max = json_num(json_get(arena, "capacity_max"), &okk);
+        double slot_tot = json_num(json_get(slot, "total"), &oks);
         if (ie || !vive || !arena || !slot) {
             fprintf(stderr, "GATE [M19] ROTTO: `metriche` non ha risposto\n");
             return 1;
@@ -2304,10 +2304,10 @@ int main(void)
                             " del)\n", okc ? c_contate : -1.0, contate);
             return 1;
         }
-        if (!okd || (size_t)c_dich != met.vive || !e_vero(vive, "coerente")) {
+        if (!okd || (size_t)c_dich != met.vive || !e_vero(vive, "coherent")) {
             fprintf(stderr, "GATE [M19] ROTTO: dichiarate %.0f contro %zu del"
                             " motore, coerente %d\n", okd ? c_dich : -1.0,
-                    met.vive, e_vero(vive, "coerente"));
+                    met.vive, e_vero(vive, "coherent"));
             return 1;
         }
         if (!okt || tick != 7.0) {
@@ -2394,9 +2394,9 @@ int main(void)
         jval_t *pi = chiama(mo, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":"
                                 "\"initialize\"}");
         const char *modo_init = json_str(
-            json_get(json_get(json_get(pi, "result"), "serverInfo"), "modo"),
+            json_get(json_get(json_get(pi, "result"), "serverInfo"), "mode"),
             NULL);
-        if (!modo_init || strcmp(modo_init, "deterministico") != 0) {
+        if (!modo_init || strcmp(modo_init, "deterministic") != 0) {
             fprintf(stderr, "GATE [S7] ROTTO: initialize non dichiara il"
                             " modo (\"%s\")\n",
                     modo_init ? modo_init : "(niente)");
@@ -2416,7 +2416,7 @@ int main(void)
         for (size_t i = 0; i < sizeof scena7 / sizeof scena7[0]; i++) {
             char args[192];
             snprintf(args, sizeof args,
-                     "{\"chiave\":\"%s\",\"valore\":\"%s\"}",
+                     "{\"key\":\"%s\",\"value\":\"%s\"}",
                      scena7[i][0], scena7[i][1]);
             jval_t *p = tool_e(mo, "put", args, &ie);
             json_libera(p);
@@ -2450,11 +2450,11 @@ int main(void)
         /* 4. il giudizio e' SPENTO, e lo dice: la frase nomina il modo
          * che lo accende (un errore che insegna, non un silenzio) */
         jval_t *pg = tool_e(mo, "giudica",
-                            "{\"chiave\":\"s7/tastiera-meccanica\","
-                            "\"utile\":true,\"query\":\"tastiera\"}", &ie);
+                            "{\"key\":\"s7/tastiera-meccanica\","
+                            "\"useful\":true,\"query\":\"tastiera\"}", &ie);
         size_t el = 0;
-        const char *err = json_str(json_get(pg, "errore"), &el);
-        if (!ie || !err || !strstr(err, "addestrata")) {
+        const char *err = json_str(json_get(pg, "error"), &el);
+        if (!ie || !err || !strstr(err, "trained")) {
             fprintf(stderr, "GATE [S7] ROTTO: giudica in modo deterministico"
                             " non insegna il modo giusto\n");
             return 1;
@@ -2462,9 +2462,9 @@ int main(void)
         json_libera(pg);
         /* e nemmeno una CHIAMATA puo' accendere l'apprendimento da sola */
         pg = tool_e(mo, "cerca",
-                    "{\"query\":\"tastiera\",\"modo\":\"addestrata\"}", &ie);
-        err = json_str(json_get(pg, "errore"), &el);
-        if (!ie || !err || !strstr(err, "deterministico")) {
+                    "{\"query\":\"tastiera\",\"mode\":\"addestrata\"}", &ie);
+        err = json_str(json_get(pg, "error"), &el);
+        if (!ie || !err || !strstr(err, "deterministic")) {
             fprintf(stderr, "GATE [S7] ROTTO: cerca modo=addestrata su un db"
                             " deterministico non insegna\n");
             return 1;
@@ -2480,9 +2480,9 @@ int main(void)
         };
         for (size_t i = 0; i < sizeof rovescio / sizeof rovescio[0]; i++) {
             pg = tool_e(mo, rovescio[i].verbo,
-                        "{\"chiave\":\"s7/x\",\"valore\":\"1\"}", &ie);
-            err = json_str(json_get(pg, "errore"), &el);
-            const char *sug = json_str(json_get(pg, "suggerito"), &el);
+                        "{\"key\":\"s7/x\",\"value\":\"1\"}", &ie);
+            err = json_str(json_get(pg, "error"), &el);
+            const char *sug = json_str(json_get(pg, "hint"), &el);
             if (!ie || !err || !sug || strcmp(sug, rovescio[i].gemello) != 0) {
                 fprintf(stderr, "GATE [S7] ROTTO: \"%s\" in modo"
                                 " deterministico non rimanda a \"%s\"\n",
@@ -2504,10 +2504,10 @@ int main(void)
         }
         jval_t *pa = tool_e(mo, "cerca", "{\"query\":\"tastiera\"}", &ie);
         size_t ml = 0;
-        const char *md = json_str(json_get(pa, "modo"), &ml);
-        const char *mdb = json_str(json_get(pa, "modo_db"), &ml);
-        if (ie || pa->tipo != J_OBJ || !md || strcmp(md, "addestrata") != 0 ||
-                !mdb || strcmp(mdb, "addestrata") != 0) {
+        const char *md = json_str(json_get(pa, "mode"), &ml);
+        const char *mdb = json_str(json_get(pa, "db_mode"), &ml);
+        if (ie || pa->tipo != J_OBJ || !md || strcmp(md, "trained") != 0 ||
+                !mdb || strcmp(mdb, "trained") != 0) {
             fprintf(stderr, "GATE [S7] ROTTO: nel modo addestrata la cerca"
                             " non dichiara (modo \"%s\", modo_db \"%s\")\n",
                     md ? md : "(niente)", mdb ? mdb : "(niente)");
@@ -2526,8 +2526,8 @@ int main(void)
          * modo a ogni chiamata (la promessa e' del db, non del cliente) */
         for (int i = 0; i < 5; i++) {
             jval_t *p = tool_e(mo, "giudica",
-                               "{\"chiave\":\"s7/tastiera-meccanica\","
-                               "\"utile\":true,\"query\":\"tastiera\"}", &ie);
+                               "{\"key\":\"s7/tastiera-meccanica\","
+                               "\"useful\":true,\"query\":\"tastiera\"}", &ie);
             json_libera(p);
             if (ie) {
                 fprintf(stderr, "GATE [S7] ROTTO: il giudizio %d nel modo"
@@ -2537,7 +2537,7 @@ int main(void)
         }
         pa = tool_e(mo, "cerca", "{\"query\":\"tastiera\"}", &ie);
         jval_t *pe = tool_e(mo, "cerca",
-                            "{\"query\":\"tastiera\",\"modo\":\"esatta\"}",
+                            "{\"query\":\"tastiera\",\"mode\":\"esatta\"}",
                             &ie);
         const char *primo_add = s7_primo(pa);
         double c_add = s7_conf(pa, "s7/tastiera-meccanica");
@@ -2596,7 +2596,7 @@ int main(void)
         /* 8. cancellare si puo' sempre: dimentica non e' un modo */
         jval_t *pdim = tool_e(mo, "dimentica", "{}", &ie);
         int okd = 0;
-        double voci = json_num(json_get(pdim, "voci_dimenticate"), &okd);
+        double voci = json_num(json_get(pdim, "entries_forgotten"), &okd);
         if (ie || !okd || voci < 1) {
             fprintf(stderr, "GATE [S7] ROTTO: dimentica non e' servito in"
                             " modo deterministico (%.0f voci)\n", voci);
@@ -2624,10 +2624,10 @@ int main(void)
         }
         json_libera(p);
         pg = tool_e(mo, "giudica",
-                    "{\"chiave\":\"s7/tastiera-mecca\",\"utile\":true}",
+                    "{\"key\":\"s7/tastiera-mecca\",\"useful\":true}",
                     &ie);
-        err = json_str(json_get(pg, "errore"), &el);
-        if (!ie || !err || !strstr(err, "addestrata")) {
+        err = json_str(json_get(pg, "error"), &el);
+        if (!ie || !err || !strstr(err, "trained")) {
             fprintf(stderr, "GATE [S7] ROTTO: giudica in modo small non"
                             " manda al modo addestrata\n");
             return 1;
@@ -2661,10 +2661,10 @@ int main(void)
         mcp_modo_imposta(m8, MCP_MODO_SMALL);
         int ie8 = 0;
         static const char *const scena8[] = {
-            "{\"chiave\":\"secrets/password-aws\","
-            "\"valore\":\"kadogalo\"}",
-            "{\"chiave\":\"subscriptions/aws-renewal\","
-            "\"valore\":\"2027-03-14\"}",
+            "{\"key\":\"secrets/password-aws\","
+            "\"value\":\"kadogalo\"}",
+            "{\"key\":\"subscriptions/aws-renewal\","
+            "\"value\":\"2027-03-14\"}",
         };
         for (size_t i = 0; i < sizeof scena8 / sizeof scena8[0]; i++) {
             jval_t *p8 = tool_e(m8, "ricorda", scena8[i], &ie8);
@@ -2681,13 +2681,13 @@ int main(void)
         const jval_t *prima = (p8 && p8->tipo == J_ARR && p8->n > 0)
                             ? p8->figli[0] : NULL;
         size_t vl8 = 0;
-        const char *v8 = prima ? json_str(json_get(prima, "valore"), &vl8)
+        const char *v8 = prima ? json_str(json_get(prima, "value"), &vl8)
                                : NULL;
         int ok8 = 0;
-        double bt8 = prima ? json_num(json_get(prima, "byte_totali"), &ok8)
+        double bt8 = prima ? json_num(json_get(prima, "total_bytes"), &ok8)
                            : 0.0;
         if (ie8 || !v8 || strcmp(v8, "kadogalo") != 0 ||
-                !ok8 || bt8 != 8.0 || e_vero(prima, "troncato")) {
+                !ok8 || bt8 != 8.0 || e_vero(prima, "truncated")) {
             fprintf(stderr, "GATE [S8] ROTTO: in small la cerca non porta"
                             " il valore della prima voce (%s)\n",
                     v8 ? v8 : "(niente)");
@@ -2706,7 +2706,7 @@ int main(void)
         lunga8[300] = '\0';
         char argl8[512];
         snprintf(argl8, sizeof argl8,
-                 "{\"chiave\":\"secrets/s8-lungo\",\"valore\":\"%s\"}",
+                 "{\"key\":\"secrets/s8-lungo\",\"value\":\"%s\"}",
                  lunga8);
         p8 = tool_e(m8, "ricorda", argl8, &ie8);
         json_libera(p8);
@@ -2717,16 +2717,16 @@ int main(void)
         p8 = tool_e(m8, "cerca", "{\"query\":\"s8-lungo\"}", &ie8);
         prima = (p8 && p8->tipo == J_ARR && p8->n > 0) ? p8->figli[0] : NULL;
         vl8 = 0;
-        v8 = prima ? json_str(json_get(prima, "valore"), &vl8) : NULL;
+        v8 = prima ? json_str(json_get(prima, "value"), &vl8) : NULL;
         int ok8t = 0;
-        double bt8t = prima ? json_num(json_get(prima, "byte_totali"), &ok8t)
+        double bt8t = prima ? json_num(json_get(prima, "total_bytes"), &ok8t)
                             : 0.0;
         if (ie8 || !v8 || vl8 != 128 || !ok8t || bt8t != 300.0 ||
-                !e_vero(prima, "troncato")) {
+                !e_vero(prima, "truncated")) {
             fprintf(stderr, "GATE [S8] ROTTO: il tetto del layer non taglia"
                             " a 128 byte o non lo dichiara (vlen %zu su"
                             " %.0f, troncato %d)\n", vl8,
-                    ok8t ? bt8t : -1.0, prima ? e_vero(prima, "troncato") : 0);
+                    ok8t ? bt8t : -1.0, prima ? e_vero(prima, "truncated") : 0);
             return 1;
         }
         printf("     300 byte -> %zu mostrati, byte_totali %.0f, troncato"
@@ -2735,9 +2735,9 @@ int main(void)
 
         /* 3. con_valori:false torna la forma di sempre (nessun valore) */
         p8 = tool_e(m8, "cerca",
-                    "{\"query\":\"aws\",\"con_valori\":false}", &ie8);
+                    "{\"query\":\"aws\",\"with_values\":false}", &ie8);
         prima = (p8 && p8->tipo == J_ARR && p8->n > 0) ? p8->figli[0] : NULL;
-        if (ie8 || !prima || json_get(prima, "valore") != NULL) {
+        if (ie8 || !prima || json_get(prima, "value") != NULL) {
             fprintf(stderr, "GATE [S8] ROTTO: con_valori:false non toglie"
                             " il valore\n");
             return 1;
@@ -2746,12 +2746,12 @@ int main(void)
         json_libera(p8);
 
         /* 4. apri RISOLVE la chiave col namespace omesso, e lo dichiara */
-        p8 = tool_e(m8, "apri", "{\"chiave\":\"aws-renewal\"}", &ie8);
-        const char *k8 = p8 ? json_str(json_get(p8, "chiave"), NULL) : NULL;
-        const char *r8 = p8 ? json_str(json_get(p8, "risolto_da"), NULL)
+        p8 = tool_e(m8, "apri", "{\"key\":\"aws-renewal\"}", &ie8);
+        const char *k8 = p8 ? json_str(json_get(p8, "key"), NULL) : NULL;
+        const char *r8 = p8 ? json_str(json_get(p8, "resolved_from"), NULL)
                             : NULL;
-        const char *vv8 = p8 ? json_str(json_get(p8, "valore"), NULL) : NULL;
-        double c8 = p8 ? json_num(json_get(p8, "confidenza"), &ok8) : 0.0;
+        const char *vv8 = p8 ? json_str(json_get(p8, "value"), NULL) : NULL;
+        double c8 = p8 ? json_num(json_get(p8, "confidence"), &ok8) : 0.0;
         if (ie8 || !k8 || strcmp(k8, "subscriptions/aws-renewal") != 0 ||
                 !r8 || strcmp(r8, "aws-renewal") != 0 ||
                 !vv8 || strcmp(vv8, "2027-03-14") != 0 ||
@@ -2767,7 +2767,7 @@ int main(void)
         /* 5. risolvi:false torna l'apertura esatta (null), e una chiave
          * che non esiste davvero resta null: non si inventa niente */
         p8 = tool_e(m8, "apri",
-                    "{\"chiave\":\"aws-renewal\",\"risolvi\":false}",
+                    "{\"key\":\"aws-renewal\",\"resolve\":false}",
                     &ie8);
         int nullo = (p8 && p8->tipo == J_NULL) ||
                     (p8 && p8->tipo == J_STR &&
@@ -2778,7 +2778,7 @@ int main(void)
             return 1;
         }
         json_libera(p8);
-        p8 = tool_e(m8, "apri", "{\"chiave\":\"zzz-nulla\"}", &ie8);
+        p8 = tool_e(m8, "apri", "{\"key\":\"zzz-nulla\"}", &ie8);
         nullo = (p8 && p8->tipo == J_NULL) ||
                 (p8 && p8->tipo == J_STR &&
                  strcmp(json_str(p8, NULL), "null") == 0);
@@ -2796,16 +2796,16 @@ int main(void)
         mcp_modo_imposta(m8, MCP_MODO_DETERMINISTICO);
         p8 = tool_e(m8, "cerca", "{\"query\":\"aws\"}", &ie8);
         prima = (p8 && p8->tipo == J_ARR && p8->n > 0) ? p8->figli[0] : NULL;
-        if (ie8 || !prima || json_get(prima, "valore") != NULL) {
+        if (ie8 || !prima || json_get(prima, "value") != NULL) {
             fprintf(stderr, "GATE [S8] ROTTO: in deterministico la cerca"
                             " e' cambiata sotto i piedi\n");
             return 1;
         }
         json_libera(p8);
         p8 = tool_e(m8, "cerca",
-                    "{\"query\":\"aws\",\"con_valori\":true}", &ie8);
+                    "{\"query\":\"aws\",\"with_values\":true}", &ie8);
         prima = (p8 && p8->tipo == J_ARR && p8->n > 0) ? p8->figli[0] : NULL;
-        if (ie8 || !prima || json_get(prima, "valore") == NULL) {
+        if (ie8 || !prima || json_get(prima, "value") == NULL) {
             fprintf(stderr, "GATE [S8] ROTTO: con_valori:true non porta il"
                             " valore nei modi pieni\n");
             return 1;
@@ -2892,7 +2892,7 @@ int main(void)
                        (strstr(st9a, "byte_max") != NULL) +
                        (strstr(dt9a, "byte_max") != NULL);
         int modo_nello_schema = strstr(st9, "\"modo\"") != NULL;
-        int addestrata_in_desc = strstr(dt9, "addestrata") != NULL;
+        int addestrata_in_desc = strstr(dt9, "trained") != NULL;
         int profilo_in_desc = strstr(dt9, "profilo small") != NULL;
         int tetto_in_desc = (strstr(dt9, "128") != NULL) +
                             (strstr(dt9a, "128") != NULL);
@@ -2936,13 +2936,13 @@ int main(void)
             char argh[128];
             if (strcmp(manopole9[i][0], "apri") == 0)
                 snprintf(argh, sizeof argh,
-                         "{\"chiave\":\"s9/nota\",\"%s\":0}",
+                         "{\"key\":\"s9/nota\",\"%s\":0}",
                          manopole9[i][1]);
             else
                 snprintf(argh, sizeof argh, "{\"query\":\"x\",\"%s\":0}",
                          manopole9[i][1]);
             p9 = tool_e(m9, manopole9[i][0], argh, &ie9);
-            const char *e9 = p9 ? json_str(json_get(p9, "errore"), NULL)
+            const char *e9 = p9 ? json_str(json_get(p9, "error"), NULL)
                                 : NULL;
             if (ie9 && e9 && strstr(e9, manopole9[i][1]) &&
                     strstr(e9, "128") && strstr(e9, "layer"))
@@ -2966,7 +2966,7 @@ int main(void)
         lunga9[300] = '\0';
         char argl9[512];
         snprintf(argl9, sizeof argl9,
-                 "{\"chiave\":\"s9lungo/prova\",\"valore\":\"%s\"}", lunga9);
+                 "{\"key\":\"s9lungo/prova\",\"value\":\"%s\"}", lunga9);
         p9 = tool_e(m9, "ricorda", argl9, &ie9);
         json_libera(p9);
         if (ie9) {
@@ -2976,28 +2976,28 @@ int main(void)
         p9 = tool_e(m9, "cerca", "{\"query\":\"s9lungo\"}", &ie9);
         const jval_t *v9 = (p9 && p9->tipo == J_ARR && p9->n > 0)
                          ? p9->figli[0] : NULL;
-        const char *k9 = v9 ? json_str(json_get(v9, "chiave"), NULL) : NULL;
+        const char *k9 = v9 ? json_str(json_get(v9, "key"), NULL) : NULL;
         size_t vl9 = 0;
-        const char *val9 = v9 ? json_str(json_get(v9, "valore"), &vl9) : NULL;
+        const char *val9 = v9 ? json_str(json_get(v9, "value"), &vl9) : NULL;
         int okt9 = 0;
-        double bt9 = v9 ? json_num(json_get(v9, "byte_totali"), &okt9) : 0.0;
+        double bt9 = v9 ? json_num(json_get(v9, "total_bytes"), &okt9) : 0.0;
         if (ie9 || !k9 || strcmp(k9, "s9lungo/prova") != 0 || !val9 ||
                 vl9 != 128 || !okt9 || bt9 != 300.0 ||
-                !e_vero(v9, "troncato")) {
+                !e_vero(v9, "truncated")) {
             fprintf(stderr, "GATE [S9] ROTTO: la voce di cerca non e'"
                             " troncata al tetto di 128 (%zu mostrati su"
                             " %.0f, troncato %d)\n", vl9, okt9 ? bt9 : -1.0,
-                    v9 ? e_vero(v9, "troncato") : 0);
+                    v9 ? e_vero(v9, "truncated") : 0);
             return 1;
         }
         json_libera(p9);
-        p9 = tool_e(m9, "apri", "{\"chiave\":\"s9lungo/prova\"}", &ie9);
+        p9 = tool_e(m9, "apri", "{\"key\":\"s9lungo/prova\"}", &ie9);
         vl9 = 0;
-        val9 = p9 ? json_str(json_get(p9, "valore"), &vl9) : NULL;
+        val9 = p9 ? json_str(json_get(p9, "value"), &vl9) : NULL;
         okt9 = 0;
-        bt9 = p9 ? json_num(json_get(p9, "byte_totali"), &okt9) : 0.0;
+        bt9 = p9 ? json_num(json_get(p9, "total_bytes"), &okt9) : 0.0;
         if (ie9 || !val9 || vl9 != 128 || !okt9 || bt9 != 300.0 ||
-                !e_vero(p9, "troncato")) {
+                !e_vero(p9, "truncated")) {
             fprintf(stderr, "GATE [S9] ROTTO: apri non e' troncato al tetto"
                             " di 128 (%zu mostrati su %.0f)\n", vl9,
                     okt9 ? bt9 : -1.0);
@@ -3009,8 +3009,8 @@ int main(void)
 
         /* 4. la ricerca normale del profilo small continua a funzionare
          * (il verbo non e' stato rotto dalla faccia nuova) */
-        p9 = tool_e(m9, "ricorda", "{\"chiave\":\"s9/nota\","
-                                   "\"valore\":\"trentaquattro\"}", &ie9);
+        p9 = tool_e(m9, "ricorda", "{\"key\":\"s9/nota\","
+                                   "\"value\":\"trentaquattro\"}", &ie9);
         json_libera(p9);
         if (ie9) {
             fprintf(stderr, "GATE [S9] ROTTO: la ricorda della scena\n");
@@ -3018,7 +3018,7 @@ int main(void)
         }
         p9 = tool_e(m9, "cerca", "{\"query\":\"s9\"}", &ie9);
         v9 = (p9 && p9->tipo == J_ARR && p9->n > 0) ? p9->figli[0] : NULL;
-        val9 = v9 ? json_str(json_get(v9, "valore"), NULL) : NULL;
+        val9 = v9 ? json_str(json_get(v9, "value"), NULL) : NULL;
         if (ie9 || !val9 || strcmp(val9, "trentaquattro") != 0) {
             fprintf(stderr, "GATE [S9] ROTTO: la cerca del profilo small non "
                             "trova piu' il valore\n");
@@ -3058,15 +3058,15 @@ int main(void)
          * 13 ("trentaquattro", troncato vero), byte_max 120 fa la forma a
          * OGGETTO con le omesse dichiarate [M13] */
         p9 = tool_e(m9, "cerca",
-                    "{\"query\":\"s9/nota\",\"con_valori\":true,"
+                    "{\"query\":\"s9/nota\",\"with_values\":true,"
                     "\"valore_max\":4}", &ie9);
         v9 = (p9 && p9->tipo == J_ARR && p9->n > 0) ? p9->figli[0] : NULL;
         vl9 = 0;
-        val9 = v9 ? json_str(json_get(v9, "valore"), &vl9) : NULL;
+        val9 = v9 ? json_str(json_get(v9, "value"), &vl9) : NULL;
         okt9 = 0;
-        bt9 = v9 ? json_num(json_get(v9, "byte_totali"), &okt9) : 0.0;
+        bt9 = v9 ? json_num(json_get(v9, "total_bytes"), &okt9) : 0.0;
         if (ie9 || !val9 || vl9 != 4 || !okt9 || bt9 != 13.0 ||
-                !e_vero(v9, "troncato")) {
+                !e_vero(v9, "truncated")) {
             fprintf(stderr, "GATE [S9] ROTTO: nei modi pieni valore_max non"
                             " taglia piu' (vlen %zu su %.0f)\n", vl9,
                     okt9 ? bt9 : -1.0);
@@ -3075,9 +3075,9 @@ int main(void)
         json_libera(p9);
         p9 = tool_e(m9, "cerca",
                     "{\"query\":\"s9/nota\",\"byte_max\":120}", &ie9);
-        const jval_t *tro9 = json_get(p9, "trovate");
+        const jval_t *tro9 = json_get(p9, "matches");
         okt9 = 0;
-        double om9 = json_num(json_get(p9, "omessi"), &okt9);
+        double om9 = json_num(json_get(p9, "omitted"), &okt9);
         if (ie9 || !tro9 || tro9->tipo != J_ARR || !okt9 || om9 < 0.0) {
             fprintf(stderr, "GATE [S9] ROTTO: nei modi pieni byte_max non"
                             " fa piu' la forma a oggetto\n");
@@ -3114,7 +3114,7 @@ int main(void)
         for (size_t i = 0; i < sizeof scena / sizeof scena[0]; i++) {
             char args[256];
             snprintf(args, sizeof args,
-                     "{\"chiave\":\"%s\",\"valore\":\"%s\"}",
+                     "{\"key\":\"%s\",\"value\":\"%s\"}",
                      scena[i][0], scena[i][1]);
             int ie = 0;
             jval_t *p = tool_e(s, "put", args, &ie);
@@ -3129,17 +3129,17 @@ int main(void)
         /* [S2] a freddo i due modi sono IDENTICI: senza giudizi il fattore
          * vale 1.0, e non "circa 1.0" */
         jval_t *pe = tool(s, "cerca",
-                          "{\"query\":\"tastiera\",\"modo\":\"esatta\"}");
+                          "{\"query\":\"tastiera\",\"mode\":\"esatta\"}");
         jval_t *pa = tool(s, "cerca",
-                          "{\"query\":\"tastiera\",\"modo\":\"addestrata\"}");
-        const jval_t *te = json_get(pe, "trovate");
-        const jval_t *ta = json_get(pa, "trovate");
+                          "{\"query\":\"tastiera\",\"mode\":\"addestrata\"}");
+        const jval_t *te = json_get(pe, "matches");
+        const jval_t *ta = json_get(pa, "matches");
         if (!stesse_voci(te, ta) || !te || te->n == 0) {
             fprintf(stderr, "GATE [S2] ROTTO: a freddo addestrata != esatta\n");
             return 1;
         }
-        const char *ie1 = json_str(json_get(pe, "indice"), NULL);
-        const char *ia1 = json_str(json_get(pa, "indice"), NULL);
+        const char *ie1 = json_str(json_get(pe, "index"), NULL);
+        const char *ia1 = json_str(json_get(pa, "index"), NULL);
         if (ia1)                 /* COPIA: il JSON muore al libera, e un
                                   * puntatore che gli sopravvive e' il bug
                                   * che questo gate ha preso al primo run */
@@ -3158,26 +3158,26 @@ int main(void)
          * "meccanica", e meccanica sale sopra membrana che parte pari */
         for (int i = 0; i < 5; i++) {
             jval_t *p = tool(s, "giudica",
-                             "{\"query\":\"tastiera\",\"utile\":true,"
-                             "\"chiave\":\"prodotti/tastiera-meccanica\"}");
+                             "{\"query\":\"tastiera\",\"useful\":true,"
+                             "\"key\":\"prodotti/tastiera-meccanica\"}");
             json_libera(p);
         }
-        pe = tool(s, "cerca", "{\"query\":\"tastiera\",\"modo\":\"esatta\"}");
-        pa = tool(s, "cerca", "{\"query\":\"tastiera\",\"modo\":\"addestrata\"}");
-        te = json_get(pe, "trovate");
-        ta = json_get(pa, "trovate");
+        pe = tool(s, "cerca", "{\"query\":\"tastiera\",\"mode\":\"esatta\"}");
+        pa = tool(s, "cerca", "{\"query\":\"tastiera\",\"mode\":\"addestrata\"}");
+        te = json_get(pe, "matches");
+        ta = json_get(pa, "matches");
         const char *primo = (ta && ta->n > 0)
-                          ? json_str(json_get(ta->figli[0], "chiave"), NULL)
+                          ? json_str(json_get(ta->figli[0], "key"), NULL)
                           : NULL;
         int ok1 = 0, ok2 = 0;
         double c_add = (ta && ta->n > 0)
-                     ? json_num(json_get(ta->figli[0], "confidenza"), &ok1)
+                     ? json_num(json_get(ta->figli[0], "confidence"), &ok1)
                      : 0.0;
         double c_esa = (ta && ta->n > 0) ? 0.0 : 0.0;
         for (size_t i = 0; te && i < te->n; i++)
-            if (primo && strcmp(json_str(json_get(te->figli[i], "chiave"),
+            if (primo && strcmp(json_str(json_get(te->figli[i], "key"),
                                          NULL), primo) == 0)
-                c_esa = json_num(json_get(te->figli[i], "confidenza"), &ok2);
+                c_esa = json_num(json_get(te->figli[i], "confidence"), &ok2);
         if (!primo || strcmp(primo, "prodotti/tastiera-meccanica") != 0) {
             fprintf(stderr, "GATE [S3] ROTTO: dopo i giudizi il primo e' %s,"
                             " non prodotti/tastiera-meccanica\n",
@@ -3189,7 +3189,7 @@ int main(void)
                             " (%.3f addestrata vs %.3f esatta)\n", c_add, c_esa);
             return 1;
         }
-        const char *ia3 = json_str(json_get(pa, "indice"), NULL);
+        const char *ia3 = json_str(json_get(pa, "index"), NULL);
         printf("     dopo 5 giudizi: \"tastiera\" -> meccanica in testa,"
                " confidenza %.3f (era %.3f), indice %s\n",
                c_add, c_esa, ia3 ? ia3 : "?");
@@ -3199,22 +3199,22 @@ int main(void)
         /* [S4] il click implicito: cerca, poi apri, e il colpo insegna
          * senza che nessuno giudichi a parole */
         jval_t *pc = tool(s, "cerca", "{\"query\":\"mouse\"}");
-        const char *idc = json_str(json_get(pc, "indice"), NULL);
+        const char *idc = json_str(json_get(pc, "index"), NULL);
         (void)idc;
         json_libera(pc);
-        jval_t *pg = tool(s, "get", "{\"chiave\":\"prodotti/mouse-ottico\"}");
+        jval_t *pg = tool(s, "get", "{\"key\":\"prodotti/mouse-ottico\"}");
         json_libera(pg);
         jval_t *pc2 = tool(s, "cerca",
-                           "{\"query\":\"mouse\",\"modo\":\"addestrata\"}");
+                           "{\"query\":\"mouse\",\"mode\":\"addestrata\"}");
         jval_t *pc3 = tool(s, "cerca",
-                           "{\"query\":\"mouse\",\"modo\":\"esatta\"}");
+                           "{\"query\":\"mouse\",\"mode\":\"esatta\"}");
         int oka = 0, okb = 0;
-        const jval_t *t2 = json_get(pc2, "trovate");
-        const jval_t *t3 = json_get(pc3, "trovate");
+        const jval_t *t2 = json_get(pc2, "matches");
+        const jval_t *t3 = json_get(pc3, "matches");
         double ca = (t2 && t2->n > 0)
-                  ? json_num(json_get(t2->figli[0], "confidenza"), &oka) : 0.0;
+                  ? json_num(json_get(t2->figli[0], "confidence"), &oka) : 0.0;
         double cb = (t3 && t3->n > 0)
-                  ? json_num(json_get(t3->figli[0], "confidenza"), &okb) : 0.0;
+                  ? json_num(json_get(t3->figli[0], "confidence"), &okb) : 0.0;
         if (!oka || !okb || !(ca > cb)) {
             fprintf(stderr, "GATE [S4] ROTTO: il click non ha insegnato"
                             " (%.3f addestrata vs %.3f esatta)\n", ca, cb);
@@ -3228,7 +3228,7 @@ int main(void)
         /* [S5] dimenticare e' un verbo e si prova: indice e classifica
          * tornano quelli di PRIMA di imparare, per uguaglianza */
         jval_t *pd = tool(s, "dimentica", "{}");
-        const char *idp = json_str(json_get(pd, "indice"), NULL);
+        const char *idp = json_str(json_get(pd, "index"), NULL);
         char indice_dopo[16] = "";
         if (idp)                 /* copia PRIMA del libera: un puntatore
                                   * che sopravvive al json_libera e' il bug
@@ -3246,9 +3246,9 @@ int main(void)
                     indice_dopo[0] ? indice_dopo : "?", indice_freddo);
             return 1;
         }
-        pe = tool(s, "cerca", "{\"query\":\"tastiera\",\"modo\":\"esatta\"}");
-        pa = tool(s, "cerca", "{\"query\":\"tastiera\",\"modo\":\"addestrata\"}");
-        if (!stesse_voci(json_get(pe, "trovate"), json_get(pa, "trovate"))) {
+        pe = tool(s, "cerca", "{\"query\":\"tastiera\",\"mode\":\"esatta\"}");
+        pa = tool(s, "cerca", "{\"query\":\"tastiera\",\"mode\":\"addestrata\"}");
+        if (!stesse_voci(json_get(pe, "matches"), json_get(pa, "matches"))) {
             fprintf(stderr, "GATE [S5] ROTTO: dopo dimentica i due modi"
                             " non tornano uguali\n");
             return 1;
@@ -3262,7 +3262,7 @@ int main(void)
         for (size_t i = 0; i < sizeof scena / sizeof scena[0]; i++) {
             char args[256];
             int ie = 0;
-            snprintf(args, sizeof args, "{\"chiave\":\"%s\"}", scena[i][0]);
+            snprintf(args, sizeof args, "{\"key\":\"%s\"}", scena[i][0]);
             jval_t *p = tool_e(s, "del", args, &ie);
             json_libera(p);
             if (ie) {
@@ -3292,7 +3292,7 @@ int main(void)
             for (int v = 0; v < VAR; v++) {
                 char args[256];
                 snprintf(args, sizeof args,
-                         "{\"chiave\":\"prodotti/%s-%s\",\"valore\":\"x\"}",
+                         "{\"key\":\"prodotti/%s-%s\",\"value\":\"x\"}",
                          fam[f], var[v]);
                 jval_t *p = tool_e(s, "put", args, &ie);
                 json_libera(p);
@@ -3322,8 +3322,8 @@ int main(void)
             for (int r = 0; r < COLPI; r++) {
                 char args[256];
                 snprintf(args, sizeof args,
-                         "{\"query\":\"%s\",\"utile\":true,"
-                         "\"chiave\":\"prodotti/%s-%s\"}",
+                         "{\"query\":\"%s\",\"useful\":true,"
+                         "\"key\":\"prodotti/%s-%s\"}",
                          fam[f], fam[f], var[BERSAGLIO]);
                 jval_t *p = tool(s, "giudica", args);
                 json_libera(p);
@@ -3362,7 +3362,7 @@ int main(void)
             for (int v = 0; v < VAR; v++) {
                 char args[128];
                 snprintf(args, sizeof args,
-                         "{\"chiave\":\"prodotti/%s-%s\"}", fam[f], var[v]);
+                         "{\"key\":\"prodotti/%s-%s\"}", fam[f], var[v]);
                 jval_t *p = tool_e(s, "del", args, &ie);
                 json_libera(p);
                 if (ie) {
@@ -3396,7 +3396,7 @@ int main(void)
             snprintf(reqs[i], 256,
                      "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\","
                      "\"params\":{\"name\":\"get\",\"arguments\":"
-                     "{\"chiave\":\"u%05u\"}}}",
+                     "{\"key\":\"u%05u\"}}}",
                      (unsigned)(prng() % N_CHIAVI));
         }
         double *camp = malloc(n * sizeof *camp);
@@ -3493,7 +3493,7 @@ int main(void)
             size_t pos = (size_t)snprintf(reqs[i], 2048,
                     "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\","
                     "\"params\":{\"name\":\"presente\",\"arguments\":"
-                    "{\"chiavi\":[");
+                    "{\"keys\":[");
             for (int c = 0; c < 64; c++)
                 pos += (size_t)snprintf(reqs[i] + pos, 2048 - pos,
                                         "\"u%05u\",", prng() % N_CHIAVI);
@@ -3638,8 +3638,8 @@ int main(void)
     /* ---- il disco dal filo: salva, ricarica, chiedi ancora */
     printf("[I10] il disco parlato via MCP: salva, ricarica, verifica...\n");
     {
-        jval_t *p = tool(s, "salva", "{\"nome\":\"banco_mcp.db\"}");
-        if (!e_vero(p, "salvato")) {
+        jval_t *p = tool(s, "salva", "{\"name\":\"banco_mcp.db\"}");
+        if (!e_vero(p, "saved")) {
             fprintf(stderr, "GATE ROTTO: salva fallito\n");
             return 1;
         }
@@ -3658,8 +3658,8 @@ int main(void)
                             " appena scritto\n", scartate);
             return 1;
         }
-        jval_t *p = tool(s, "get", "{\"chiave\":\"u00100\"}");
-        const char *v = json_str(json_get(p, "valore"), &vl);
+        jval_t *p = tool(s, "get", "{\"key\":\"u00100\"}");
+        const char *v = json_str(json_get(p, "value"), &vl);
         if (!v || strcmp(v, "valore-di-u00100") != 0) {
             fprintf(stderr, "GATE [I10] ROTTO: il valore non sopravvive"
                             " al giro del disco\n");
@@ -3671,7 +3671,7 @@ int main(void)
          * a 10 bit/chiave [I9] — gli alieni tornano al "forse" raro */
         char args[2048];
         size_t pos = (size_t)snprintf(args, sizeof args,
-                                      "{\"chiavi\":[");
+                                      "{\"keys\":[");
         char chiave[16];
         for (int i = 0; i < 32; i++) {
             genera_lettere(chiave, sizeof chiave);
@@ -3703,8 +3703,8 @@ int main(void)
     printf("[W1] il WAL parlato via MCP: put dopo il salva, crash, replay...\n");
     {
         jval_t *p = tool(s, "put",
-                         "{\"chiave\":\"dopo-salva\",\"valore\":\"sopravvive\"}");
-        if (!e_vero(p, "scritto")) {
+                         "{\"key\":\"dopo-salva\",\"value\":\"sopravvive\"}");
+        if (!e_vero(p, "written")) {
             fprintf(stderr, "GATE ROTTO: la put dopo il salva fallisce\n");
             return 1;
         }
@@ -3717,8 +3717,8 @@ int main(void)
             fprintf(stderr, "GATE ROTTO: il ricaricato col WAL non apre\n");
             return 1;
         }
-        jval_t *p = tool(s, "get", "{\"chiave\":\"dopo-salva\"}");
-        const char *v = json_str(json_get(p, "valore"), &vl);
+        jval_t *p = tool(s, "get", "{\"key\":\"dopo-salva\"}");
+        const char *v = json_str(json_get(p, "value"), &vl);
         if (!v || strcmp(v, "sopravvive") != 0) {
             fprintf(stderr, "GATE [W1] ROTTO: la put inchiostrata non"
                             " sopravvive al crash\n");
@@ -3741,8 +3741,8 @@ int main(void)
             return 1;
         }
         jval_t *p = tool(s, "put",
-                         "{\"chiave\":\"viva/compensata\",\"valore\":\"resta\"}");
-        if (!e_vero(p, "scritto")) {
+                         "{\"key\":\"viva/compensata\",\"value\":\"resta\"}");
+        if (!e_vero(p, "written")) {
             fprintf(stderr, "GATE ROTTO: la put viva non scrive\n");
             return 1;
         }
@@ -3750,8 +3750,8 @@ int main(void)
         motore_collaudo_rifiuta_put = 1;  /* il banco finge l'OOM      */
         int ie = 0;
         jval_t *rifiutata = tool_e(s, "put",
-                                   "{\"chiave\":\"veleno/risorta\","
-                                   "\"valore\":\"non-doveva\"}", &ie);
+                                   "{\"key\":\"veleno/risorta\","
+                                   "\"value\":\"non-doveva\"}", &ie);
         if (!ie) {
             fprintf(stderr, "GATE [M9] ROTTO: la put doveva cadere"
                             " e ha risposto viva\n");
@@ -3765,7 +3765,7 @@ int main(void)
             fprintf(stderr, "GATE ROTTO: il ricaricato non apre\n");
             return 1;
         }
-        p = tool(s, "get", "{\"chiave\":\"veleno/risorta\"}");
+        p = tool(s, "get", "{\"key\":\"veleno/risorta\"}");
         if (p->tipo != J_NULL) {
             fprintf(stderr, "GATE [M9] ROTTO: la put rifiutata e'"
                             " RISORTA dal replay: il WAL custodiva"
@@ -3773,8 +3773,8 @@ int main(void)
             return 1;
         }
         json_libera(p);
-        p = tool(s, "get", "{\"chiave\":\"viva/compensata\"}");
-        const char *vc = json_str(json_get(p, "valore"), &vl);
+        p = tool(s, "get", "{\"key\":\"viva/compensata\"}");
+        const char *vc = json_str(json_get(p, "value"), &vl);
         if (!vc || strcmp(vc, "resta") != 0) {
             fprintf(stderr, "GATE [M9] ROTTO: la viva e' sparita"
                             " nella compensazione altrui\n");
@@ -3801,8 +3801,8 @@ int main(void)
         }
         /* e la caduta del secondo non tocca il primo: chi risponde
          * dopo una porta sbattuta in faccia a un altro e' il padrone */
-        jval_t *p = tool(s, "get", "{\"chiave\":\"dopo-salva\"}");
-        const char *v = json_str(json_get(p, "valore"), &vl);
+        jval_t *p = tool(s, "get", "{\"key\":\"dopo-salva\"}");
+        const char *v = json_str(json_get(p, "value"), &vl);
         if (!v || strcmp(v, "sopravvive") != 0) {
             fprintf(stderr, "GATE [I11] ROTTO: la caduta del secondo"
                             " ha accecato il primo\n");
@@ -3865,7 +3865,7 @@ int main(void)
             return 1;
         }
         jval_t *p2 = tool(s2, "put",
-                          "{\"chiave\":\"primo/giro\",\"valore\":\"1\"}");
+                          "{\"key\":\"primo/giro\",\"value\":\"1\"}");
         json_libera(p2);
         mcp_chiudi(s2);
         mcp_t *s3 = mcp_apri("nuovo_mcp.db", 0, NULL);
@@ -3875,8 +3875,8 @@ int main(void)
             return 1;
         }
         size_t vl2 = 0;
-        jval_t *g3 = tool(s3, "get", "{\"chiave\":\"primo/giro\"}");
-        const char *v3 = json_str(json_get(g3, "valore"), &vl2);
+        jval_t *g3 = tool(s3, "get", "{\"key\":\"primo/giro\"}");
+        const char *v3 = json_str(json_get(g3, "value"), &vl2);
         if (!v3 || strcmp(v3, "1") != 0) {
             fprintf(stderr, "GATE [M20] ROTTO: la put sul db nuovo non e'"
                             " sopravvissuta alla riapertura\n");
@@ -3936,13 +3936,13 @@ int main(void)
          * stessa, byte per byte. Non "simile": identica, perche' l'alias
          * non e' una scorciatoia con regole proprie, e' un altro nome */
         jval_t *pa = tool(sa, "put",
-                          "{\"chiave\":\"alfa/uno\",\"valore\":\"primo\"}");
+                          "{\"key\":\"alfa/uno\",\"value\":\"primo\"}");
         json_libera(pa);
         pa = tool(sa, "put",
-                  "{\"chiave\":\"alfa/due\",\"valore\":\"secondo\"}");
+                  "{\"key\":\"alfa/due\",\"value\":\"secondo\"}");
         json_libera(pa);
         pa = tool(sa, "put",
-                  "{\"chiave\":\"beta/tre\",\"valore\":\"terzo\"}");
+                  "{\"key\":\"beta/tre\",\"value\":\"terzo\"}");
         json_libera(pa);
 
         size_t ra = 0, rb = 0;
@@ -3997,13 +3997,13 @@ int main(void)
          * scrive la lingua che sa e trova lo stesso valore del verbo di
          * casa, perche' l'alias e' il verbo */
         jval_t *ps = tool(sp, "ricorda",
-                          "{\"chiave\":\"beta/tre\",\"valore\":\"terzo\"}");
+                          "{\"key\":\"beta/tre\",\"value\":\"terzo\"}");
         json_libera(ps);
-        jval_t *ga = tool(sp, "apri", "{\"chiave\":\"beta/tre\"}");
-        jval_t *gb = tool(sp, "open", "{\"chiave\":\"beta/tre\"}");
+        jval_t *ga = tool(sp, "apri", "{\"key\":\"beta/tre\"}");
+        jval_t *gb = tool(sp, "open", "{\"key\":\"beta/tre\"}");
         size_t la = 0, lb = 0;
-        const char *va = json_str(json_get(ga, "valore"), &la);
-        const char *vb = json_str(json_get(gb, "valore"), &lb);
+        const char *va = json_str(json_get(ga, "value"), &la);
+        const char *vb = json_str(json_get(gb, "value"), &lb);
         if (!va || !vb || la != lb || memcmp(va, vb, la) != 0) {
             fprintf(stderr, "GATE [M21] ROTTO: `open` non e' `apri`\n");
             json_libera(ga);
@@ -4017,7 +4017,7 @@ int main(void)
         printf("     in small `open` e `apri`: lo stesso valore\n");
 
         jval_t *ew = tool_e(sp, "write",
-                            "{\"chiave\":\"x\",\"valore\":\"y\"}", &ie);
+                            "{\"key\":\"x\",\"value\":\"y\"}", &ie);
         jbuf_t tw;
         if (jbuf_init(&tw) != 0) {
             fprintf(stderr, "memoria\n");
@@ -4080,28 +4080,28 @@ int main(void)
         }
         int ie = 0;
         jval_t *p = tool(sc, "put",
-                         "{\"chiave\":\"carta/uno\",\"valore\":\"0123456789\"}");
+                         "{\"key\":\"carta/uno\",\"value\":\"0123456789\"}");
         json_libera(p);
-        p = tool(sc, "put", "{\"chiave\":\"carta/ttl\",\"valore\":\"v\","
+        p = tool(sc, "put", "{\"key\":\"carta/ttl\",\"value\":\"v\","
                             "\"ttl\":10}");
         json_libera(p);
 
-        jval_t *c = tool(sc, "come_vive", "{\"chiave\":\"carta/uno\"}");
+        jval_t *c = tool(sc, "come_vive", "{\"key\":\"carta/uno\"}");
         size_t sl = 0;
-        const char *stato = json_str(json_get(c, "stato"), &sl);
+        const char *stato = json_str(json_get(c, "state"), &sl);
         const jval_t *byte = json_get(c, "byte");
         int okl = 0, okr = 0, okv = 0, okm = 0;
-        double bc = json_num(json_get(byte, "chiave"), &okl);
+        double bc = json_num(json_get(byte, "key"), &okl);
         double brec = json_num(json_get(byte, "record"), &okr);
-        double bval = json_num(json_get(byte, "valore"), &okv);
-        double bmille = json_num(json_get(byte, "arena_mille"), &okm);
+        double bval = json_num(json_get(byte, "value"), &okv);
+        double bmille = json_num(json_get(byte, "arena_per_mille"), &okm);
         int okt = 0;
         double tick = json_num(json_get(c, "tick"), &okt);
-        if (!stato || strcmp(stato, "viva") != 0 || !okl || !okr || !okv ||
+        if (!stato || strcmp(stato, "alive") != 0 || !okl || !okr || !okv ||
                 bc != 9.0 || bval != 10.0 || brec != 43.0 || !okm ||
                 bmille <= 0.0 || !okt || tick != 1000.0 ||
                 !e_vero(c, "bloom") ||
-                !json_str(json_get(c, "dove"), NULL)) {
+                !json_str(json_get(c, "region"), NULL)) {
             fprintf(stderr, "GATE [I13] ROTTO: la carta della viva non torna"
                             " (stato %s, record %.0f, atteso 43 = 24+9+10)\n",
                     stato ? stato : "(null)", okr ? brec : -1.0);
@@ -4114,10 +4114,10 @@ int main(void)
                " bloom vero, quota dichiarata\n");
 
         /* la scadenza e' nato + ttl, non un numero decorativo */
-        c = tool(sc, "come_vive", "{\"chiave\":\"carta/ttl\"}");
+        c = tool(sc, "come_vive", "{\"key\":\"carta/ttl\"}");
         int okn = 0, oks = 0, oktt = 0;
-        double nato = json_num(json_get(c, "nato"), &okn);
-        double scad = json_num(json_get(c, "scadenza"), &oks);
+        double nato = json_num(json_get(c, "born"), &okn);
+        double scad = json_num(json_get(c, "expires"), &oks);
         double ttl = json_num(json_get(c, "ttl"), &oktt);
         if (!okn || !oks || !oktt || nato != 1000.0 || ttl != 10.0 ||
                 scad != 1010.0) {
@@ -4132,9 +4132,9 @@ int main(void)
         printf("     ttl: nato 1000 + ttl 10 = scadenza 1010, dichiarata\n");
 
         /* assente: la diagnosi e' la risposta, e non si inventa un byte */
-        c = tool(sc, "come_vive", "{\"chiave\":\"non/c-e\"}");
-        stato = json_str(json_get(c, "stato"), &sl);
-        if (!stato || strcmp(stato, "assente") != 0 || json_get(c, "byte")) {
+        c = tool(sc, "come_vive", "{\"key\":\"non/c-e\"}");
+        stato = json_str(json_get(c, "state"), &sl);
+        if (!stato || strcmp(stato, "absent") != 0 || json_get(c, "byte")) {
             fprintf(stderr, "GATE [I13] ROTTO: la chiave assente non ha la"
                             " sua carta onesta\n");
             json_libera(c);
@@ -4145,11 +4145,11 @@ int main(void)
         printf("     assente: stato dichiarato, e nessun byte inventato\n");
 
         /* cancellata: nessuna resurrezione, la carta dice assente */
-        p = tool(sc, "del", "{\"chiave\":\"carta/ttl\"}");
+        p = tool(sc, "del", "{\"key\":\"carta/ttl\"}");
         json_libera(p);
-        c = tool(sc, "come_vive", "{\"chiave\":\"carta/ttl\"}");
-        stato = json_str(json_get(c, "stato"), &sl);
-        if (!stato || strcmp(stato, "assente") != 0) {
+        c = tool(sc, "come_vive", "{\"key\":\"carta/ttl\"}");
+        stato = json_str(json_get(c, "state"), &sl);
+        if (!stato || strcmp(stato, "absent") != 0) {
             fprintf(stderr, "GATE [I13] ROTTO: la cancellata non e'"
                             " \"assente\" (%s)\n", stato ? stato : "(null)");
             json_libera(c);
@@ -4162,11 +4162,11 @@ int main(void)
         /* READ-ONLY: la diagnosi non cambia la stanza — tick, vive e
          * sonde del bloom identici prima e dopo tre occhiate */
         jval_t *m1 = tool(sc, "metriche", "{}");
-        c = tool(sc, "come_vive", "{\"chiave\":\"carta/uno\"}");
+        c = tool(sc, "come_vive", "{\"key\":\"carta/uno\"}");
         json_libera(c);
-        c = tool(sc, "come_vive", "{\"chiave\":\"mai/vista\"}");
+        c = tool(sc, "come_vive", "{\"key\":\"mai/vista\"}");
         json_libera(c);
-        c = tool(sc, "come_vive", "{\"chiave\":\"carta/uno\"}");
+        c = tool(sc, "come_vive", "{\"key\":\"carta/uno\"}");
         json_libera(c);
         jval_t *m2 = tool(sc, "metriche", "{}");
         int ok1 = 0, ok2 = 0, ok3 = 0, ok4 = 0;
@@ -4174,11 +4174,11 @@ int main(void)
         double t2 = json_num(json_get(m2, "tick"), &ok2);
         const jval_t *ar1 = json_get(m1, "arena");
         const jval_t *ar2 = json_get(m2, "arena");
-        double u1 = json_num(json_get(ar1, "usato"), &ok3);
-        double u2 = json_num(json_get(ar2, "usato"), &ok4);
+        double u1 = json_num(json_get(ar1, "used"), &ok3);
+        double u2 = json_num(json_get(ar2, "used"), &ok4);
         if (!ok1 || !ok2 || t1 != t2 || !ok3 || !ok4 || u1 != u2 ||
-                !e_vero(json_get(m1, "vive"), "coerente") ||
-                !e_vero(json_get(m2, "vive"), "coerente")) {
+                !e_vero(json_get(m1, "live"), "coherent") ||
+                !e_vero(json_get(m2, "live"), "coherent")) {
             fprintf(stderr, "GATE [I13] ROTTO: leggere la carta ha cambiato"
                             " la stanza (tick %.0f -> %.0f, usato %.0f ->"
                             " %.0f)\n", t1, t2, u1, u2);
@@ -4224,14 +4224,14 @@ int main(void)
             return 1;
         }
         int ie = 0;
-        jval_t *p = tool(sv, "put", "{\"chiave\":\"salva/uno\","
-                                    "\"valore\":\"portami sul disco\"}");
+        jval_t *p = tool(sv, "put", "{\"key\":\"salva/uno\","
+                                    "\"value\":\"portami sul disco\"}");
         json_libera(p);
 
         /* senza `nome`: il file che il server possiede, non la cwd del
          * processo — il guasto del 10-12 e' nato esattamente li' */
         p = tool_e(sv, "salva", "{}", &ie);
-        int salvato = e_vero(p, "salvato");
+        int salvato = e_vero(p, "saved");
         if (ie || !salvato) {
             fprintf(stderr, "GATE [M23] ROTTO: `salva` senza nome non ha"
                             " salvato sul file del db\n");
@@ -4267,8 +4267,8 @@ int main(void)
             return 1;
         }
         size_t vl = 0;
-        jval_t *g = tool(sv2, "get", "{\"chiave\":\"salva/uno\"}");
-        const char *v = json_str(json_get(g, "valore"), &vl);
+        jval_t *g = tool(sv2, "get", "{\"key\":\"salva/uno\"}");
+        const char *v = json_str(json_get(g, "value"), &vl);
         if (!v || strcmp(v, "portami sul disco") != 0) {
             fprintf(stderr, "GATE [M23] ROTTO: il valore non e' tornato dallo"
                             " snapshot senza nome\n");
@@ -4280,8 +4280,8 @@ int main(void)
 
         /* il nome relativo si risolve nella cartella del DB: qui la cwd e'
          * la stessa, quindi il gate prova che la strada non si rompe */
-        p = tool_e(sv2, "salva", "{\"nome\":\"vicino_mcp.db\"}", &ie);
-        if (ie || !e_vero(p, "salvato")) {
+        p = tool_e(sv2, "salva", "{\"name\":\"vicino_mcp.db\"}", &ie);
+        if (ie || !e_vero(p, "saved")) {
             fprintf(stderr, "GATE [M23] ROTTO: un nome relativo non ha"
                             " salvato accanto al db\n");
             json_libera(p);
@@ -4314,7 +4314,7 @@ int main(void)
             return 1;
         }
         json_scrivi(&tm, p);
-        int insegna = tm.p && strstr(tm.p, "nome") != NULL &&
+        int insegna = tm.p && strstr(tm.p, "name") != NULL &&
                       strstr(tm.p, "memoria") != NULL;
         if (!ie || !insegna) {
             fprintf(stderr, "GATE [M23] ROTTO: sul db in memoria `salva`"

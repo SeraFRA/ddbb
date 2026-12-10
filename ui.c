@@ -212,50 +212,50 @@ int ui_stato_da_filo(const char *metriche, size_t metriche_len,
     if (!radice)
         return 0;
     const jval_t *arena = json_get(radice, "arena");
-    const jval_t *vive = json_get(radice, "vive");
-    const jval_t *slot = json_get(radice, "slot");
+    const jval_t *vive = json_get(radice, "live");
+    const jval_t *slot = json_get(radice, "slots");
     const jval_t *bloom = json_get(radice, "bloom");
-    const jval_t *tempo = json_get(radice, "tempo");
-    const jval_t *ordine = json_get(radice, "ordine");
+    const jval_t *tempo = json_get(radice, "time");
+    const jval_t *ordine = json_get(radice, "order");
     if (!arena || !vive || !slot || !bloom || !tempo || !ordine) {
         json_libera(radice);   /* non e' il JSON di [M19]: non si disegna */
         return 0;
     }
-    out->m.usato = num_da(arena, "usato");
-    out->m.capacita = num_da(arena, "capacita");
-    out->m.capacita_max = num_da(arena, "capacita_max");
-    out->m.spazzatura = num_da(arena, "spazzatura");
-    out->contate = num_da(vive, "contate");
-    out->m.vive = num_zero(vive, "dichiarate");
-    out->coerente = vero(vive, "coerente");
-    out->m.voci = num_da(radice, "voci");
+    out->m.usato = num_da(arena, "used");
+    out->m.capacita = num_da(arena, "capacity");
+    out->m.capacita_max = num_da(arena, "capacity_max");
+    out->m.spazzatura = num_da(arena, "garbage");
+    out->contate = num_da(vive, "counted");
+    out->m.vive = num_zero(vive, "declared");
+    out->coerente = vero(vive, "coherent");
+    out->m.voci = num_da(radice, "entries");
     out->m.entry = num_da(slot, "entry");
-    out->m.tomb = num_da(slot, "tomb");
-    out->m.slot = num_da(slot, "totale");
+    out->m.tomb = num_da(slot, "tombstones");
+    out->m.slot = num_da(slot, "total");
     out->m.load_factor_x10 = num_da(slot, "load_factor_x10");
-    out->m.bloom_m = num_da(bloom, "bit");
-    out->m.sonde_risparmiate = (uint64_t)num_da(bloom, "sonde_risparmiate");
-    out->m.scadute_batch = (uint64_t)num_da(tempo, "scadute_batch");
-    out->m.ordinato_fino = num_da(ordine, "fino");
-    out->m.recinto = num_da(ordine, "recinto");
+    out->m.bloom_m = num_da(bloom, "bits");
+    out->m.sonde_risparmiate = (uint64_t)num_da(bloom, "probes_saved");
+    out->m.scadute_batch = (uint64_t)num_da(tempo, "expired_batch");
+    out->m.ordinato_fino = num_da(ordine, "sorted_until");
+    out->m.recinto = num_da(ordine, "fence");
     out->m.tick = (uint32_t)num_da(radice, "tick");
-    out->m.guasto = vero(radice, "guasto");
+    out->m.guasto = vero(radice, "fault");
 
     if (chiavi && chiavi_len) {
         jval_t *elenco = json_parse(chiavi, chiavi_len);
         if (elenco) {
-            const jval_t *trovate = json_get(elenco, "trovate");
-            out->totali_chiavi = num_da(elenco, "totali");
+            const jval_t *trovate = json_get(elenco, "matches");
+            out->totali_chiavi = num_da(elenco, "total");
             for (size_t i = 0; trovate && trovate->tipo == J_ARR &&
                                i < UI_CHIAVI_MAX && i < trovate->n; i++) {
                 const jval_t *voce = trovate->figli[i];
                 size_t kl = 0;
-                const char *k = json_str(json_get(voce, "chiave"), &kl);
+                const char *k = json_str(json_get(voce, "key"), &kl);
                 if (!k)
                     continue;
                 out->chiavi[out->n_chiavi].valore_byte = UI_VALORE_IGNOTO;
                 out->chiavi[out->n_chiavi].confidenza =
-                    json_num(json_get(voce, "confidenza"), NULL);
+                    json_num(json_get(voce, "confidence"), NULL);
                 nome_copia(out, out->n_chiavi, k, kl);
             }
             json_libera(elenco);
@@ -372,9 +372,9 @@ size_t ui_html_stato(const ui_stato_t *st, char *out, size_t cap)
     snprintf(num, sizeof num, "%zu", st->m.vive);
     html_carta(&w, "vive (dichiarate)", num, "il contatore dell'arena");
     snprintf(num, sizeof num, "%zu", st->m.voci);
-    html_carta(&w, "voci", num, "il derivato semantico");
+    html_carta(&w, "entries", num, "il derivato semantico");
     snprintf(num, sizeof num, "%.1f%%", spaz);
-    html_carta(&w, "spazzatura", num, "byte morti non compattati");
+    html_carta(&w, "garbage", num, "byte morti non compattati");
     snprintf(num, sizeof num, "%zu / %zu", st->m.entry + st->m.tomb,
              st->m.slot);
     html_carta(&w, "slot usati", num, "il fattore di carico dichiarato: 70%");
@@ -446,44 +446,44 @@ size_t ui_json_stato(const ui_stato_t *st, char *out, size_t cap)
     w_t w = { out, cap, 0, 0 };
     w_lit(&w, "{\"titolo\":\"");
     w_testo_json(&w, st->titolo, strlen(st->titolo));
-    w_lit(&w, "\",\"modo\":\"");
+    w_lit(&w, "\",\"mode\":\"");
     w_testo_json(&w, st->modo, strlen(st->modo));
     w_lit(&w, "\",\"fonte\":\"");
     w_testo_json(&w, st->fonte, strlen(st->fonte));
-    w_fmt(&w, "\",\"tick\":%lu,\"guasto\":%s",
+    w_fmt(&w, "\",\"tick\":%lu,\"fault\":%s",
           (unsigned long)st->m.tick, st->m.guasto ? "true" : "false");
-    w_fmt(&w, ",\"arena\":{\"usato\":%zu,\"capacita\":%zu,"
-              "\"capacita_max\":%zu,\"spazzatura\":%zu}",
+    w_fmt(&w, ",\"arena\":{\"used\":%zu,\"capacity\":%zu,"
+              "\"capacity_max\":%zu,\"garbage\":%zu}",
           st->m.usato, st->m.capacita, st->m.capacita_max, st->m.spazzatura);
-    w_fmt(&w, ",\"vive\":{\"contate\":%zu,\"dichiarate\":%zu,"
-              "\"coerente\":%s}", st->contate, st->m.vive,
+    w_fmt(&w, ",\"live\":{\"counted\":%zu,\"declared\":%zu,"
+              "\"coherent\":%s}", st->contate, st->m.vive,
           st->coerente ? "true" : "false");
-    w_fmt(&w, ",\"voci\":%zu", st->m.voci);
-    w_fmt(&w, ",\"slot\":{\"totale\":%zu,\"entry\":%zu,\"tomb\":%zu,"
+    w_fmt(&w, ",\"entries\":%zu", st->m.voci);
+    w_fmt(&w, ",\"slots\":{\"total\":%zu,\"entry\":%zu,\"tombstones\":%zu,"
               "\"load_factor_x10\":%zu}", st->m.slot, st->m.entry, st->m.tomb,
           st->m.load_factor_x10);
-    w_fmt(&w, ",\"bloom\":{\"bit\":%zu,\"sonde_risparmiate\":%llu}",
+    w_fmt(&w, ",\"bloom\":{\"bits\":%zu,\"probes_saved\":%llu}",
           st->m.bloom_m, (unsigned long long)st->m.sonde_risparmiate);
-    w_fmt(&w, ",\"tempo\":{\"scadute_batch\":%llu}",
+    w_fmt(&w, ",\"time\":{\"expired_batch\":%llu}",
           (unsigned long long)st->m.scadute_batch);
-    w_fmt(&w, ",\"ordine\":{\"fino\":%zu,\"recinto\":%zu}",
+    w_fmt(&w, ",\"order\":{\"sorted_until\":%zu,\"fence\":%zu}",
           st->m.ordinato_fino, st->m.recinto);
     if (st->n_chiavi > 0) {
-        w_fmt(&w, ",\"chiavi\":{\"mostrate\":%zu,\"totali\":%zu,\"voci\":[",
+        w_fmt(&w, ",\"keys\":{\"mostrate\":%zu,\"total\":%zu,\"entries\":[",
               st->n_chiavi, st->totali_chiavi);
         for (size_t i = 0; i < st->n_chiavi; i++) {
             const ui_voce_t *v = &st->chiavi[i];
             if (i)
                 w_byte(&w, ',');
-            w_lit(&w, "{\"chiave\":\"");
+            w_lit(&w, "{\"key\":\"");
             w_testo_json(&w, st->testi + v->off, v->chiave_len);
-            w_fmt(&w, "\",\"troncata\":%s,\"valore_byte\":",
+            w_fmt(&w, "\",\"troncata\":%s,\"value_bytes\":",
                   v->troncata ? "true" : "false");
             if (v->valore_byte == UI_VALORE_IGNOTO)
                 w_lit(&w, "null");
             else
                 w_fmt(&w, "%lu", (unsigned long)v->valore_byte);
-            w_fmt(&w, ",\"confidenza\":%.3f}", v->confidenza);
+            w_fmt(&w, ",\"confidence\":%.3f}", v->confidenza);
         }
         w_lit(&w, "]}");
     }

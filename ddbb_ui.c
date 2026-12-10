@@ -52,9 +52,9 @@
 static const char *nome_modo(int modo)
 {
     switch (modo) {
-    case MCP_MODO_ADDESTRATA: return "addestrata";
+    case MCP_MODO_ADDESTRATA: return "trained";
     case MCP_MODO_SMALL:      return "small";
-    default:                  return "deterministico";
+    default:                  return "deterministic";
     }
 }
 
@@ -188,7 +188,7 @@ static void filo_modo(gateway_cliente_t *cl, char *out, size_t cap)
     if (!busta)
         return;
     const jval_t *info = json_get(json_get(busta, "result"), "serverInfo");
-    const char *modo = json_str(json_get(info, "modo"), NULL);
+    const char *modo = json_str(json_get(info, "mode"), NULL);
     if (modo)
         snprintf(out, cap, "%s", modo);
     json_libera(busta);
@@ -303,7 +303,7 @@ int main(int argc, char **argv)
     mcp_t      *s = NULL;
     motore_t   *m = NULL;
     gateway_cliente_t cl = { 0 };
-    const char *modo = "deterministico";
+    const char *modo = "deterministic";
     const char *fonte = "arena di prova (RAM)";
     const char *titolo = "arena di prova";
     char        fonte_filo[64], modo_filo[32];
