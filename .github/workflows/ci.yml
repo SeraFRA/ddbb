@@ -8,6 +8,13 @@ name: ci
 on:
   push:
   pull_request:
+  # Il giro di Darwin non sta piu' addosso a ogni push (la coda dei runner
+  # macOS e' di decine di minuti, e il job l'ha gia' dimostrato il 16-12:
+  # assegnato, perso, riaccodato). Gira una volta per notte e sui tag: il
+  # difetto solo-Darwin arriva entro un giorno invece che entro un minuto,
+  # e nessuno lo aspetta. Le 03:00 UTC sono le 04:00/05:00 in Italia.
+  schedule:
+    - cron: '0 3 * * *'
 
 # UNA RUN ALLA VOLTA PER RAMO, e la nuova annulla la vecchia.
 #
@@ -249,15 +256,21 @@ jobs:
   # l'unico posto dove scoprirlo (li' costa un tag e un log da leggere).
   darwin:
     runs-on: macos-latest
-    # Solo sui push: su una pull request il compilatore "altro" lo fa gia' il
-    # passo clang del job principale (ubuntu, coda di secondi), e i minuti
-    # macOS sono i piu' cari che esistano in fattura. Il valore di QUESTO job
-    # e' Darwin vero — i suoi header e i suoi simboli — e serve sul ramo che
-    # si pubblica, non su ogni proposta di modifica.
+    # QUANDO GIRA, e perche' non su ogni push (16-12). Su una pull request il
+    # compilatore "altro" lo prova gia' il passo clang del job principale
+    # (ubuntu, coda di secondi). Su un push di branch, invece, aspettavamo la
+    # coda macOS per decine di minuti — e il runner poteva anche essere
+    # assegnato e poi perso, rimettendo il job in coda. Il valore di QUESTO
+    # job e' Darwin vero (header e simboli suoi), e serve prima di
+    # pubblicare: quindi `schedule` (ogni notte, quando nessuno aspetta) e
+    # `tag` (quando si pubblica). Un difetto solo-Darwin arriva entro un
+    # giorno, non entro un minuto, e nel frattempo la CI resta corta.
     #
-    # `timeout-minutes` e' la seconda cintura: un job macOS che si incastra
-    # non deve restare appeso un'ora e bloccare la coda dei successivi.
-    if: github.event_name == 'push'
+    # `timeout-minutes` e' la cintura: un job macOS incastrato non deve
+    # restare appeso un'ora e bloccare la coda dei successivi.
+    if: >-
+      github.event_name == 'schedule' ||
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
