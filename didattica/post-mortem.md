@@ -725,5 +725,50 @@ deve dire cosa salta, altrimenti "verde" e' verde su un'altra piattaforma.
 
 ---
 
+**Il lettore della soglia leggeva l'italiano** — `bae621f` (15-12-2026).
+Il rinomina inglese del filo era passato sui verbi, sugli argomenti e su un
+consumatore (`prefetch_cliente.c`, riparato il 10-12, voce qui sopra) ma non
+sui campi del payload: quel cliente continuava a chiedere `soglia` a un
+server che rispondeva `threshold` da cinque giorni. Sintomo? Nessuno. La
+soglia assente non e' un errore, e' un'assenza: `chiedi_soglia()` tornava il
+default 0.35 e predicava lo stesso, senza una riga di lamento. Il parcheggio
+speculativo non si e' adattato mai perche', per lui, la soglia corretta non
+esisteva — un fail-open perfetto: zero rumore, zero predizioni migliori.
+
+L'ha trovato la prima stesura del gate del filo, non una persona: passando i
+consumatori alle costanti, `json_get(dentro, FILO_K_THRESHOLD)` ha chiesto al
+server il campo giusto e il confronto con le risposte vere ha mostrato che
+quel nome non era MAI stato letto da nessuno.
+
+Perche' era invisibile, e sono tre difetti distinti:
+
+1. **Due consumatori su tre guardavano, questo no.** `ui.c` leggeva i campi
+   giusti perche' qualcuno li aveva riguardati a mano; `prefetch_cliente.c`
+   no. Non c'era un elenco dei lettori: si e' andati a memoria, e la memoria
+   si e' fermata al primo.
+2. **Il difetto non produce un errore, produce un default.** Tutti i lettori
+   di questo repo sono scritti per essere gentili con un campo mancante
+   (fail-open per contratto). E' la scelta giusta a runtime e la scelta
+   sbagliata in sviluppo: un campo che sparisce e' indistinguibile da un
+   campo mai esistito, quindi il bug non ha un sintomo finche' non si misura
+   l'EFFETTO (la soglia che non si muove) invece della funzione.
+3. **Nessun gate teneva il vocabolario.** I nomi sul filo erano letterali in
+   cinque file; ogni rinomina era una caccia a mano, e ogni caccia lasciava
+   indietro qualcosa. La regola "una fonte di verita'" era scritta per i dati
+   derivati del motore, non per i nomi del protocollo — che sono dati derivati
+   anche loro (derivati dal contratto).
+
+Rimedio, in due pezzi che si tengono: `filo.h` (una costante per ogni verbo,
+argomento e campo; il prodotto la usa, i banchi no, perche' i banchi devono
+rompersi) e `strumenti/prova-filo.py` (il gate che confronta le costanti lette
+con le risposte del server vero, e che rifiuta i letterali nei consumatori).
+
+Lezione: **un nome sul filo e' un dato derivato, e i dati derivati si
+derivano.** E la seconda: un lettore che di fronte a un campo mancante prende
+il default ha bisogno di un gate che gli chieda il campo, altrimenti la sua
+gentilezza e' la sua cecita'.
+
+---
+
 *Fine del registro fino al 10-12-2026. Le voci nuove entrano in italiano
 qua; il commit che ripara il bug lo dichiara in inglese in una riga.*

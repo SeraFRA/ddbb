@@ -37,6 +37,14 @@ one the server answers with, not the one that was sent. The catalogue the model
 reads is English only, because in `small` every announced word is a token per
 turn. The tables are in [Migration 0.1 → 0.2](#migration-01--02) below.
 
+Where those names live in the source: `filo.h` — `FILO_V_*` for the verbs,
+`FILO_A_*` for the arguments, `FILO_K_*` for the payload keys. The server and
+every product reader (the visualiser, the whiteboard client, the Python client)
+use those constants, so a rename breaks either the compiler or the gate
+`strumenti/prova-filo.py`, which asks the real server and refuses a field
+nobody emits. The benches stay on literals on purpose: they are the outside
+client.
+
 ### The greeting carries the promise
 
 ```json

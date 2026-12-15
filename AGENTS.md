@@ -69,6 +69,14 @@ Per l'AI che ci lavora e per l'umano che la guida. Nasce da dieci capitoli
 - **Una fonte di verità**: tutti i dati derivati (indici, filtri, firme)
   si ricostruiscono da una fonte sola, con una funzione di derivazione
   sola. Nessun derivato contiene puntatori: solo offset.
+- **I nomi sul filo sono un derivato anche loro**: verbi, argomenti e chiavi
+  di payload del protocollo vivono in `filo.h` (`FILO_V_*`, `FILO_A_*`,
+  `FILO_K_*`) e il prodotto li usa da lì — server e consumatori insieme. I
+  banchi (`prove/`) restano a letterali di proposito: sono il cliente
+  esterno, e il loro mestiere è rompersi se il contratto cambia. Un
+  letterale in un consumatore di prodotto è un bug, e lo dice
+  `strumenti/prova-filo.py`, che confronta le costanti con le risposte del
+  server vero.
 - **Morte atomica**: ogni cammino che invalida uno stato lo marca e lo
   conta nello stesso istante, in una sola funzione. Chi risponde paga
   un controllo solo.
