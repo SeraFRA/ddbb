@@ -768,6 +768,45 @@ derivano.** E la seconda: un lettore che di fronte a un campo mancante prende
 il default ha bisogno di un gate che gli chieda il campo, altrimenti la sua
 gentilezza e' la sua cecita'.
 
+**Il gate che diceva verde su zero misure** — `bae621f` + il giorno dopo
+(15/16-12-2026). Lo stesso lavoro, il quarto buco, e questo e' il piu'
+istruttivo: il gate del filo appena nato era verde, e lo era per tre motivi
+che nessuno dei suoi 106 gate poteva vedere, perche' riguardavano lui.
+
+1. **Esentava per NOME.** I quattro nomi che appartengono sia al protocollo
+   sia al vocabolario (`name`, `mode`, `error`, `code`) finivano in "esenti"
+   sempre: un `"mode"` scritto a mano in `ddbb_ui.c` passava con la costante
+   a un passo, e il gate diceva verde. L'esenzione era nata per `result`,
+   `content`, `text` — nomi che il vocabolario NON dichiara. Il rimedio:
+   l'esenzione vale solo per i nomi fuori vocabolario, e per i quattro a
+   doppio ruolo serve una coppia (file, nome) scritta a mano e contata.
+2. **Non guardava il Python.** Dopo la migrazione alle costanti,
+   `scansiona_py` registrava "0 costanti, 0 letture": il confronto col server
+   vero non toccava `cliente.py`, `repl.py`, `dottore.py`. Una costante
+   iniettata in `dottore.py` che punta a un campo mai emesso: verde. Il gate
+   vedeva un cliente che non aveva visto.
+3. **Era verde con zero misure.** Nessuna soglia minima sulle letture
+   confrontate: azzerandole, il verdetto stampava «0/0 campi esistono nelle
+   risposte vere» e chiudeva VERDE. La frase finale affermava esattamente
+   cio' che non era stato misurato — il modo piu' elegante di mentire che un
+   gate possa trovare.
+
+L'ha trovato un revisore umano-macchina che non ha letto il diff ma ha
+provato a ROMPERLO: quattro iniezioni in una copia del repo (un letterale al
+posto di una costante, un letterale di un nome a doppio ruolo, una costante
+che punta a un campo di un altro verbo, una costante Python muta). Tre su
+quattro restarono verdi. Il rimedio non e' stato "aggiustare i casi": sono
+state tre regole (esenzione solo fuori vocabolario, Python confrontato come
+il C, soglia minima di campi verificati) piu' i quattro casi tenuti come
+prova del morso — perche' un gate che non si e' mai visto rosso non e' un
+gate, e' una speranza.
+
+Lezione: **un gate si prova al negativo, non al positivo.** Il verde non dice
+che il gate guarda: dice che non ha trovato niente, che e' la stessa cosa che
+direbbe se fosse cieco. E la seconda: le esenzioni sono il posto dove i gate
+muoiono — ogni esenzione va scritta con il suo motivo accanto e contata nel
+riepilogo, altrimenti e' un silenzio travestito da verde.
+
 ---
 
 *Fine del registro fino al 10-12-2026. Le voci nuove entrano in italiano

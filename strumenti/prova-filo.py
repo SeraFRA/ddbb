@@ -140,11 +140,14 @@ LETTURE_C = {
 #: i metodi Python che leggono una chiave di un dizionario
 LETTURE_PY = ("get",)
 
-#: LA CONVENZIONE DEL FILO: un nome di campo comincia con una minuscola e non
-#: ha altro che minuscole, cifre e trattino basso. Serve a non giudicare cio'
-#: che campo non e' (`pezzo.split("=")`, `os.environ["MOTORE_MCP_MODO"]`): un
-#: gate che accusa l'alfabeto sbagliato si spegne da solo.
-NOME_DI_CAMPO = re.compile(r"[a-z][a-z0-9_]*")
+#: LA CONVENZIONE DEL FILO: un nome di campo comincia con una minuscola, e il
+#: resto puo' essere minuscolo o MAIUSCOLO: `serverInfo` e `protocolVersion`
+#: sono nomi veri del filo, e una convenzione di sole minuscole lascerebbe
+#: scivolare in silenzio proprio i nomi misti (misurato: un `loadFactorX10`
+#: iniettato in ui.c non veniva ne' accusato ne' visto). Cio' che non rispetta
+#: la convenzione (`pezzo.split("=")`, un percorso) non si giudica — ma si
+#: CONTA e si stampa: invisibile no, esente si'.
+NOME_DI_CAMPO = re.compile(r"[a-z][A-Za-z0-9_]*")
 
 #: I VERBI DI SERVIZIO [M18]: rispondono in ogni modo e NON stanno in
 #: `tools/list`. Sono nominati per costante, non per letterale: la mappa li
@@ -152,16 +155,28 @@ NOME_DI_CAMPO = re.compile(r"[a-z][a-z0-9_]*")
 SERVIZIO = ("FILO_V_PREFILL", "FILO_V_METRICS", "FILO_V_ENCODING")
 
 #: I NOMI DELL'INVOLUCRO JSON-RPC/MCP: appartengono al protocollo, non al
-#: filo. Quattro di loro (name, mode, error, code) sono ANCHE nel vocabolario:
-#: il gate li dichiara esenti e li conta a parte — visibili, mai silenziosi,
-#: mai accusati (in Python non c'e' il tipo: l'involucro e il payload si
-#: assomigliano).
+#: filo. Quattro di loro (`name`, `mode`, `error`, `code`) sono ANCHE nel
+#: vocabolario: il gate li dichiara esenti e li conta a parte — visibili, mai
+#: silenziosi, mai accusati (in Python non c'e' il tipo: l'involucro e il
+#: payload si assomigliano).
 INVOLUCRO = {
     "jsonrpc", "id", "method", "params", "result", "content", "text", "type",
     "tools", "inputSchema", "properties", "required", "description",
     "protocolVersion", "capabilities", "clientInfo", "serverInfo", "version",
     "arguments", "isError", "message", "data", "name", "mode", "error",
     "code",
+}
+
+#: L'ESENZIONE STRETTA per i nomi a DOPPIO RUOLO: il nome e' involucro di
+#: protocollo in QUESTO file e in nessun altro. Prima era un'esenzione per
+#: nome, quindi un `"mode"` scritto a mano in ddbb_ui.c finiva in "esenti" e il
+#: gate restava verde (trovato dal revisore, non da un run). La coppia
+#: (file, nome) si legge qui e si conta nel riepilogo: non si sposta, non si
+#: allarga, e chi aggiunge un esente lo scrive con il suo motivo accanto.
+ESENTI_PROTOCOLLO = {
+    # `clientInfo.name` e `tools[].name` sono il protocollo che parla di se':
+    # il client si presenta e il catalogo nomina gli strumenti.
+    ("cliente.py", "name"),
 }
 
 #: le soglie, numerate come le vuole la regola di casa: ogni confronto ha il
@@ -175,6 +190,7 @@ SOGLIA_SERVIZIO = 0         # (4) verbi di servizio annunciati
 SOGLIA_MUTE = 0             # (5) chiamate del giro senza risposta o in errore
 SOGLIA_CHIAVI_MIN = 20      # (5) sotto questo numero non si e' verificato nulla
 SOGLIA_LETTURE_MIN = 10     # (2) sotto questo numero la scansione e' cieca
+SOGLIA_CAMPI_MIN = 20       # (3) campi di filo.h confrontati col server vero
 SOGLIA_DIVERSE = 0          # (1c) righe di filo.py diverse da filo.h rigenerato
 SOGLIA_RIGHE_MIN = 30       # (1c) sotto questo numero il modulo generato e' vuoto
 
@@ -353,14 +369,24 @@ def scansiona_c(percorso: str, mappa: dict, valori: dict) -> dict:
         letterale = solo_letterale(argomento)
         if letterale is None:
             continue
-        if letterale in INVOLUCRO:
+        if letterale in INVOLUCRO and (
+                letterale not in valori
+                or (esito["nome"], letterale) in ESENTI_PROTOCOLLO):
             # una lettura dell'involucro MCP, non del filo: dichiarata e
             # contata, non accusata (chi riapre `content[0].text` lo fa con
-            # questi quattro nomi, e non sono vocabolario del motore)
+            # questi nomi). L'esenzione NON vale per un nome che filo.h
+            # dichiara: `mode`, `name`, `error`, `code` appartengono anche al
+            # protocollo, ed esentarle per NOME rendeva impossibile accusare
+            # un letterale proprio su quei quattro — misurato: un "mode"
+            # scritto a mano in ddbb_ui.c finiva in "esenti" e il gate
+            # restava verde, con la costante che esisteva a un passo.
             esito["esenti"].append((riga, letterale,
                                     valori.get(letterale, [])))
             continue
         if not NOME_DI_CAMPO.fullmatch(letterale):
+            # "=" o un nome che campo non e': non si giudica, ma si CONTA e
+            # si stampa — un gate che tace su cio' che salta non e' un gate
+            esito.setdefault("ignorati", []).append((riga, letterale))
             continue              # "=" o un nome che campo non e': non si giudica
         if letterale in valori:
             esito["illeciti"].append((riga, funzione, letterale,
@@ -384,28 +410,66 @@ def scansiona_c(percorso: str, mappa: dict, valori: dict) -> dict:
 
 
 # -------------------------------------------------------- scansione del Python
-def scansiona_py(percorso: str, valori: dict) -> dict:
-    """Le chiavi lette da un modulo Python, dall'AST (non da una grep).
+def scansiona_py(percorso: str, mappa: dict, valori: dict) -> dict:
+    """Le chiavi lette e le costanti nominate da un modulo Python (dall'AST).
 
-    Tre forme di lettura: `d.get("x")`, `d["x"]`, `"x" in d`. Le altre — le
-    tabelle di alias, i valori dei dizionari — non sono letture e non si
-    accusano: il gate giudica cio' che si LEGGE dal filo.
+    Quattro forme di lettura: `d.get("x")`, `d["x"]`, `"x" in d`, e la forma
+    buona `d.get(filo.K_STATE)`. Le altre — le tabelle di alias, i valori dei
+    dizionari — non sono letture e non si accusano: il gate giudica cio' che
+    si LEGGE dal filo.
+
+    Le due liste non sono decorazione: il confronto con il server vero passa
+    da li'. Prima del 15-12 questo lato lasciava `costanti_usate` vuota e
+    annotava solo le letture con letterale, quindi dopo la migrazione alle
+    costanti il client Python risultava "0 costanti, 0 letture" e la prova
+    (3) era verde su un cliente che non aveva visto: un falso verde perfetto
+    (trovato dal revisore, con una costante iniettata che il server non
+    emette e il gate ancora verde).
     """
     with open(percorso, encoding="utf-8") as f:
         albero = ast.parse(f.read(), filename=percorso)
     esito = {"nome": os.path.basename(percorso), "costanti_usate": [],
-             "assenti": [], "letture": [], "illeciti": [], "esenti": []}
+             "assenti": [], "letture": [], "illeciti": [], "esenti": [],
+             "ignorati": []}
+    tutta = {k for ruolo in mappa.values() for k in ruolo}
+
+    def costante_di(nodo):
+        """`filo.K_STATE` -> `FILO_K_STATE`; None se non e' una costante."""
+        if (isinstance(nodo, ast.Attribute) and isinstance(nodo.value, ast.Name)
+                and nodo.value.id == "filo"):
+            return "FILO_" + nodo.attr
+        return None
+
+    def annota_lettura(riga, costante):
+        ruolo = costante.split("_")[1]
+        tavola = {"V": mappa["verbi"], "A": mappa["argomenti"],
+                  "K": mappa["chiavi"]}[ruolo]
+        if costante in tavola:
+            esito["letture"].append((riga, tavola[costante], ruolo, costante))
+
     for nodo in ast.walk(albero):
+        # le costanti nominate: senza questo elenco la prova (3) non sa cosa
+        # un consumatore Python legge, e ogni verifica e' verde a vuoto
+        costante = costante_di(nodo)
+        if costante:
+            if costante not in tutta:
+                esito["assenti"].append((nodo.lineno, costante))
+            elif costante not in esito["costanti_usate"]:
+                esito["costanti_usate"].append(costante)
         lette = []            # (riga, chiave) di QUESTO nodo
         if (isinstance(nodo, ast.Call) and isinstance(nodo.func, ast.Attribute)
                 and nodo.func.attr in LETTURE_PY and nodo.args):
             primo = nodo.args[0]
             if isinstance(primo, ast.Constant) and isinstance(primo.value, str):
                 lette.append((nodo.lineno, primo.value))
+            elif costante_di(primo) in tutta:
+                annota_lettura(nodo.lineno, costante_di(primo))
         elif isinstance(nodo, ast.Subscript):
             fetta = nodo.slice
             if isinstance(fetta, ast.Constant) and isinstance(fetta.value, str):
                 lette.append((nodo.lineno, fetta.value))
+            elif costante_di(fetta) in tutta:
+                annota_lettura(nodo.lineno, costante_di(fetta))
         elif isinstance(nodo, ast.Compare):
             # `"chiave" in d` / `"chiave" not in d`: la chiave e' l'operando
             # SINISTRO (in `a in b` il comparatore e' b, il dizionario)
@@ -416,11 +480,14 @@ def scansiona_py(percorso: str, valori: dict) -> dict:
                             for op in nodo.ops)):
                 lette.append((sinistro.lineno, sinistro.value))
         for riga, chiave in lette:
-            if chiave in INVOLUCRO:
+            if chiave in INVOLUCRO and (
+                    chiave not in valori
+                    or (esito["nome"], chiave) in ESENTI_PROTOCOLLO):
                 esito["esenti"].append((riga, chiave,
                                         valori.get(chiave, [])))
                 continue
             if not NOME_DI_CAMPO.fullmatch(chiave):
+                esito.setdefault("ignorati", []).append((riga, chiave))
                 continue          # "=" non e' un campo: non si giudica
             if chiave in valori:
                 esito["illeciti"].append((riga, "chiave di payload", chiave,
@@ -561,6 +628,17 @@ GIRO_BASE = [
     ("metrics", {}),
     ("audit", {}),
     ("prefetch_stat", {}),
+    # `prefill` e' un verbo di servizio [M18] e il suo vocabolario (`byte`,
+    # `truncated`, `entries`) era verificato a vuoto: nessuna chiamata lo
+    # chiedeva, quindi il gate diceva verde su un pacco che nessuno aveva
+    # costruito.
+    ("prefill", {"trace": "il gate del filo interroga il server vero",
+                 "byte_max": 512}),
+    # una `delete` su chiave assente NON e' un errore di protocollo: torna il
+    # payload che spiega (`error`, `code`). E' l'unico modo di vedere quei due
+    # campi in una risposta che non sia isError (le risposte d'errore il giro
+    # le salta, quindi non entrano nei nomi emessi).
+    ("delete", {"key": "nota/gate-assente"}),
     # una chiave che SCADE: `encoding` emette `note` solo su una voce
     # scaduta o assente, e un campo condizionale mai chiesto sarebbe rosso
     # per il motivo sbagliato (il campo c'e', nessuno gliel'ha domandato)
@@ -571,27 +649,52 @@ GIRO_BASE = [
     ("save", {}),
 ]
 
-#: il giro proprio di ogni modo: `judge` vive solo nel modo addestrata [S7]
+#: le chiamate che DEVONO rispondere con `isError`, perche' il payload d'errore
+#: e' parte del contratto: i suoi nomi si raccolgono lo stesso, ma la chiamata
+#: non e' "muta" (senza questa lista `delete` su chiave assente faceva fallire
+#: il giro, e i campi `error`/`code` non entravano nei nomi emessi)
+ATTESI_ERRORE = {"delete"}
+
+#: il giro del modo `small`: tre verbi e niente passato (`put`/`get` non ci
+#: sono). Serve perche' il catalogo di `small` e' DIVERSO, e un invariante del
+#: catalogo ([M18]: mai i verbi di servizio) provato su una modalita' sola e'
+#: provato a meta'.
+GIRO_SMALL = [
+    ("remember", {"key": "nota/gate-filo",
+                  "value": "il gate del filo interroga il server vero"}),
+    ("search", {"query": "gate filo", "k": 4}),
+    # niente `byte_max`: in `small` la manopola e' vietata per contratto (il
+    # layer decide il tetto), e chiederla era una chiamata d'errore
+    ("open", {"key": "nota/gate-filo"}),
+]
+
+#: il giro proprio di ogni modo: `judge` vive solo nel modo addestrata [S7].
+#: I modi col giro COMPLETO sono quelli su cui si pretende che ogni campo
+#: letto da un consumatore compaia da qualche parte (in `small` il giro e'
+#: corto per costruzione, e non potrebbe emettere i campi di `metrics`).
 GIRO_PER_MODO = {
-    "deterministic": [("forget", {})],
-    "trained": [("judge", {"key": "nota/gate-filo", "useful": True,
-                           "query": "nota gate"}),
-                ("forget", {})],
+    "deterministic": GIRO_BASE + [("forget", {})],
+    "trained": GIRO_BASE + [("judge", {"key": "nota/gate-filo", "useful": True,
+                                       "query": "nota gate"}),
+                            ("forget", {})],
+    "small": GIRO_SMALL,
 }
+MODI_COMPLETI = ("deterministic", "trained")
 
 
 def interroga(binario: str, cartella: str) -> dict:
     """Le risposte vere del server: nomi emessi, catalogo, chiamate mute."""
     db = os.path.join(cartella, "prova-filo.db")
     emessi = {}           # nome -> insieme di "modo/verbo" che lo hanno scritto
-    annunciati = []       # nomi di tools/list (modo deterministico, il primo)
+    cataloghi = {}        # modo -> i nomi annunciati da tools/list
+    annunciati = []       # l'unione dei cataloghi (per i verbi "usati")
     argomenti_annunciati = set()
     serviti = set()       # verbi che hanno risposto senza isError
     mute = []             # (modo, verbo, motivo)
     modi = []
     chiamate = 0
 
-    for modo, extra in GIRO_PER_MODO.items():
+    for modo in GIRO_PER_MODO:
         processo = avvia(binario, db, modo)
         sessione = Sessione(processo, modo)
         modi.append(modo)
@@ -603,20 +706,35 @@ def interroga(binario: str, cartella: str) -> dict:
                 emessi.setdefault(nome, set()).add(f"{modo}/initialize")
 
             catalogo = sessione.chiama("tools/list")
-            if not annunciati:
-                for strumento in (catalogo.get("result") or {}).get("tools",
-                                                                    []):
-                    nome = strumento.get("name")
-                    if nome:
+            # OGNI modo ha il suo catalogo e va guardato: il deterministico
+            # non annuncia `judge`, `small` ne annuncia tre, e gli argomenti
+            # non sono gli stessi (in `trained` compare `useful`). Guardare
+            # solo il primo catalogo vuol dire non aver guardato gli altri due
+            # — e l'argomento `useful`, che vive in un modo solo, diventava un
+            # rosso falso per chiunque lo usasse.
+            nomi_del_modo = []
+            for strumento in (catalogo.get("result") or {}).get("tools", []):
+                nome = strumento.get("name")
+                if nome:
+                    nomi_del_modo.append(nome)
+                    if nome not in annunciati:
                         annunciati.append(nome)
-                    proprieta = (strumento.get("inputSchema")
-                                 or {}).get("properties") or {}
-                    argomenti_annunciati.update(proprieta.keys())
+                proprieta = (strumento.get("inputSchema")
+                             or {}).get("properties") or {}
+                argomenti_annunciati.update(proprieta.keys())
+            cataloghi[modo] = nomi_del_modo
 
-            for verbo, argomenti in GIRO_BASE + extra:
+            for verbo, argomenti in GIRO_PER_MODO[modo]:
                 payload, errore = sessione.tool(verbo, argomenti)
                 if errore:
-                    mute.append((modo, verbo, errore))
+                    if isinstance(payload, dict):
+                        # il payload d'errore e' una risposta: i suoi nomi
+                        # contano (e' li' che vivono `error`, `code`, `hint`)
+                        for nome in nomi_di(payload):
+                            emessi.setdefault(nome, set()).add(
+                                f"{modo}/{verbo}!")
+                    if verbo not in ATTESI_ERRORE:
+                        mute.append((modo, verbo, errore))
                     continue
                 serviti.add(verbo)
                 for nome in nomi_di(payload):
@@ -625,6 +743,7 @@ def interroga(binario: str, cartella: str) -> dict:
             sessione.chiudi()
             chiamate += sessione.chiamate
     return {"emessi": emessi, "annunciati": annunciati,
+            "cataloghi": cataloghi,
             "argomenti_annunciati": argomenti_annunciati, "serviti": serviti,
             "mute": mute, "modi": modi, "chiamate": chiamate}
 
@@ -665,10 +784,10 @@ def autoprova(mappa: dict, valori: dict) -> int:
         finto_py = os.path.join(cartella, "finto.py")
         with open(finto_py, "w", encoding="utf-8") as f:
             f.write("def f(d):\n"
-                    '    if "mode" in d:            # involucro: esente\n'
+                    '    if "content" in d:         # involucro: esente\n'
                     '        return d.get("matches"), d["arena"], d.get("boh")\n'
                     '    return "" in d             # non e\' un campo\n')
-        esito_py = scansiona_py(finto_py, valori)
+        esito_py = scansiona_py(finto_py, mappa, valori)
         trovati_py = sorted(i[2] for i in esito_py["illeciti"])
         if trovati_py != ["arena", "boh", "matches"] \
                 or len(esito_py["esenti"]) != 1:
@@ -792,7 +911,7 @@ def main() -> int:
             errori += 1
             print(f"  [X] {nome}: consumatore dichiarato e assente")
             continue
-        esiti.append(scansiona_py(percorso, valori))
+        esiti.append(scansiona_py(percorso, mappa, valori))
 
     illeciti = esenti = 0
     letture = {}          # valore letto -> [(file, riga, etichetta, ruolo)]
@@ -810,6 +929,14 @@ def main() -> int:
                   + ", ".join(_esente(*voce) for voce in esito["esenti"][:8])
                   + (f" (+{len(esito['esenti']) - 8} altri)"
                      if len(esito["esenti"]) > 8 else ""))
+        if esito.get("ignorati"):
+            # non giudicati, ma non invisibili: chi legge il log sa che il
+            # gate ha VISTO questi letterali e ha deciso di non giudicarli
+            print("      non giudicati (fuori dalla convenzione dei campi): "
+                  + ", ".join(f'r.{r} "{n}"' for r, n in
+                              esito["ignorati"][:8])
+                  + (f" (+{len(esito['ignorati']) - 8} altri)"
+                     if len(esito["ignorati"]) > 8 else ""))
         for riga, costante in esito["assenti"]:
             errori += 1
             print(f"  [X] {esito['nome']}:{riga}: '{costante}' non esiste in "
@@ -900,40 +1027,39 @@ def main() -> int:
                   f"{SOGLIA_CHIAVI_MIN}: il server ha detto troppo poco per "
                   f"verificare qualcosa")
 
-        # (4) il catalogo: solo verbi di filo.h, mai quelli di servizio
+        # (4) il catalogo: solo verbi di filo.h, mai quelli di servizio — e per
+        # OGNI modo, perche' i cataloghi sono tre e non uno
         annunciati = esito["annunciati"]
         legali = set(mappa["verbi"].values())
-        fuori = [n for n in annunciati if n not in legali]
-        if annunciati:
-            print(f"  [ok] catalogo: {len(annunciati)} verbi annunciati: "
-                  f"{', '.join(annunciati)}")
-        else:
-            fuori.append("(nessun verbo annunciato)")
-        if fuori:
-            errori += len(fuori)
-            print(f"  [X] catalogo: {len(fuori)} nomi non sono verbi di "
-                  f"filo.h (soglia {SOGLIA_CATALOGO}): {', '.join(fuori)}")
-        doppioni = sorted({n for n in annunciati if annunciati.count(n) > 1})
-        if doppioni:
-            errori += len(doppioni)
-            print(f"  [X] catalogo: annunciati due volte: "
-                  f"{', '.join(doppioni)}")
         servizio_valori = {mappa["verbi"][c] for c in SERVIZIO
                            if c in mappa["verbi"]}
-        mancanti = [c for c in SERVIZIO if c not in mappa["verbi"]]
-        for costante in mancanti:
+        for costante in [c for c in SERVIZIO if c not in mappa["verbi"]]:
             errori += 1
             print(f"  [X] filo.h: il verbo di servizio {costante} non c'e' "
                   f"piu'")
-        annunciati_servizio = sorted(servizio_valori & set(annunciati))
-        if annunciati_servizio:
-            errori += len(annunciati_servizio)
-            print(f"  [X] catalogo: i verbi di servizio [M18] non si "
-                  f"annunciano (soglia {SOGLIA_SERVIZIO}): "
-                  f"{', '.join(annunciati_servizio)}")
-        else:
-            print(f"  [ok] catalogo: i verbi di servizio "
-                  f"({', '.join(sorted(servizio_valori))}) non sono elencati")
+        for modo in sorted(esito["cataloghi"]):
+            nomi = esito["cataloghi"][modo]
+            fuori = [n for n in nomi if n not in legali]
+            if not nomi:
+                fuori.append("(nessun verbo annunciato)")
+            doppioni = sorted({n for n in nomi if nomi.count(n) > 1})
+            di_servizio = sorted(servizio_valori & set(nomi))
+            if fuori or doppioni or di_servizio:
+                errori += len(fuori) + len(doppioni) + len(di_servizio)
+                if fuori:
+                    print(f"  [X] catalogo [{modo}]: non sono verbi di "
+                          f"filo.h (soglia {SOGLIA_CATALOGO}): "
+                          f"{', '.join(fuori)}")
+                if doppioni:
+                    print(f"  [X] catalogo [{modo}]: annunciati due volte: "
+                          f"{', '.join(doppioni)}")
+                if di_servizio:
+                    print(f"  [X] catalogo [{modo}]: i verbi di servizio "
+                          f"[M18] non si annunciano (soglia "
+                          f"{SOGLIA_SERVIZIO}): {', '.join(di_servizio)}")
+            else:
+                print(f"  [ok] catalogo [{modo}]: {len(nomi)} verbi, nessun "
+                      f"verbo di servizio: {', '.join(nomi)}")
 
         # (3) ogni costante che un consumatore LEGGE deve esistere in una
         # risposta vera; ogni ARGOMENTO nel catalogo; ogni VERBO servito.
@@ -943,14 +1069,14 @@ def main() -> int:
         # cieco nell'altro — la cecità del 10-12, in un'altra veste.
         chiavi_lette = sorted(v for v, voci in letture.items()
                               if any(voce[3] == "K" for voce in voci))
-        tutti_i_modi = set(esito["modi"])
+        tutti_i_modi = set(MODI_COMPLETI) & set(esito["modi"])
         muti = []
         for valore in chiavi_lette:
             visti = emessi.get(valore, set())
             i_modi = {voce.split("/")[0] for voce in visti}
             if not visti:
                 muti.append((valore, letture[valore][0], None))
-            elif i_modi != tutti_i_modi:
+            elif tutti_i_modi - i_modi:
                 muti.append((valore, letture[valore][0], sorted(i_modi)))
         for valore, (nome_file, riga, etichetta, _), visti_modi in muti:
             errori += 1
@@ -963,6 +1089,14 @@ def main() -> int:
                   f"{len(chiavi_lette)} esistono nelle risposte vere di ogni "
                   f"modo ({'/'.join(sorted(tutti_i_modi))}), soglia "
                   f"{SOGLIA_CAMPI_MUTI}")
+        # ...e il confronto deve aver toccato un numero minimo di campi:
+        # "0/0 campi, verde" e' la frase peggiore che un gate possa dire —
+        # misurato: azzerando le letture di tipo K il gate restava verde
+        if len(chiavi_lette) < SOGLIA_CAMPI_MIN:
+            errori += 1
+            print(f"  [X] campi letti: {len(chiavi_lette)} campi confrontati "
+                  f"col server, sotto la soglia {SOGLIA_CAMPI_MIN}: la prova "
+                  f"(3) sarebbe verde senza aver misurato")
 
         argomenti_usati = sorted({c for c in costanti_usate
                                  if c.startswith("FILO_A_")})

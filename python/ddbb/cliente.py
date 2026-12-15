@@ -22,6 +22,7 @@ import subprocess
 import sys
 from typing import Any
 
+from . import filo
 from .binario import percorso_eseguibile
 
 #: the three wire modes [S7], canonical spelling. The Italian names of the
@@ -153,9 +154,9 @@ class Cliente:
                 f"the server closed without answering (method {metodo}, "
                 f"code {self._proc.poll()}). stderr: {self._coda_stderr()}")
         dato = json.loads(risposta)
-        if "error" in dato:
-            err = dato["error"]
-            raise ErroreTool(metodo, f"[{err.get('code')}] "
+        if filo.K_ERROR in dato:
+            err = dato[filo.K_ERROR]
+            raise ErroreTool(metodo, f"[{err.get(filo.K_CODE)}] "
                                      f"{err.get('message')}")
         return dato.get("result")
 
@@ -183,8 +184,8 @@ class Cliente:
         except json.JSONDecodeError:
             payload = testo
         if (risultato or {}).get("isError"):
-            messaggio = payload.get("error") if isinstance(payload, dict) \
-                else str(payload)
+            messaggio = payload.get(filo.K_ERROR) \
+                if isinstance(payload, dict) else str(payload)
             raise ErroreTool(nome, messaggio or testo or "error with no text")
         return payload
 
@@ -223,7 +224,7 @@ class Cliente:
     def modo(self) -> str:
         """The mode the server declared in its greeting [S7]."""
         info = (self._benvenuto or {}).get("serverInfo", {})
-        return info.get("mode", "deterministic")
+        return info.get(filo.K_MODE, "deterministic")
 
     def _coda_stderr(self, righe: int = 5) -> str:
         """The last stderr lines, if the process is already dead.
