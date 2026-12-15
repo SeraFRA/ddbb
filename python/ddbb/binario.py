@@ -87,7 +87,12 @@ def trova_binario(versione: str = VERSIONE) -> str:
             raise ErroreBinario(
                 f"DDBB_BIN points to '{da_env}', which does not exist: fix "
                 "the variable or unset it to let the package search")
-        return da_env
+        # ABSOLUTE, always: the client launches this path as a child process,
+        # and a relative path is a promise about the CURRENT directory — which
+        # the child is free to change. Seen for real: `DDBB_BIN=./mcp_server`
+        # with the bench started from `python/` answered "does not exist",
+        # which reads like a missing binary and is only a relative path.
+        return os.path.abspath(da_env)
     nel_path = shutil.which("mcp_server")
     if nel_path:
         return nel_path
