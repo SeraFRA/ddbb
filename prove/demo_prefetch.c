@@ -90,6 +90,9 @@
 #include "prefetch.h"
 #include "gateway.h"
 #include "json.h"
+#include "banchi.h"              /* i salti si dichiarano, si contano,
+                                  * e con DDBB_GATES_STRICT=1 fanno
+                                  * rosso il banco (una fonte sola) */
 
 #define N_FILLER     200
 #define N_CAMPIONI   200
@@ -1158,11 +1161,12 @@ int main(void)
         remove("banco12c.db.porta");
     }
 #else
-    /* il gate del cammino vuole un custode FORK (POSIX): su Windows
-     * e' dichiarato e delegato alla CI, che gira su Linux — la
-     * stessa convenzione del caso due-processi [I11] */
-    printf("[P10] dichiarato su Windows: il custode e' un figlio\n"
-           "     fork (POSIX) — il gate gira in CI su Linux\n");
+    /* il gate del cammino vuole un custode FORK (POSIX): su Windows il
+     * salto si DICHIARA qui, dove accade, e la CI lo conta — la stessa
+     * convenzione del caso due-processi [I11] */
+    salto_dichiara("P10",
+                   "il custode e' un figlio fork (POSIX):"
+                   " su Windows il cammino del cursore non si prova");
 #endif
 
     /* ---- [C3] e [K5] — I DUE CANCELLI DEL BRACCIO PREFILL ----------
@@ -1556,6 +1560,9 @@ int main(void)
     printf("     [MISURA] silenziosa sotto sanitizer: le soglie strette"
            " vivono nel passo 'il banco nudo' della CI (qui i numeri"
            " restano stampati, il calendario mente in questo regime)\n");
+    salto_dichiara("MISURA",
+                   "le soglie p99 non si misurano sotto sanitizer:"
+                   " vivono nel passo 'il banco nudo' della CI");
 #endif
 
     prefetch_parcheggio_chiudi(p);
@@ -1574,5 +1581,6 @@ int main(void)
 
     printf("\nCAPITOLO 12: tutti i gate verdi. La speculazione e'"
            " misurata: ora la sessione vera decide se vive.\n");
-    return 0;
+    return salti_riepiloga();       /* SALTATI: ... e, con
+                                     * DDBB_GATES_STRICT=1, l'EXIT */
 }

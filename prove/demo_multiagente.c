@@ -96,6 +96,9 @@
 #include "prefetch.h"
 #include "mcp_server.h"
 #include "json.h"
+#include "banchi.h"             /* i salti si dichiarano, si contano, e
+                                 * con DDBB_GATES_STRICT=1 fanno rosso
+                                 * il banco (una fonte sola) */
 
 #define DB              "banco_m.db"
 #define STAGING         DB ".prefetch"
@@ -642,5 +645,6 @@ int main(void)
         return 1;
     printf("\nTUTTI I GATE VERDI: la gobba ha un numero, e il gateway si"
            " decide col dato sul tavolo.\n");
-    return 0;
+    return salti_riepiloga();       /* SALTATI: ... e, con
+                                     * DDBB_GATES_STRICT=1, l'EXIT */
 }

@@ -37,6 +37,9 @@
 #endif
 
 #include "motore.h"
+#include "banchi.h"             /* i salti si dichiarano, si contano, e
+                                 * con DDBB_GATES_STRICT=1 fanno rosso
+                                 * il banco (una fonte sola) */
 
 #define KCH 8                   /* il top-k di ogni chiedi della demo */
 
@@ -442,7 +445,8 @@ int main(void)
     motore_chiudi(m);
     printf("verde: il motore unico tiene le promesse di motore.h, e ogni "
            "contratto rotto avrebbe fermato la demo prima.\n");
-    return 0;
+    return salti_riepiloga();       /* SALTATI: ... e, con
+                                     * DDBB_GATES_STRICT=1, l'EXIT */
 }
 
 /* -------------------------------------------------------------- intervallo */
@@ -860,6 +864,15 @@ static int autotest(void)
         }
 #ifndef _WIN32
         long dim_vecchio = dimensione_file("prova_atomica.db");
+#else
+        /* [I12] ha due meta': la sostituzione atomica (che gira qui
+         * anche su Windows) e il lettore POSIX aperto sul vecchio nome
+         * (che su Windows non esiste, il rename non rimappa l'inode).
+         * La seconda meta' si salta in QUESTO punto, e lo dichiara: la
+         * copertura che manca non deve sparire in silenzio. */
+        salto_dichiara("I12",
+                       "il lettore aperto durante la sostituzione e' un"
+                       " rename POSIX: su Windows la geometria e' l'altra");
 #endif
         motore_put(a, "chiave-a", 8, "nuovo", 6, 0);
         motore_put(a, "chiave-b", 8, "bb", 2, 0);

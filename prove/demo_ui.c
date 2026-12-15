@@ -49,6 +49,9 @@
 #include "json.h"
 #include "motore.h"
 #include "ui.h"
+#include "banchi.h"             /* i salti si dichiarano, si contano, e
+                                 * con DDBB_GATES_STRICT=1 fanno rosso
+                                 * il banco (una fonte sola) */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -392,7 +395,8 @@ int main(void)
     motore_chiudi(m);
     printf("\nVERDE: il visualizzatore mostra le cifre del motore, dichiara"
            " il suo peso, non chiama casa e non cambia la stanza.\n");
-    return 0;
+    return salti_riepiloga();       /* SALTATI: ... e, con
+                                     * DDBB_GATES_STRICT=1, l'EXIT */
 
 rotto_pagine:
     free(pagina_m);

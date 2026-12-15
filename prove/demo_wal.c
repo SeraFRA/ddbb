@@ -22,6 +22,9 @@
 #include <time.h>
 
 #include "wal.h"
+#include "banchi.h"             /* i salti si dichiarano, si contano, e
+                                 * con DDBB_GATES_STRICT=1 fanno rosso
+                                 * il banco (una fonte sola) */
 
 #define DB      "banco_wal.db"
 #define SEGMENTO "banco_wal.db.wal"
@@ -492,6 +495,9 @@ int main(void)
 #else
         printf("[G8] silenzioso sotto sanitizer: il prezzo si misura"
                " sul calendario onesto (passo 'il banco nudo')\n");
+        salto_dichiara("G8",
+                       "il prezzo del trittico non si misura sotto"
+                       " sanitizer: vive nel passo 'il banco nudo'");
 #endif
         free(tp);
         free(tw);
@@ -573,5 +579,6 @@ int main(void)
     }
     printf("\nil WAL regge: la memoria sopravvive al crash, un record "
            "per volta\n");
-    return 0;
+    return salti_riepiloga();       /* SALTATI: ... e, con
+                                     * DDBB_GATES_STRICT=1, l'EXIT */
 }

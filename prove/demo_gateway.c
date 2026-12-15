@@ -49,6 +49,9 @@
 #include "mcp_server.h"
 #include "gateway.h"
 #include "json.h"
+#include "banchi.h"             /* i salti si dichiarano, si contano, e
+                                 * con DDBB_GATES_STRICT=1 fanno rosso
+                                 * il banco (una fonte sola) */
 
 #define DB "banco_g.db"
 
@@ -456,5 +459,6 @@ int main(void)
     remove(DB ".lock");
     printf("\nTUTTI I GATE VERDI: la lavagna ha una porta, un custode,"
            " e N clienti che si parlano addosso.\n");
-    return 0;
+    return salti_riepiloga();       /* SALTATI: ... e, con
+                                     * DDBB_GATES_STRICT=1, l'EXIT */
 }

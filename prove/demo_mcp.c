@@ -146,6 +146,9 @@
 #include "motore.h"
 #include "mcp_server.h"
 #include "json.h"
+#include "banchi.h"             /* i salti si dichiarano, si contano, e
+                                 * con DDBB_GATES_STRICT=1 fanno rosso
+                                 * il banco (una fonte sola) */
 
 #define N_CHIAVI   2000
 #define N_REFUSI   200
@@ -4355,5 +4358,6 @@ int main(void)
     }
 
     printf("\nTUTTI I GATE VERDI: il motore e' uno strumento onesto.\n");
-    return 0;
+    return salti_riepiloga();       /* SALTATI: ... e, con
+                                     * DDBB_GATES_STRICT=1, l'EXIT */
 }
