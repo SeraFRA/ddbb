@@ -9,6 +9,20 @@ on:
   push:
   pull_request:
 
+# UNA RUN ALLA VOLTA PER RAMO, e la nuova annulla la vecchia.
+#
+# Perche' esiste: il job `darwin` gira su un runner macOS, e i runner macOS in
+# hosting sono pochi e condivisi — la coda e' di decine di minuti, non di
+# secondi. Senza questa riga ogni push accodava un job macOS nuovo, e quattro
+# push in un pomeriggio (come il 15-12) lasciavano in coda quattro macOS che
+# nessuno avrebbe piu' guardato: la coda si SOMMA, non si sostituisce.
+# Con `cancel-in-progress` un push nuovo cancella il job superato — anche se e'
+# gia' in coda o a meta' corsa. Costa un giro quando si pusha due volte di
+# seguito, e restituisce ore di coda macOS.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   banchi-di-prova:
     runs-on: ubuntu-latest
@@ -235,6 +249,16 @@ jobs:
   # l'unico posto dove scoprirlo (li' costa un tag e un log da leggere).
   darwin:
     runs-on: macos-latest
+    # Solo sui push: su una pull request il compilatore "altro" lo fa gia' il
+    # passo clang del job principale (ubuntu, coda di secondi), e i minuti
+    # macOS sono i piu' cari che esistano in fattura. Il valore di QUESTO job
+    # e' Darwin vero — i suoi header e i suoi simboli — e serve sul ramo che
+    # si pubblica, non su ogni proposta di modifica.
+    #
+    # `timeout-minutes` e' la seconda cintura: un job macOS che si incastra
+    # non deve restare appeso un'ora e bloccare la coda dei successivi.
+    if: github.event_name == 'push'
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
