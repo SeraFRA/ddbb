@@ -24,6 +24,7 @@ from __future__ import annotations
 import json
 import sys
 
+from . import filo
 from .binario import (VERSIONE, ErroreBinario, percorso_eseguibile,
                       scarica, trova_binario)
 from .cliente import (Cliente, ErroreTool, argomenti_da_pezzi,
@@ -157,7 +158,7 @@ def main(argv: list[str] | None = None) -> int:
                 return 2
             with Cliente(db=db, tick=tick, modo=modo) as c:
                 try:
-                    carta = c.tool("encoding", key=resti[0])
+                    carta = c.tool(filo.V_ENCODING, key=resti[0])
                 except ErroreTool as e:
                     print(f"{e}", file=sys.stderr)
                     return 1

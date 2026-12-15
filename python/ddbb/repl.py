@@ -33,6 +33,7 @@ import json
 import sys
 from typing import Any
 
+from . import filo
 from .cliente import (Cliente, ErroreTool, argomenti_tipizzati,
                       verbo_canonico)
 
@@ -70,44 +71,49 @@ def render_carta(carta: dict) -> str:
     the truth - here only the shape changes, and a missing field says '?'
     instead of inventing a number.
     """
-    if not isinstance(carta, dict) or "state" not in carta:
-        if isinstance(carta, dict) and "error" in carta:
-            return str(carta["error"])
+    if not isinstance(carta, dict) or filo.K_STATE not in carta:
+        if isinstance(carta, dict) and filo.K_ERROR in carta:
+            return str(carta[filo.K_ERROR])
         return json.dumps(carta, indent=2, ensure_ascii=False)
 
-    stato = carta.get("state")
-    righe = [f"{carta.get('key', '?')}"]
+    stato = carta.get(filo.K_STATE)
+    righe = [f"{carta.get(filo.K_KEY, '?')}"]
     if stato == "absent":
-        righe.append(f"  state      absent (tick {_n(carta.get('tick'))})")
-        if carta.get("note"):
-            righe.append(f"  note       {carta['note']}")
+        righe.append(f"  state      absent (tick {_n(carta.get(filo.K_TICK))})")
+        if carta.get(filo.K_NOTE):
+            righe.append(f"  note       {carta[filo.K_NOTE]}")
         return "\n".join(righe)
 
-    dove = carta.get("region", "?")
+    dove = carta.get(filo.K_REGION, "?")
     righe.append(f"  state      {stato}, in region {dove}"
-                 f" (tick {_n(carta.get('tick'))})")
-    ttl = carta.get("ttl")
-    nato = carta.get("born")
+                 f" (tick {_n(carta.get(filo.K_TICK))})")
+    # `ttl` ha due ruoli e due costanti: qui e' il CAMPO che la carta porta
+    # (K_TTL), non l'argomento che `put` accetta (A_TTL). Sono due contratti
+    # distinti per costruzione, e un giorno possono divergere.
+    ttl = carta.get(filo.K_TTL)
+    nato = carta.get(filo.K_BORN)
     if ttl in (0, None):
         righe.append(f"  ttl        0 = forever (born {_n(nato)})")
     else:
         righe.append(f"  ttl        {_n(ttl)} ticks: born {_n(nato)}"
-                     f" -> expires {_n(carta.get('expires'))}")
-    b = carta.get("byte") or {}
-    if isinstance(b, dict) and "record" in b:
-        righe.append(f"  byte       {_n(b.get('record'))} = header"
-                     f" {_n(b.get('header'))} + key {_n(b.get('key'))}"
-                     f" + value {_n(b.get('value'))}")
-        firma = b.get("signature") or 0
+                     f" -> expires {_n(carta.get(filo.K_EXPIRES))}")
+    b = carta.get(filo.K_BYTE) or {}
+    if isinstance(b, dict) and filo.K_RECORD in b:
+        righe.append(f"  byte       {_n(b.get(filo.K_RECORD))} = header"
+                     f" {_n(b.get(filo.K_HEADER))} + key"
+                     f" {_n(b.get(filo.K_KEY))}"
+                     f" + value {_n(b.get(filo.K_VALUE))}")
+        firma = b.get(filo.K_SIGNATURE) or 0
         righe.append(
             f"  signature  {_n(firma)} bytes of semantic derivative"
             if firma else "  signature  none")
-        righe.append(f"  arena      {_n(b.get('arena_per_mille'))} per"
+        righe.append(f"  arena      {_n(b.get(filo.K_ARENA_PER_MILLE))} per"
                      " thousand of the live arena")
-    righe.append("  bloom      " + ("would say present" if carta.get("bloom")
+    righe.append("  bloom      " + ("would say present"
+                                    if carta.get(filo.K_BLOOM)
                                     else "would say absent"))
-    if carta.get("note"):
-        righe.append(f"  note       {carta['note']}")
+    if carta.get(filo.K_NOTE):
+        righe.append(f"  note       {carta[filo.K_NOTE]}")
     return "\n".join(righe)
 
 
@@ -153,7 +159,7 @@ def _completa(verbi: list[str]):
 
 
 def _stat(c: Cliente) -> None:
-    for verbo in ("metrics", "prefetch_stat"):
+    for verbo in (filo.V_METRICS, filo.V_PREFETCH_STAT):
         print(f"{verbo}:")
         try:
             _stampa(c.tool(verbo))
@@ -225,7 +231,7 @@ def repl(c: Cliente, db: str | None) -> int:
                 print(f"I need a key: {_comando('encoding')} <key>")
                 continue
             try:
-                print(render_carta(c.tool("encoding", key=pezzi[1])))
+                print(render_carta(c.tool(filo.V_ENCODING, key=pezzi[1])))
             except ErroreTool as e:
                 print(f"  {e}")
             continue

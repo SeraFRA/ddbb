@@ -23,6 +23,7 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
+from . import filo
 from .binario import VERSIONE
 from .cliente import Cliente, ErroreTool
 
@@ -184,8 +185,8 @@ def _controlla_vivo(c: Cliente) -> list[tuple[str, str, str]]:
     # "the server is old" at a new server, because it looked in tools/list for
     # verbs that by contract are not there.
     try:
-        carta = c.tool("encoding", key="doctor/sonda")
-        ha_carta = isinstance(carta, dict) and "state" in carta
+        carta = c.tool(filo.V_ENCODING, key="doctor/sonda")
+        ha_carta = isinstance(carta, dict) and filo.K_STATE in carta
     except ErroreTool as e:
         ha_carta = False
         esiti.append((WARNING, "service verbs",
@@ -198,29 +199,29 @@ def _controlla_vivo(c: Cliente) -> list[tuple[str, str, str]]:
                       "and served all the same)"))
 
     try:
-        m = c.tool("metrics")
+        m = c.tool(filo.V_METRICS)
     except ErroreTool as e:
         esiti.append((WARNING, "metrics", str(e)))
         return esiti
 
-    vive = m.get("live") or {}
-    if vive.get("coherent") is False:
+    vive = m.get(filo.K_LIVE) or {}
+    if vive.get(filo.K_COHERENT) is False:
         esiti.append((FAULT, "coherence [I7]",
-                      f"counted {vive.get('counted')} against declared "
-                      f"{vive.get('declared')}: the contract is broken, do "
+                      f"counted {vive.get(filo.K_COUNTED)} against declared "
+                      f"{vive.get(filo.K_DECLARED)}: the contract is broken, do "
                       "not trust the data"))
     else:
         esiti.append((OK, "coherence [I7]",
-                      f"{vive.get('counted', '?')} live, counted and "
+                      f"{vive.get(filo.K_COUNTED, '?')} live, counted and "
                       "declared"))
 
-    if m.get("fault"):
+    if m.get(filo.K_FAULT):
         esiti.append((FAULT, "derivatives",
                       "fault declared: the derivatives are stale"))
 
-    arena = m.get("arena") or {}
-    usato = arena.get("used") or 0
-    spazzatura = arena.get("garbage") or 0
+    arena = m.get(filo.K_ARENA) or {}
+    usato = arena.get(filo.K_USED) or 0
+    spazzatura = arena.get(filo.K_GARBAGE) or 0
     if usato:
         quota = spazzatura / usato
         if quota > SPAZZATURA_MAX:
@@ -231,8 +232,8 @@ def _controlla_vivo(c: Cliente) -> list[tuple[str, str, str]]:
             esiti.append((OK, "arena",
                           f"{usato} bytes used, {quota:.0%} of garbage"))
 
-    slot = m.get("slots") or {}
-    carico = slot.get("load_factor_x10") or 0
+    slot = m.get(filo.K_SLOTS) or {}
+    carico = slot.get(filo.K_LOAD_X10) or 0
     if carico >= LOAD_FACTOR_MAX_X10:
         esiti.append((WARNING, "index",
                       f"load {carico / 10:.0f}% (threshold "
@@ -240,31 +241,31 @@ def _controlla_vivo(c: Cliente) -> list[tuple[str, str, str]]:
     else:
         esiti.append((OK, "index", f"load {carico / 10:.0f}%"))
 
-    if (vive.get("counted") or 0) >= VIVE_MAX:
+    if (vive.get(filo.K_COUNTED) or 0) >= VIVE_MAX:
         esiti.append((WARNING, "keys",
-                      f"{vive.get('counted')} live out of 65 536: this is a "
+                      f"{vive.get(filo.K_COUNTED)} live out of 65 536: this is a "
                       "working memory, not a warehouse"))
 
     try:
-        p = c.tool("prefetch_stat")
+        p = c.tool(filo.V_PREFETCH_STAT)
     except ErroreTool as e:
         esiti.append((WARNING, "prefetcher", str(e)))
         return esiti
-    if not p.get("staged"):
+    if not p.get(filo.K_STAGED):
         esiti.append((WARNING, "prefetcher",
                       "no prediction parked: speculation is not running (or "
                       "the hook is mute)"))
-    elif (p.get("balance") or 0) < 0:
+    elif (p.get(filo.K_BALANCE) or 0) < 0:
         esiti.append((WARNING, "prefetcher",
-                      f"balance {p.get('balance')} bytes: speculation costs "
+                      f"balance {p.get(filo.K_BALANCE)} bytes: speculation costs "
                       f"more than it saves (hit_rate "
-                      f"{p.get('hit_rate', 0):.2f}). The number is honest "
+                      f"{p.get(filo.K_HIT_RATE, 0):.2f}). The number is honest "
                       "even when it disproves the idea: turn it off or "
                       "improve the prediction"))
     else:
         esiti.append((OK, "prefetcher",
-                      f"hit_rate {p.get('hit_rate', 0):.2f}, balance "
-                      f"{p.get('balance')} bytes"))
+                      f"hit_rate {p.get(filo.K_HIT_RATE, 0):.2f}, balance "
+                      f"{p.get(filo.K_BALANCE)} bytes"))
     return esiti
 
 
