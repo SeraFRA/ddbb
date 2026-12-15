@@ -1029,7 +1029,6 @@ def main() -> int:
 
         # (4) il catalogo: solo verbi di filo.h, mai quelli di servizio — e per
         # OGNI modo, perche' i cataloghi sono tre e non uno
-        annunciati = esito["annunciati"]
         legali = set(mappa["verbi"].values())
         servizio_valori = {mappa["verbi"][c] for c in SERVIZIO
                            if c in mappa["verbi"]}
