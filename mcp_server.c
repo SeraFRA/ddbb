@@ -569,6 +569,7 @@
 
 #include "motore.h"
 #include "mcp_server.h"
+#include "filo.h"
 #include "json.h"
 #include "prefetch.h"
 #include "wal.h"
@@ -1283,16 +1284,16 @@ static void scrivi_item_taglio(jbuf_t *out, const motore_risposta_t *r,
 {
     char conf[32];
     snprintf(conf, sizeof conf, "%.3f", r->confidenza);
-    JBUF_LIT(out, "{\"key\":\"");
+    JBUF_LIT(out, "{\"" FILO_K_KEY "\":\"");
     jbuf_testo(out, (const char *)r->chiave, r->chiave_len);
-    JBUF_LIT(out, "\",\"value\":\"");
+    JBUF_LIT(out, "\",\"" FILO_K_VALUE "\":\"");
     jbuf_testo(out, (const char *)r->valore, mostra);
-    JBUF_LIT(out, "\",\"confidence\":");
+    JBUF_LIT(out, "\",\"" FILO_K_CONFIDENCE "\":");
     jbuf_add(out, conf, strlen(conf));
     if (troncato) {
-        JBUF_LIT(out, ",\"total_bytes\":");
+        JBUF_LIT(out, ",\"" FILO_K_TOTAL_BYTES "\":");
         jbuf_num(out, (double)r->valore_len);
-        JBUF_LIT(out, ",\"truncated\":true");
+        JBUF_LIT(out, ",\"" FILO_K_TRUNCATED "\":true");
     }
     JBUF_LIT(out, "}");
 }
@@ -1406,14 +1407,14 @@ static void scrivi_lista_budget(jbuf_t *out, const motore_risposta_t *risp,
 static int tool_put(mcp_t *s, const jval_t *arg, jbuf_t *out)
 {
     size_t kl = 0, vl = 0;
-    const char *chiave = arg_stringa(out, arg, "key", &kl);
+    const char *chiave = arg_stringa(out, arg, FILO_A_KEY, &kl);
     if (!chiave)
         return 1;
-    const char *valore = arg_stringa(out, arg, "value", &vl);
+    const char *valore = arg_stringa(out, arg, FILO_A_VALUE, &vl);
     if (!valore)
         return 1;
     double ttl = 0;
-    if (arg_intero(out, arg, "ttl", "an integer 0..4294967295",
+    if (arg_intero(out, arg, FILO_A_TTL, "an integer 0..4294967295",
                    0.0, 4294967295.0, 0, 0.0, &ttl) != 0)
         return 1;
     /* la finestra dell'anello si verifica PRIMA dell'inchiostro: il WAL
@@ -1461,7 +1462,7 @@ static int tool_put(mcp_t *s, const jval_t *arg, jbuf_t *out)
 static int tool_get(mcp_t *s, const jval_t *arg, jbuf_t *out)
 {
     size_t kl = 0;
-    const char *chiave = arg_stringa(out, arg, "key", &kl);
+    const char *chiave = arg_stringa(out, arg, FILO_A_KEY, &kl);
     if (!chiave)
         return 1;
     uint32_t vl = 0;
@@ -1496,11 +1497,11 @@ static int tool_get(mcp_t *s, const jval_t *arg, jbuf_t *out)
 static int tool_sbircia(mcp_t *s, const jval_t *arg, jbuf_t *out)
 {
     size_t kl = 0;
-    const char *chiave = arg_stringa(out, arg, "key", &kl);
+    const char *chiave = arg_stringa(out, arg, FILO_A_KEY, &kl);
     if (!chiave)
         return 1;
     double bd = 0;
-    if (arg_intero(out, arg, "byte_max", "an integer 1..4096",
+    if (arg_intero(out, arg, FILO_A_BYTE_MAX, "an integer 1..4096",
                    1.0, 4096.0, 0, 128.0, &bd) != 0)
         return 1;
     uint32_t vl = 0;
@@ -1519,13 +1520,13 @@ static int tool_sbircia(mcp_t *s, const jval_t *arg, jbuf_t *out)
     size_t mostra = 0;
     int troncato = 0;
     taglia(vl, (size_t)bd, &mostra, &troncato);
-    JBUF_LIT(out, "{\"key\":\"");
+    JBUF_LIT(out, "{\"" FILO_K_KEY "\":\"");
     jbuf_testo(out, chiave, kl);
-    JBUF_LIT(out, "\",\"value\":\"");
+    JBUF_LIT(out, "\",\"" FILO_K_VALUE "\":\"");
     jbuf_testo(out, (const char *)v, mostra);
-    JBUF_LIT(out, "\",\"total_bytes\":");
+    JBUF_LIT(out, "\",\"" FILO_K_TOTAL_BYTES "\":");
     jbuf_num(out, (double)vl);
-    JBUF_LIT(out, ",\"truncated\":");
+    JBUF_LIT(out, ",\"" FILO_K_TRUNCATED "\":");
     if (troncato)
         JBUF_LIT(out, "true");
     else
@@ -1540,16 +1541,16 @@ static int tool_sbircia(mcp_t *s, const jval_t *arg, jbuf_t *out)
 static int tool_tutto_di(mcp_t *s, const jval_t *arg, jbuf_t *out)
 {
     size_t kl = 0;
-    const char *chiave = arg_stringa(out, arg, "key", &kl);
+    const char *chiave = arg_stringa(out, arg, FILO_A_KEY, &kl);
     if (!chiave)
         return 1;
     double bd = 0;
-    if (arg_intero(out, arg, "byte_max",
+    if (arg_intero(out, arg, FILO_A_BYTE_MAX,
                    "an integer 0..1048576 (0 = no limit)",
                    0.0, 1048576.0, 0, 0.0, &bd) != 0)
         return 1;
     double vd = 0;
-    if (arg_intero(out, arg, "neighbours", "an integer 1..64",
+    if (arg_intero(out, arg, FILO_A_NEIGHBOURS, "an integer 1..64",
                    1.0, 64.0, 0, 8.0, &vd) != 0)
         return 1;
     uint32_t vl = 0;
@@ -1597,13 +1598,13 @@ static int tool_tutto_di(mcp_t *s, const jval_t *arg, jbuf_t *out)
     size_t n = motore_intervallo(s->mo, chiave, plen, tetto, plen + 4,
                                  (size_t)vd, risp, &totali, NULL);
     free(tetto);
-    JBUF_LIT(out, "{\"key\":\"");
+    JBUF_LIT(out, "{\"" FILO_K_KEY "\":\"");
     jbuf_testo(out, chiave, kl);
-    JBUF_LIT(out, "\",\"value\":\"");
+    JBUF_LIT(out, "\",\"" FILO_K_VALUE "\":\"");
     jbuf_testo(out, (const char *)v, mostra);
-    JBUF_LIT(out, "\",\"total_bytes\":");
+    JBUF_LIT(out, "\",\"" FILO_K_TOTAL_BYTES "\":");
     jbuf_num(out, (double)vl);
-    JBUF_LIT(out, ",\"truncated\":");
+    JBUF_LIT(out, ",\"" FILO_K_TRUNCATED "\":");
     /* MAI un ternario di literal dentro JBUF_LIT: sizeof("true":"false")
      * degrada a sizeof(char*) e il buffer ingoia NUL — la storia sta in
      * post-mortem.md; qui il ramo si scrive esplicito */
@@ -1618,9 +1619,9 @@ static int tool_tutto_di(mcp_t *s, const jval_t *arg, jbuf_t *out)
         JBUF_LIT(out, "null");      /* l'anomalia dichiarata, mai taciuta */
     JBUF_LIT(out, ",\"neighbours\":{\"prefix\":\"");
     jbuf_testo(out, chiave, plen);
-    JBUF_LIT(out, "\",\"total\":");
+    JBUF_LIT(out, "\",\"" FILO_K_TOTAL "\":");
     jbuf_num(out, (double)totali);
-    JBUF_LIT(out, ",\"matches\":[");
+    JBUF_LIT(out, ",\"" FILO_K_MATCHES "\":[");
     for (size_t i = 0; i < n; i++) {
         if (i)
             JBUF_LIT(out, ",");
@@ -1635,7 +1636,7 @@ static int tool_tutto_di(mcp_t *s, const jval_t *arg, jbuf_t *out)
 static int tool_chiedi(mcp_t *s, const jval_t *arg, jbuf_t *out)
 {
     size_t ql = 0;
-    const char *query = arg_stringa(out, arg, "query", &ql);
+    const char *query = arg_stringa(out, arg, FILO_A_QUERY, &ql);
     if (!query)
         return 1;
     /* il range e' quello che la description ha sempre dichiarato
@@ -1643,12 +1644,12 @@ static int tool_chiedi(mcp_t *s, const jval_t *arg, jbuf_t *out)
      * disciplina dei numeri sporchi (NaN, frazioni: gialli della
      * review del capitolo 11) vive in arg_intero, una volta sola */
     double kd = 0;
-    if (arg_intero(out, arg, "k", "an integer 1..8",
+    if (arg_intero(out, arg, FILO_A_K, "an integer 1..8",
                    1.0, (double)CHIEDI_K_MAX, 0,
                    (double)CHIEDI_K_MAX, &kd) != 0)
         return 1;
     double bd = 0;
-    if (arg_intero(out, arg, "byte_max",
+    if (arg_intero(out, arg, FILO_A_BYTE_MAX,
                    "an integer 0..1048576 (0 = no limit)",
                    0.0, 1048576.0, 0, 0.0, &bd) != 0)
         return 1;
@@ -1669,10 +1670,10 @@ static int tool_chiedi(mcp_t *s, const jval_t *arg, jbuf_t *out)
     /* [M13] col budget la forma cambia: l'array taceva sulle voci che
      * non salgono, l'oggetto le conta in omessi — il troncamento si
      * dichiara, mai si mente per omissione */
-    JBUF_LIT(out, "{\"matches\":[");
+    JBUF_LIT(out, "{\"" FILO_K_MATCHES "\":[");
     size_t omessi = 0;
     scrivi_lista_budget(out, risp, n, (size_t)bd, &omessi);
-    JBUF_LIT(out, "],\"omitted\":");
+    JBUF_LIT(out, "],\"" FILO_K_OMITTED "\":");
     jbuf_num(out, (double)omessi);
     JBUF_LIT(out, "}");
     return 0;
@@ -1681,21 +1682,21 @@ static int tool_chiedi(mcp_t *s, const jval_t *arg, jbuf_t *out)
 static int tool_intervallo(mcp_t *s, const jval_t *arg, jbuf_t *out)
 {
     size_t dal = 0, al = 0;
-    const char *da = arg_stringa(out, arg, "from", &dal);
+    const char *da = arg_stringa(out, arg, FILO_A_FROM, &dal);
     if (!da)
         return 1;
-    const char *a = arg_stringa(out, arg, "to", &al);
+    const char *a = arg_stringa(out, arg, FILO_A_TO, &al);
     if (!a)
         return 1;
     /* il range 1..64 che la description dichiara: il default resta
      * meta' del cap, come sempre */
     double kd = 0;
-    if (arg_intero(out, arg, "k", "an integer 1..64",
+    if (arg_intero(out, arg, FILO_A_K, "an integer 1..64",
                    1.0, (double)INTERVALLO_K_MAX, 0,
                    (double)(INTERVALLO_K_MAX / 2), &kd) != 0)
         return 1;
     double bd = 0;
-    if (arg_intero(out, arg, "byte_max",
+    if (arg_intero(out, arg, FILO_A_BYTE_MAX,
                    "an integer 0..1048576 (0 = no limit)",
                    0.0, 1048576.0, 0, 0.0, &bd) != 0)
         return 1;
@@ -1706,9 +1707,9 @@ static int tool_intervallo(mcp_t *s, const jval_t *arg, jbuf_t *out)
                                  &totali, NULL);
     if (bd == 0) {
         /* nessun budget: il batch PIU' il totale [M2], di sempre */
-        JBUF_LIT(out, "{\"total\":");
+        JBUF_LIT(out, "{\"" FILO_K_TOTAL "\":");
         jbuf_num(out, (double)totali);
-        JBUF_LIT(out, ",\"matches\":[");
+        JBUF_LIT(out, ",\"" FILO_K_MATCHES "\":[");
         for (size_t i = 0; i < n; i++) {
             if (i)
                 JBUF_LIT(out, ",");
@@ -1719,12 +1720,12 @@ static int tool_intervallo(mcp_t *s, const jval_t *arg, jbuf_t *out)
     }
     /* [M13] col budget: il totale dichiara quante corrispondenze ci
      * sono, omessi quante il budget ha lasciato a terra */
-    JBUF_LIT(out, "{\"total\":");
+    JBUF_LIT(out, "{\"" FILO_K_TOTAL "\":");
     jbuf_num(out, (double)totali);
-    JBUF_LIT(out, ",\"matches\":[");
+    JBUF_LIT(out, ",\"" FILO_K_MATCHES "\":[");
     size_t omessi = 0;
     scrivi_lista_budget(out, risp, n, (size_t)bd, &omessi);
-    JBUF_LIT(out, "],\"omitted\":");
+    JBUF_LIT(out, "],\"" FILO_K_OMITTED "\":");
     jbuf_num(out, (double)omessi);
     JBUF_LIT(out, "}");
     return 0;
@@ -1732,7 +1733,7 @@ static int tool_intervallo(mcp_t *s, const jval_t *arg, jbuf_t *out)
 
 static int tool_presente(mcp_t *s, const jval_t *arg, jbuf_t *out)
 {
-    const jval_t *arr = json_get(arg, "keys");
+    const jval_t *arr = json_get(arg, FILO_A_KEYS);
     if (!arr || arr->tipo != J_ARR || arr->n == 0) {
         payload_errore_arg(out, "keys",
                            "a non-empty array of strings", arr);
@@ -1767,7 +1768,7 @@ static int tool_presente(mcp_t *s, const jval_t *arg, jbuf_t *out)
 static int tool_del(mcp_t *s, const jval_t *arg, jbuf_t *out)
 {
     size_t kl = 0;
-    const char *chiave = arg_stringa(out, arg, "key", &kl);
+    const char *chiave = arg_stringa(out, arg, FILO_A_KEY, &kl);
     if (!chiave)
         return 1;
     /* la vittima si fotografa PRIMA (la get e' a costo ~zero): se il
@@ -1816,7 +1817,7 @@ static int tool_del(mcp_t *s, const jval_t *arg, jbuf_t *out)
 static int tool_avanza(mcp_t *s, const jval_t *arg, jbuf_t *out)
 {
     double td = 0;
-    if (arg_intero(out, arg, "now", "an integer 0..4294967295",
+    if (arg_intero(out, arg, FILO_A_NOW, "an integer 0..4294967295",
                    0.0, 4294967295.0, 1, 0.0, &td) != 0)
         return 1;
     motore_avanza(s->mo, (uint32_t)td);   /* l'orologio e' tuo [M6][I8] */
@@ -1831,11 +1832,11 @@ static int tool_audit(mcp_t *s, const jval_t *arg, jbuf_t *out)
     (void)arg;                            /* audit non prende ordini   */
     size_t dichiarate = 0;
     size_t vive = motore_audit(s->mo, &dichiarate);
-    JBUF_LIT(out, "{\"live\":");
+    JBUF_LIT(out, "{\"" FILO_K_LIVE "\":");
     jbuf_num(out, (double)vive);
-    JBUF_LIT(out, ",\"declared\":");
+    JBUF_LIT(out, ",\"" FILO_K_DECLARED "\":");
     jbuf_num(out, (double)dichiarate);
-    JBUF_LIT(out, ",\"coherent\":");
+    JBUF_LIT(out, ",\"" FILO_K_COHERENT "\":");
     if (vive == dichiarate)
         JBUF_LIT(out, "true}");
     else
@@ -1890,7 +1891,7 @@ static const char *nome_di_salvataggio(const mcp_t *s, const char *nome,
 
 static int tool_salva(mcp_t *s, const jval_t *arg, jbuf_t *out)
 {
-    const jval_t *jv = json_get(arg, "name");
+    const jval_t *jv = json_get(arg, FILO_A_NAME);
     const char *nome = NULL;
     if (jv && jv->tipo == J_NULL) {
         jv = NULL;                       /* null = "non l'ho dato" */
@@ -1945,7 +1946,7 @@ static int tool_salva(mcp_t *s, const jval_t *arg, jbuf_t *out)
             return 1;
         }
     }
-    JBUF_LIT(out, "{\"saved\":true}");
+    JBUF_LIT(out, "{\"" FILO_K_SAVED "\":true}");
     return 0;
 }
 
@@ -1985,7 +1986,7 @@ static int tool_salva(mcp_t *s, const jval_t *arg, jbuf_t *out)
 static int tool_come_vive(mcp_t *s, const jval_t *arg, jbuf_t *out)
 {
     size_t kl = 0;
-    const char *chiave = arg_stringa(out, arg, "key", &kl);
+    const char *chiave = arg_stringa(out, arg, FILO_A_KEY, &kl);
     if (!chiave)
         return 1;
     motore_carta_t c;
@@ -1995,7 +1996,7 @@ static int tool_come_vive(mcp_t *s, const jval_t *arg, jbuf_t *out)
                        " card would not be true");
         return 1;
     }
-    JBUF_LIT(out, "{\"key\":\"");
+    JBUF_LIT(out, "{\"" FILO_K_KEY "\":\"");
     jbuf_testo(out, chiave, kl);
     JBUF_LIT(out, "\",\"state\":\"");
     if (c.stato == MOTORE_CARTA_VIVA)
@@ -2004,12 +2005,12 @@ static int tool_come_vive(mcp_t *s, const jval_t *arg, jbuf_t *out)
         JBUF_LIT(out, "expired_unburied");
     else
         JBUF_LIT(out, "absent");
-    JBUF_LIT(out, "\",\"bloom\":");
+    JBUF_LIT(out, "\",\"" FILO_K_BLOOM "\":");
     if (c.bloom)
         JBUF_LIT(out, "true");
     else
         JBUF_LIT(out, "false");
-    JBUF_LIT(out, ",\"tick\":");
+    JBUF_LIT(out, ",\"" FILO_K_TICK "\":");
     jbuf_num(out, (double)motore_adesso(s->mo));
     if (c.stato == MOTORE_CARTA_ASSENTE) {
         if (c.bloom)
@@ -2036,9 +2037,9 @@ static int tool_come_vive(mcp_t *s, const jval_t *arg, jbuf_t *out)
         JBUF_LIT(out, "true");
     else
         JBUF_LIT(out, "false");
-    JBUF_LIT(out, ",\"byte\":{\"header\":24,\"key\":");
+    JBUF_LIT(out, ",\"byte\":{\"header\":24,\"" FILO_K_KEY "\":");
     jbuf_num(out, (double)c.chiave_len);
-    JBUF_LIT(out, ",\"value\":");
+    JBUF_LIT(out, ",\"" FILO_K_VALUE "\":");
     jbuf_num(out, (double)c.valore_len);
     JBUF_LIT(out, ",\"record\":");
     jbuf_num(out, (double)c.byte_record);
@@ -2062,46 +2063,46 @@ static int tool_metriche(mcp_t *s, const jval_t *arg, jbuf_t *out)
     motore_metriche(s->mo, &v);
     size_t dichiarate = 0;
     size_t contate = motore_audit(s->mo, &dichiarate);
-    JBUF_LIT(out, "{\"arena\":{\"used\":");
+    JBUF_LIT(out, "{\"" FILO_K_ARENA "\":{\"" FILO_K_USED "\":");
     jbuf_num(out, (double)v.usato);
-    JBUF_LIT(out, ",\"capacity\":");
+    JBUF_LIT(out, ",\"" FILO_K_CAPACITY "\":");
     jbuf_num(out, (double)v.capacita);
-    JBUF_LIT(out, ",\"capacity_max\":");
+    JBUF_LIT(out, ",\"" FILO_K_CAPACITY_MAX "\":");
     jbuf_num(out, (double)v.capacita_max);
-    JBUF_LIT(out, ",\"garbage\":");
+    JBUF_LIT(out, ",\"" FILO_K_GARBAGE "\":");
     jbuf_num(out, (double)v.spazzatura);
-    JBUF_LIT(out, "},\"live\":{\"counted\":");
+    JBUF_LIT(out, "},\"" FILO_K_LIVE "\":{\"" FILO_K_COUNTED "\":");
     jbuf_num(out, (double)contate);
-    JBUF_LIT(out, ",\"declared\":");
+    JBUF_LIT(out, ",\"" FILO_K_DECLARED "\":");
     jbuf_num(out, (double)dichiarate);
-    JBUF_LIT(out, ",\"coherent\":");
+    JBUF_LIT(out, ",\"" FILO_K_COHERENT "\":");
     if (contate == dichiarate)
         JBUF_LIT(out, "true");
     else
         JBUF_LIT(out, "false");
-    JBUF_LIT(out, "},\"entries\":");
+    JBUF_LIT(out, "},\"" FILO_K_ENTRIES "\":");
     jbuf_num(out, (double)v.voci);
-    JBUF_LIT(out, ",\"slots\":{\"total\":");
+    JBUF_LIT(out, ",\"" FILO_K_SLOTS "\":{\"" FILO_K_TOTAL "\":");
     jbuf_num(out, (double)v.slot);
-    JBUF_LIT(out, ",\"entry\":");
+    JBUF_LIT(out, ",\"" FILO_K_ENTRY "\":");
     jbuf_num(out, (double)v.entry);
-    JBUF_LIT(out, ",\"tombstones\":");
+    JBUF_LIT(out, ",\"" FILO_K_TOMBSTONES "\":");
     jbuf_num(out, (double)v.tomb);
-    JBUF_LIT(out, ",\"load_factor_x10\":");
+    JBUF_LIT(out, ",\"" FILO_K_LOAD_X10 "\":");
     jbuf_num(out, (double)v.load_factor_x10);
-    JBUF_LIT(out, "},\"bloom\":{\"bits\":");
+    JBUF_LIT(out, "},\"" FILO_K_BLOOM "\":{\"" FILO_K_BITS "\":");
     jbuf_num(out, (double)v.bloom_m);
-    JBUF_LIT(out, ",\"probes_saved\":");
+    JBUF_LIT(out, ",\"" FILO_K_PROBES_SAVED "\":");
     jbuf_num(out, (double)v.sonde_risparmiate);
-    JBUF_LIT(out, "},\"time\":{\"expired_batch\":");
+    JBUF_LIT(out, "},\"" FILO_K_TIME "\":{\"" FILO_K_EXPIRED_BATCH "\":");
     jbuf_num(out, (double)v.scadute_batch);
-    JBUF_LIT(out, "},\"order\":{\"sorted_until\":");
+    JBUF_LIT(out, "},\"" FILO_K_ORDER "\":{\"" FILO_K_SORTED_UNTIL "\":");
     jbuf_num(out, (double)v.ordinato_fino);
-    JBUF_LIT(out, ",\"fence\":");
+    JBUF_LIT(out, ",\"" FILO_K_FENCE "\":");
     jbuf_num(out, (double)v.recinto);
-    JBUF_LIT(out, "},\"tick\":");
+    JBUF_LIT(out, "},\"" FILO_K_TICK "\":");
     jbuf_num(out, (double)v.tick);
-    JBUF_LIT(out, ",\"fault\":");
+    JBUF_LIT(out, ",\"" FILO_K_FAULT "\":");
     if (v.guasto)
         JBUF_LIT(out, "true");
     else
@@ -2124,9 +2125,9 @@ static int tool_prefetch_stat(mcp_t *s, const jval_t *arg, jbuf_t *out)
     prefetch_stat(s->pf, s->richieste, &parcheggiate, &vive, &hit,
                   &morte, &spesa, &risparmio,
                   &hit_libere, &hit_indotte, &risparmio_libero);
-    JBUF_LIT(out, "{\"staged\":");
+    JBUF_LIT(out, "{\"" FILO_K_STAGED "\":");
     jbuf_num(out, (double)parcheggiate);
-    JBUF_LIT(out, ",\"live\":");
+    JBUF_LIT(out, ",\"" FILO_K_LIVE "\":");
     jbuf_num(out, (double)vive);
     JBUF_LIT(out, ",\"hit\":");
     jbuf_num(out, (double)hit);
@@ -2136,7 +2137,7 @@ static int tool_prefetch_stat(mcp_t *s, const jval_t *arg, jbuf_t *out)
     jbuf_num(out, (double)hit_indotte);
     JBUF_LIT(out, ",\"deaths\":");
     jbuf_num(out, (double)morte);
-    JBUF_LIT(out, ",\"hit_rate\":");
+    JBUF_LIT(out, ",\"" FILO_K_HIT_RATE "\":");
     if (parcheggiate > 0)
         jbuf_num(out, (double)hit / (double)parcheggiate);
     else
@@ -2148,9 +2149,9 @@ static int tool_prefetch_stat(mcp_t *s, const jval_t *arg, jbuf_t *out)
     jbuf_num(out, (double)risparmio);
     JBUF_LIT(out, ",\"saved_bytes_free\":");
     jbuf_num(out, (double)risparmio_libero);
-    JBUF_LIT(out, ",\"threshold\":");
+    JBUF_LIT(out, ",\"" FILO_K_THRESHOLD "\":");
     jbuf_num(out, prefetch_soglia_corrente(s->pf));
-    JBUF_LIT(out, ",\"balance\":");
+    JBUF_LIT(out, ",\"" FILO_K_BALANCE "\":");
     /* il bilancio e' SIGNED: senza colpi la spesa vince, e il
      * numero deve dirlo (risparmio - spesa tra uint64_t faceva
      * il giro di 2^64: 1.8e19 invece di -108 — post mortem) */
@@ -2177,11 +2178,11 @@ static int tool_prefetch_stat(mcp_t *s, const jval_t *arg, jbuf_t *out)
 static int tool_prefill(mcp_t *s, const jval_t *arg, jbuf_t *out)
 {
     size_t tl = 0;
-    const char *traccia = arg_stringa(out, arg, "trace", &tl);
+    const char *traccia = arg_stringa(out, arg, FILO_A_TRACE, &tl);
     if (!traccia)
         return 1;
     double bd = 0;
-    if (arg_intero(out, arg, "byte_max",
+    if (arg_intero(out, arg, FILO_A_BYTE_MAX,
                    "an integer 0..4096 (0 = no limit)",
                    0.0, (double)PREFILL_BYTE_MAX, 0,
                    (double)PREFILL_BYTE_DEF, &bd) != 0)
@@ -2214,7 +2215,7 @@ static int tool_prefill(mcp_t *s, const jval_t *arg, jbuf_t *out)
         nv++;
     }
 
-    JBUF_LIT(out, "{\"entries\":[");
+    JBUF_LIT(out, "{\"" FILO_K_ENTRIES "\":[");
     size_t inizio = out->n;      /* il pacco comincia qui: "byte" e' la
                                   * sua dimensione MISURATA sul buffer */
     size_t omessi = 0, troncate = 0;
@@ -2232,7 +2233,7 @@ static int tool_prefill(mcp_t *s, const jval_t *arg, jbuf_t *out)
     size_t byte = out->n - inizio;
     JBUF_LIT(out, "],\"byte\":");
     jbuf_num(out, (double)byte);
-    JBUF_LIT(out, ",\"truncated\":");
+    JBUF_LIT(out, ",\"" FILO_K_TRUNCATED "\":");
     /* il troncato e' SEMPRE dichiarato [M13]: una voce tagliata o una
      * voce omessa sono due tagli, e il pacco lo dice in un campo solo
      * perche' al chiamante serve una risposta sola: e' completo? */
@@ -2764,23 +2765,23 @@ static void scrivi_voce_cerca(jbuf_t *out, const cerca_voce_t *v,
 {
     char conf[32];
     snprintf(conf, sizeof conf, "%.3f", v->confidenza);
-    JBUF_LIT(out, "{\"key\":\"");
+    JBUF_LIT(out, "{\"" FILO_K_KEY "\":\"");
     jbuf_testo(out, (const char *)v->chiave, v->chiave_len);
     JBUF_LIT(out, "\",\"value_bytes\":");
     jbuf_num(out, (double)v->valore_len);
-    JBUF_LIT(out, ",\"confidence\":");
+    JBUF_LIT(out, ",\"" FILO_K_CONFIDENCE "\":");
     jbuf_add(out, conf, strlen(conf));
     if (valore_max > 0) {
         size_t mostra = 0;
         int troncato = 0;
         taglia(v->valore_len, valore_max, &mostra, &troncato);
-        JBUF_LIT(out, ",\"value\":\"");
+        JBUF_LIT(out, ",\"" FILO_K_VALUE "\":\"");
         jbuf_testo(out, (const char *)(v->valore ? v->valore
                                                 : (const uint8_t *)""),
                    mostra);
-        JBUF_LIT(out, "\",\"total_bytes\":");
+        JBUF_LIT(out, "\",\"" FILO_K_TOTAL_BYTES "\":");
         jbuf_num(out, (double)v->valore_len);
-        JBUF_LIT(out, ",\"truncated\":");
+        JBUF_LIT(out, ",\"" FILO_K_TRUNCATED "\":");
         /* NON con JBUF_LIT: la macro misura sizeof del letterale, e un
          * ternario non e' un letterale — scriverebbe len 8 su "true"
          * (il banco l'ha preso al primo giro: un NUL e una 't' dentro il
@@ -2899,11 +2900,11 @@ static int cerca_classifica(mcp_t *s, const char *qnorm, size_t qn,
 static int tool_cerca(mcp_t *s, const jval_t *arg, jbuf_t *out)
 {
     size_t ql = 0;
-    const char *query = arg_stringa(out, arg, "query", &ql);
+    const char *query = arg_stringa(out, arg, FILO_A_QUERY, &ql);
     if (!query)
         return 1;
     double kd = 0;
-    if (arg_intero(out, arg, "k", "an integer 1..32",
+    if (arg_intero(out, arg, FILO_A_K, "an integer 1..32",
                    1.0, (double)CERCA_K_MAX, 0,
                    (double)CERCA_K_DEFAULT, &kd) != 0)
         return 1;
@@ -2925,7 +2926,7 @@ static int tool_cerca(mcp_t *s, const jval_t *arg, jbuf_t *out)
                                       * risposta e' bounded per tetto */
         vmax = (double)SMALL_TETTO_BYTE;
     } else {
-        if (arg_intero(out, arg, "byte_max",
+        if (arg_intero(out, arg, FILO_A_BYTE_MAX,
                        "an integer 0..1048576 (0 = no limit)",
                        0.0, 1048576.0, 0, 0.0, &bd) != 0)
             return 1;
@@ -2933,7 +2934,7 @@ static int tool_cerca(mcp_t *s, const jval_t *arg, jbuf_t *out)
          * secondo salto non si fa) e spento nei modi pieni, dove la
          * risposta resta identica a prima byte per byte. valore_max e' il
          * budget per voce. */
-        if (arg_intero(out, arg, "value_max",
+        if (arg_intero(out, arg, FILO_A_VALUE_MAX,
                        "an integer 0..4096 (0 = no value)",
                        0.0, 4096.0, 0, 128.0, &vmax) != 0)
             return 1;
@@ -2941,7 +2942,7 @@ static int tool_cerca(mcp_t *s, const jval_t *arg, jbuf_t *out)
     size_t valore_max = (size_t)vmax;
     int con_valori = small ? 1 : 0;
     {
-        const jval_t *jc = json_get(arg, "with_values");
+        const jval_t *jc = json_get(arg, FILO_A_WITH_VALUES);
         if (jc) {
             if (jc->tipo != J_BOOL) {
                 payload_errore_arg(out, "with_values", "true or false", jc);
@@ -2961,7 +2962,7 @@ static int tool_cerca(mcp_t *s, const jval_t *arg, jbuf_t *out)
     int addestrata = (modo_db == MCP_MODO_ADDESTRATA);
     int con_modo = addestrata;
     {
-        const jval_t *jm = json_get(arg, "mode");
+        const jval_t *jm = json_get(arg, FILO_A_MODE);
         /* [S9] il profilo small non ha il modo: e' una scelta d'AVVIO, non
          * un argomento per chiamata. Chi lo manda lo stesso riceve
          * l'errore che insegna dove si sceglie, non un silenzio che
@@ -3058,7 +3059,7 @@ static int tool_cerca(mcp_t *s, const jval_t *arg, jbuf_t *out)
     }
     /* la forma a OGGETTO: col budget dichiara le omesse [M13], col modo
      * dichiara il modo e la VERSIONE dell'indice [S4] */
-    JBUF_LIT(out, "{\"matches\":[");
+    JBUF_LIT(out, "{\"" FILO_K_MATCHES "\":[");
     size_t omessi = 0;
     if (bd == 0) {
         for (size_t i = 0; i < nv; i++) {
@@ -3070,7 +3071,7 @@ static int tool_cerca(mcp_t *s, const jval_t *arg, jbuf_t *out)
         scrivi_lista_cerca_budget(out, voci, nv, (size_t)bd, valore_max,
                                   &omessi);
     }
-    JBUF_LIT(out, "],\"omitted\":");
+    JBUF_LIT(out, "],\"" FILO_K_OMITTED "\":");
     jbuf_num(out, (double)omessi);
     if (con_modo) {
         char hex[16];
@@ -3104,9 +3105,9 @@ typedef struct {
 #define MODI_PIENI     (MODO_DET_BIT | MODO_ADD_BIT)
 
 static const profilo_voce_t PROFILI[] = {
-    { "search",   MODO_DET_BIT | MODO_ADD_BIT | MODO_SMALL_BIT },
-    { "open",     MODO_SMALL_BIT },
-    { "remember", MODO_SMALL_BIT },
+    { FILO_V_SEARCH,   MODO_DET_BIT | MODO_ADD_BIT | MODO_SMALL_BIT },
+    { FILO_V_OPEN,     MODO_SMALL_BIT },
+    { FILO_V_REMEMBER, MODO_SMALL_BIT },
     /* [S7] il giudizio vive SOLO nel modo addestrata: in deterministico
      * sarebbe una promessa rotta, in small un veleno per il lessico */
     { "judge",    MODO_ADD_BIT },
@@ -3170,27 +3171,27 @@ typedef struct {
 static const alias_t ALIAS[] = {
     /* i nomi della 0.1: le chiavi dei log pubblicati, la memoria di chi
      * li ha letti */
-    { "cerca",     "search" },
-    { "chiedi",    "ask" },
-    { "sbircia",   "peek" },
-    { "tutto_di",  "describe" },
-    { "intervallo", "range" },
-    { "presente",  "exists" },
-    { "del",       "delete" },
-    { "avanza",    "advance" },
-    { "salva",     "save" },
-    { "metriche",  "metrics" },
-    { "come_vive", "encoding" },
-    { "dimentica", "forget" },
-    { "giudica",   "judge" },
-    { "apri",      "open" },
-    { "ricorda",   "remember" },
+    { "cerca",     FILO_V_SEARCH },
+    { "chiedi",    FILO_V_ASK },
+    { "sbircia",   FILO_V_PEEK },
+    { "tutto_di",  FILO_V_DESCRIBE },
+    { "intervallo", FILO_V_RANGE },
+    { "presente",  FILO_V_EXISTS },
+    { "del",       FILO_V_DELETE },
+    { "avanza",    FILO_V_ADVANCE },
+    { "salva",     FILO_V_SAVE },
+    { "metriche",  FILO_V_METRICS },
+    { "come_vive", FILO_V_ENCODING },
+    { "dimentica", FILO_V_FORGET },
+    { "giudica",   FILO_V_JUDGE },
+    { "apri",      FILO_V_OPEN },
+    { "ricorda",   FILO_V_REMEMBER },
     /* e i sinonimi inglesi che un modello scrive d'istinto, senza aver
      * letto il catalogo: erano tre nella 0.1 e tre restano — un alias in
      * piu' non e' cortesia, e' vocabolario che il profilo small paga */
-    { "find",      "search" },
-    { "read",      "open" },
-    { "write",     "put" },
+    { "find",      FILO_V_SEARCH },
+    { "read",      FILO_V_OPEN },
+    { "write",     FILO_V_PUT },
 };
 
 #define N_ALIAS (sizeof ALIAS / sizeof ALIAS[0])
@@ -3233,19 +3234,19 @@ typedef struct {
 } argomento_alias_t;
 
 static const argomento_alias_t ARGOMENTI[] = {
-    { "chiave",     "key" },
-    { "chiavi",     "keys" },
-    { "valore",     "value" },
-    { "valore_max", "value_max" },
-    { "con_valori", "with_values" },
-    { "da",         "from" },
-    { "a",          "to" },
-    { "adesso",     "now" },
-    { "traccia",    "trace" },
-    { "risolvi",    "resolve" },
-    { "utile",      "useful" },
-    { "modo",       "mode" },
-    { "nome",       "name" },
+    { "chiave",     FILO_A_KEY },
+    { "chiavi",     FILO_A_KEYS },
+    { "valore",     FILO_A_VALUE },
+    { "valore_max", FILO_A_VALUE_MAX },
+    { "con_valori", FILO_A_WITH_VALUES },
+    { "da",         FILO_A_FROM },
+    { "a",          FILO_A_TO },
+    { "adesso",     FILO_A_NOW },
+    { "traccia",    FILO_A_TRACE },
+    { "risolvi",    FILO_A_RESOLVE },
+    { "utile",      FILO_A_USEFUL },
+    { "modo",       FILO_A_MODE },
+    { "nome",       FILO_A_NAME },
 };
 
 #define N_ARGOMENTI (sizeof ARGOMENTI / sizeof ARGOMENTI[0])
@@ -3294,8 +3295,8 @@ static void argomenti_normalizza(jval_t *arg)
  * e' esattamente cio' che [M17] chiama bugia quando il padrone e' il
  * modello — qui il padrone e' il banco, e il silenzio nella lista e'
  * dichiarato qui sopra, non scoperto da chi legge il catalogo. */
-static const char *const SERVIZIO[] = { "prefill", "metrics",
-                                        "encoding" };
+static const char *const SERVIZIO[] = { FILO_V_PREFILL, FILO_V_METRICS,
+                                        FILO_V_ENCODING };
 #define N_SERVIZIO (sizeof SERVIZIO / sizeof SERVIZIO[0])
 
 static int di_servizio(const char *nome)
@@ -3318,24 +3319,24 @@ typedef struct {
 
 static const gemello_t GEMELLI[] = {
     /* dai verbi del profilo pieno al gemello del modo small... */
-    { "put",        "remember", "writes key, value and ttl" },
-    { "get",        "open",     "the exact value, with the 128-byte cap"
+    { FILO_V_PUT,        FILO_V_REMEMBER, "writes key, value and ttl" },
+    { FILO_V_GET,        FILO_V_OPEN,     "the exact value, with the 128-byte cap"
                                " decided by the layer" },
-    { "peek",       "open",     "the bounded value: the 128-byte cap is"
+    { FILO_V_PEEK,       FILO_V_OPEN,     "the bounded value: the 128-byte cap is"
                                " already the layer's" },
-    { "describe",   "open",     "the bounded value (no expiry, no"
+    { FILO_V_DESCRIBE,   FILO_V_OPEN,     "the bounded value (no expiry, no"
                                " neighbours)" },
-    { "ask",        "search",   "the keys that contain the words, with the"
+    { FILO_V_ASK,        FILO_V_SEARCH,   "the keys that contain the words, with the"
                                " confidence" },
-    { "range",      "search",   "no ordered range here: this searches the"
+    { FILO_V_RANGE,      FILO_V_SEARCH,   "no ordered range here: this searches the"
                                " words" },
-    { "exists",     "search",   "search finds the key by name" },
+    { FILO_V_EXISTS,     FILO_V_SEARCH,   "search finds the key by name" },
     /* ...e indietro: il banco del pacchetto Python ha chiesto `ricorda` a
      * un db deterministico e si e' sentito dire "serve il profilo pieno"
      * MENTRE c'era — l'insegnamento valeva in una direzione sola. I due
      * verbi che esistono solo nel modo small hanno qui il loro gemello */
-    { "remember",   "put",     "writes key, value and ttl" },
-    { "open",       "get",     "the exact value; peek for the preview" },
+    { FILO_V_REMEMBER,   FILO_V_PUT,     "writes key, value and ttl" },
+    { FILO_V_OPEN,       FILO_V_GET,     "the exact value; peek for the preview" },
     { "delete",     NULL,      NULL },
     { "advance",    NULL,      NULL },
     { "audit",      NULL,      NULL },
@@ -3397,7 +3398,7 @@ static void payload_errore_profilo(const mcp_t *s, jbuf_t *out,
 static int tool_apri(mcp_t *s, const jval_t *arg, jbuf_t *out)
 {
     size_t kl = 0;
-    const char *chiave = arg_stringa(out, arg, "key", &kl);
+    const char *chiave = arg_stringa(out, arg, FILO_A_KEY, &kl);
     if (!chiave)
         return 1;
     double bd = 0;
@@ -3406,7 +3407,7 @@ static int tool_apri(mcp_t *s, const jval_t *arg, jbuf_t *out)
                                    SMALL_MANOPOLA_COSA))
             return 1;
         bd = (double)SMALL_TETTO_BYTE;   /* il tetto e' del layer */
-    } else if (arg_intero(out, arg, "byte_max",
+    } else if (arg_intero(out, arg, FILO_A_BYTE_MAX,
                           "an integer 0..1048576 (0 = the whole value)",
                           0.0, 1048576.0, 0, 0.0, &bd) != 0) {
         return 1;
@@ -3423,7 +3424,7 @@ static int tool_apri(mcp_t *s, const jval_t *arg, jbuf_t *out)
     double conf_risolta = -1.0;
     int risolvi = 1;
     {
-        const jval_t *jr = json_get(arg, "resolve");
+        const jval_t *jr = json_get(arg, FILO_A_RESOLVE);
         if (jr) {
             if (jr->tipo != J_BOOL) {
                 payload_errore_arg(out, "resolve", "true or false", jr);
@@ -3471,7 +3472,7 @@ static int tool_apri(mcp_t *s, const jval_t *arg, jbuf_t *out)
     size_t mostra = 0;
     int troncato = 0;
     taglia(vl, (size_t)bd, &mostra, &troncato);
-    JBUF_LIT(out, "{\"key\":\"");
+    JBUF_LIT(out, "{\"" FILO_K_KEY "\":\"");
     jbuf_testo(out, chiave_vera, chiave_vera_len);
     JBUF_LIT(out, "\"");
     if (chiave_vera != chiave) {
@@ -3483,14 +3484,14 @@ static int tool_apri(mcp_t *s, const jval_t *arg, jbuf_t *out)
         snprintf(conf, sizeof conf, "%.3f", conf_risolta);
         JBUF_LIT(out, ",\"resolved_from\":\"");
         jbuf_testo(out, chiave, kl);
-        JBUF_LIT(out, "\",\"confidence\":");
+        JBUF_LIT(out, "\",\"" FILO_K_CONFIDENCE "\":");
         jbuf_add(out, conf, strlen(conf));
     }
-    JBUF_LIT(out, ",\"value\":\"");
+    JBUF_LIT(out, ",\"" FILO_K_VALUE "\":\"");
     jbuf_testo(out, (const char *)v, mostra);
-    JBUF_LIT(out, "\",\"total_bytes\":");
+    JBUF_LIT(out, "\",\"" FILO_K_TOTAL_BYTES "\":");
     jbuf_num(out, (double)vl);
-    JBUF_LIT(out, ",\"truncated\":");
+    JBUF_LIT(out, ",\"" FILO_K_TRUNCATED "\":");
     if (troncato)
         JBUF_LIT(out, "true");
     else
@@ -3532,15 +3533,15 @@ static int tool_giudica(mcp_t *s, const jval_t *arg, jbuf_t *out)
         return 1;
     }
     size_t kl = 0;
-    const char *chiave = arg_stringa(out, arg, "key", &kl);
+    const char *chiave = arg_stringa(out, arg, FILO_A_KEY, &kl);
     if (!chiave)
         return 1;
-    const jval_t *ju = json_get(arg, "useful");
+    const jval_t *ju = json_get(arg, FILO_A_USEFUL);
     if (!ju || ju->tipo != J_BOOL) {
         payload_errore_arg(out, "useful", "true or false", ju);
         return 1;
     }
-    const jval_t *jq = json_get(arg, "query");
+    const jval_t *jq = json_get(arg, FILO_A_QUERY);
     char tok[CERCA_TOKENS_MAX][RICERCA_TOKEN_MAX];
     size_t tl[CERCA_TOKENS_MAX];
     size_t nt;
@@ -3587,7 +3588,7 @@ static int tool_dimentica(mcp_t *s, const jval_t *arg, jbuf_t *out)
 }
 
 static const tool_t CATALOGO[] = {
-{ "put",
+{ FILO_V_PUT,
   "Writes a key/value pair, with an optional TTL in ticks (INTEGER; "
   "fractions and non-numbers are refused). The TTL is "
   "inclusive: the entry born at t with TTL T is dead when now >= t + T; "
@@ -3601,7 +3602,7 @@ static const tool_t CATALOGO[] = {
   "},\"required\":[\"key\",\"value\"]}",
   tool_put },
 
-{ "get",
+{ FILO_V_GET,
   "Returns the value of the EXACT key with confidence 1.0, or null: "
   "silence is honest, never a lie. If you do not remember the exact key, "
   "use ask. If the value is large and a glance is enough, use peek "
@@ -3611,7 +3612,7 @@ static const tool_t CATALOGO[] = {
   "},\"required\":[\"key\"]}",
   tool_get },
 
-{ "peek",
+{ FILO_V_PEEK,
   "PREVIEW, NOT THE WHOLE VALUE: the first byte_max bytes of a key's "
   "value (byte_max: integer 1..4096, default 128). The context window is "
   "the expensive resource and the LAYER decides it, not the model. Returns "
@@ -3626,7 +3627,7 @@ static const tool_t CATALOGO[] = {
   "},\"required\":[\"key\"]}",
   tool_sbircia },
 
-{ "describe",
+{ FILO_V_DESCRIBE,
   "The full discovery of a key in ONE call: for a small model every extra "
   "round trip is one more chance to fail. Returns value, total size "
   "(total_bytes), truncated, absolute expiry in ticks (0 = forever) and "
@@ -3644,7 +3645,7 @@ static const tool_t CATALOGO[] = {
   "},\"required\":[\"key\"]}",
   tool_tutto_di },
 
-{ "ask",
+{ FILO_V_ASK,
   "The probable question: up to k (integer 1..8, default 8) answers close "
   "to the query, EACH with key, value and declared confidence (1.0 = "
   "exact, otherwise Jaccard similarity 0..1). WARNING: the similarity is "
@@ -3663,7 +3664,7 @@ static const tool_t CATALOGO[] = {
   "},\"required\":[\"query\"]}",
   tool_chiedi },
 
-{ "range",
+{ FILO_V_RANGE,
   "Every live key in [from, to] in key order, with its value: the work a "
   "hash index cannot do. Returns up to k pairs (integer 1..64, default "
   "32) PLUS the total number of matches even beyond the cap. byte_max "
@@ -3681,7 +3682,7 @@ static const tool_t CATALOGO[] = {
   "},\"required\":[\"from\",\"to\"]}",
   tool_intervallo },
 
-{ "exists",
+{ FILO_V_EXISTS,
   "Cheap prefilter and BATCH: one call, N keys (max 256), N verdicts. "
   "0 = certainly not there (never false negatives on live keys), "
   "1 = probably there (Bloom: deleted keys stay \"1\" until the next "
@@ -3692,7 +3693,7 @@ static const tool_t CATALOGO[] = {
   "},\"required\":[\"keys\"]}",
   tool_presente },
 
-{ "delete",
+{ FILO_V_DELETE,
   "Deletes a key. A missing key is an ERROR said out loud (code and "
   "reason), not a silent success: deleting what is not there is not a "
   "confirmation.",
@@ -3701,7 +3702,7 @@ static const tool_t CATALOGO[] = {
   "},\"required\":[\"key\"]}",
   tool_del },
 
-{ "advance",
+{ FILO_V_ADVANCE,
   "Moves the engine clock to the ABSOLUTE tick (not a delta) and expires "
   "in batch. The clock belongs to the caller: the server has no wall "
   "clock, time moves only if you move it.",
@@ -3710,14 +3711,14 @@ static const tool_t CATALOGO[] = {
   "},\"required\":[\"now\"]}",
   tool_avanza },
 
-{ "audit",
+{ FILO_V_AUDIT,
   "Self-check of the contract: counts the live entries walking the arena "
   "and compares them with the internal counter. coherent=false = broken "
   "contract: do not trust the data.",
   "{\"type\":\"object\",\"properties\":{}}",
   tool_audit },
 
-{ "save",
+{ FILO_V_SAVE,
   "Writes the compacted snapshot to disk (PDB1 format, CRC-32 per "
   "entry, safe prefix on read) and truncates the WAL when the snapshot"
   " is the db file [W5]. WITHOUT `name` it saves to the file this server"
@@ -3732,7 +3733,7 @@ static const tool_t CATALOGO[] = {
   "}}",
   tool_salva },
 
-{ "prefetch_stat",
+{ FILO_V_PREFETCH_STAT,
   "The MEASURE of the speculative prefetcher (chapter 12): how many "
   "predictions parked, how many live, how many hits (a get of a parked "
   "key), how many died without a hit (pollution), hit_rate, and the "
@@ -3744,7 +3745,7 @@ static const tool_t CATALOGO[] = {
   "{\"type\":\"object\",\"properties\":{}}",
   tool_prefetch_stat },
 
-{ "metrics",
+{ FILO_V_METRICS,
   "THE ARENA METRICS, for whoever looks from outside: arena (used, "
   "capacity, capacity_max, garbage), live entries COUNTED and DECLARED "
   "with the coherence verdict [I7], entries, slots (entry, tombstones, "
@@ -3759,7 +3760,7 @@ static const tool_t CATALOGO[] = {
   "{\"type\":\"object\",\"properties\":{}}",
   tool_metriche },
 
-{ "encoding",
+{ FILO_V_ENCODING,
   "THE IDENTITY CARD OF A KEY: how it lives inside the arena. Where its"
   " record is (sorted or young region), how much it really weighs (header"
   " + key + value), how much its semantic derivative weighs, whether the"
@@ -3774,7 +3775,7 @@ static const tool_t CATALOGO[] = {
   "\"required\":[\"key\"]}",
   tool_come_vive },
 
-{ "prefill",
+{ FILO_V_PREFILL,
   "The PACKAGE of the prefill arm: the keys you will need in this "
   "turn, with their VALUES, ready to use without a second round trip. It "
   "is a PREDICTION, NOT A CERTAINTY: the prefetcher picks the keys from "
@@ -3807,7 +3808,7 @@ static const tool_t CATALOGO[] = {
   "},\"required\":[\"trace\"]}",
   tool_prefill },
 
-{ "search",
+{ FILO_V_SEARCH,
   "The PERMISSIVE search: given a few tokens, it finds the keys that "
   "contain them EVEN when the namespace is omitted, mangled or "
   "missing. You do not need the exact key: 'aws' finds "
@@ -3850,7 +3851,7 @@ static const tool_t CATALOGO[] = {
   "asking for trained on a deterministic db is an error that teaches\"}"
   "},\"required\":[\"query\"]}",
   tool_cerca },
-{ "judge",
+{ FILO_V_JUDGE,
   "The judgement that TEACHES the search: it says whether a key was "
   "useful for a query. key (required) and useful (required, true/false); "
   "query optional -- without it the judgement goes to the segments of the "
@@ -3867,7 +3868,7 @@ static const tool_t CATALOGO[] = {
   "\"query\":{\"type\":\"string\"}},"
   "\"required\":[\"key\",\"useful\"]}",
   tool_giudica },
-{ "forget",
+{ FILO_V_FORGET,
   "WIPES what the search learned, and deletes the copy on disk: "
   "after that the index is the one of the db without judgements and the "
   "ranking is identical to the one before learning. It is the verb of "
@@ -3881,7 +3882,7 @@ static const tool_t CATALOGO[] = {
  * [S9] That is why their description IS the face of the profile: no
  * budget knob (the layer decides it, 128 fixed bytes), and whoever sends
  * it anyway receives the error that teaches. */
-{ "open",
+{ FILO_V_OPEN,
   "The EXACT value of a key: the single verb "
   "of the small profile (get and peek together). The value is BOUNDED by "
   "the layer: the first 128 bytes, with the DECLARED pact -- "
@@ -3902,7 +3903,7 @@ static const tool_t CATALOGO[] = {
   "},\"required\":[\"key\"]}",
   tool_apri },
 
-{ "remember",
+{ FILO_V_REMEMBER,
   "Writes a key/value pair, with an optional TTL in ticks "
   "(INTEGER; fractions and non-numbers are refused). The TTL is "
   "inclusive: the entry born at t with TTL T is dead when now >= "
@@ -3945,7 +3946,7 @@ typedef struct {
 } faccia_t;
 
 static const faccia_t FACCIA_SMALL[] = {
-{ "search",
+{ FILO_V_SEARCH,
   "The PERMISSIVE search of the small profile: given a few tokens it "
   "finds the keys that contain them EVEN when the namespace is omitted, "
   "mangled or missing (a one-character typo passes). Returns up to "

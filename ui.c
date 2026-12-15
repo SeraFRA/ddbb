@@ -25,6 +25,7 @@
 #include "ui.h"
 
 #include "json.h"
+#include "filo.h"
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -211,51 +212,51 @@ int ui_stato_da_filo(const char *metriche, size_t metriche_len,
     jval_t *radice = json_parse(metriche, metriche_len);
     if (!radice)
         return 0;
-    const jval_t *arena = json_get(radice, "arena");
-    const jval_t *vive = json_get(radice, "live");
-    const jval_t *slot = json_get(radice, "slots");
-    const jval_t *bloom = json_get(radice, "bloom");
-    const jval_t *tempo = json_get(radice, "time");
-    const jval_t *ordine = json_get(radice, "order");
+    const jval_t *arena = json_get(radice, FILO_K_ARENA);
+    const jval_t *vive = json_get(radice, FILO_K_LIVE);
+    const jval_t *slot = json_get(radice, FILO_K_SLOTS);
+    const jval_t *bloom = json_get(radice, FILO_K_BLOOM);
+    const jval_t *tempo = json_get(radice, FILO_K_TIME);
+    const jval_t *ordine = json_get(radice, FILO_K_ORDER);
     if (!arena || !vive || !slot || !bloom || !tempo || !ordine) {
         json_libera(radice);   /* non e' il JSON di [M19]: non si disegna */
         return 0;
     }
-    out->m.usato = num_da(arena, "used");
-    out->m.capacita = num_da(arena, "capacity");
-    out->m.capacita_max = num_da(arena, "capacity_max");
-    out->m.spazzatura = num_da(arena, "garbage");
-    out->contate = num_da(vive, "counted");
-    out->m.vive = num_zero(vive, "declared");
-    out->coerente = vero(vive, "coherent");
-    out->m.voci = num_da(radice, "entries");
-    out->m.entry = num_da(slot, "entry");
-    out->m.tomb = num_da(slot, "tombstones");
-    out->m.slot = num_da(slot, "total");
-    out->m.load_factor_x10 = num_da(slot, "load_factor_x10");
-    out->m.bloom_m = num_da(bloom, "bits");
-    out->m.sonde_risparmiate = (uint64_t)num_da(bloom, "probes_saved");
-    out->m.scadute_batch = (uint64_t)num_da(tempo, "expired_batch");
-    out->m.ordinato_fino = num_da(ordine, "sorted_until");
-    out->m.recinto = num_da(ordine, "fence");
-    out->m.tick = (uint32_t)num_da(radice, "tick");
-    out->m.guasto = vero(radice, "fault");
+    out->m.usato = num_da(arena, FILO_K_USED);
+    out->m.capacita = num_da(arena, FILO_K_CAPACITY);
+    out->m.capacita_max = num_da(arena, FILO_K_CAPACITY_MAX);
+    out->m.spazzatura = num_da(arena, FILO_K_GARBAGE);
+    out->contate = num_da(vive, FILO_K_COUNTED);
+    out->m.vive = num_zero(vive, FILO_K_DECLARED);
+    out->coerente = vero(vive, FILO_K_COHERENT);
+    out->m.voci = num_da(radice, FILO_K_ENTRIES);
+    out->m.entry = num_da(slot, FILO_K_ENTRY);
+    out->m.tomb = num_da(slot, FILO_K_TOMBSTONES);
+    out->m.slot = num_da(slot, FILO_K_TOTAL);
+    out->m.load_factor_x10 = num_da(slot, FILO_K_LOAD_X10);
+    out->m.bloom_m = num_da(bloom, FILO_K_BITS);
+    out->m.sonde_risparmiate = (uint64_t)num_da(bloom, FILO_K_PROBES_SAVED);
+    out->m.scadute_batch = (uint64_t)num_da(tempo, FILO_K_EXPIRED_BATCH);
+    out->m.ordinato_fino = num_da(ordine, FILO_K_SORTED_UNTIL);
+    out->m.recinto = num_da(ordine, FILO_K_FENCE);
+    out->m.tick = (uint32_t)num_da(radice, FILO_K_TICK);
+    out->m.guasto = vero(radice, FILO_K_FAULT);
 
     if (chiavi && chiavi_len) {
         jval_t *elenco = json_parse(chiavi, chiavi_len);
         if (elenco) {
-            const jval_t *trovate = json_get(elenco, "matches");
-            out->totali_chiavi = num_da(elenco, "total");
+            const jval_t *trovate = json_get(elenco, FILO_K_MATCHES);
+            out->totali_chiavi = num_da(elenco, FILO_K_TOTAL);
             for (size_t i = 0; trovate && trovate->tipo == J_ARR &&
                                i < UI_CHIAVI_MAX && i < trovate->n; i++) {
                 const jval_t *voce = trovate->figli[i];
                 size_t kl = 0;
-                const char *k = json_str(json_get(voce, "key"), &kl);
+                const char *k = json_str(json_get(voce, FILO_K_KEY), &kl);
                 if (!k)
                     continue;
                 out->chiavi[out->n_chiavi].valore_byte = UI_VALORE_IGNOTO;
                 out->chiavi[out->n_chiavi].confidenza =
-                    json_num(json_get(voce, "confidence"), NULL);
+                    json_num(json_get(voce, FILO_K_CONFIDENCE), NULL);
                 nome_copia(out, out->n_chiavi, k, kl);
             }
             json_libera(elenco);

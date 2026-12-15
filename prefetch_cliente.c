@@ -18,6 +18,7 @@
 #include "gateway.h"
 #include "json.h"
 #include "prefetch.h"
+#include "filo.h"
 
 /* le pagine dell'intervallo: k per chiamata, e il tetto delle pagine
  * (64 * 1024 = il tetto delle chiavi vive [P10]) */
@@ -52,12 +53,12 @@ static size_t pagina(gateway_cliente_t *cl, const char *da, size_t da_n,
      * la sua stringa e' JSON rotto — il primo giro del cammino moriva
      * di -32700 (fail-open: niente predizioni, il bug invisibile). */
     JBUF_LIT(&req, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":"
-                   "\"tools/call\",\"params\":{\"name\":\"range\","
-                   "\"arguments\":{\"from\":\"");
+                   "\"tools/call\",\"params\":{\"name\":\"" FILO_V_RANGE "\","
+                   "\"arguments\":{\"" FILO_A_FROM "\":\"");
     jbuf_testo(&req, da, da_n);
-    JBUF_LIT(&req, "\",\"to\":\"");
+    JBUF_LIT(&req, "\",\"" FILO_A_TO "\":\"");
     jbuf_testo(&req, "\xff\xff\xff\xff", 4);
-    JBUF_LIT(&req, "\",\"k\":");
+    JBUF_LIT(&req, "\",\"" FILO_A_K "\":");
     jbuf_num(&req, (double)PAGINA_K);
     JBUF_LIT(&req, "}}}\n");
 
@@ -95,7 +96,7 @@ static size_t pagina(gateway_cliente_t *cl, const char *da, size_t da_n,
     json_libera(busta);
     if (!dentro)
         return 0;
-    const jval_t *trovate = json_get(dentro, "matches");
+    const jval_t *trovate = json_get(dentro, FILO_K_MATCHES);
     if (!trovate || trovate->tipo != J_ARR) {
         json_libera(dentro);
         return 0;
@@ -104,7 +105,7 @@ static size_t pagina(gateway_cliente_t *cl, const char *da, size_t da_n,
     size_t n = 0;
     for (size_t i = 0; i < trovate->n && n < cap_voci; i++) {
         size_t kl = 0;
-        const char *k = json_str(json_get(trovate->figli[i], "key"),
+        const char *k = json_str(json_get(trovate->figli[i], FILO_K_KEY),
                                  &kl);
         if (!k || kl == 0)
             continue;
@@ -164,7 +165,7 @@ static double chiedi_soglia(gateway_cliente_t *cl)
     if (jbuf_init(&req) != 0)
         return PREFETCH_SOGLIA;
     JBUF_LIT(&req, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":"
-                   "\"tools/call\",\"params\":{\"name\":\"prefetch_stat\","
+                   "\"tools/call\",\"params\":{\"name\":\"" FILO_V_PREFETCH_STAT "\","
                    "\"arguments\":{}}}\n");
     size_t ok = gateway_cliente_scrivi(cl, req.p, req.n);
     jbuf_libera(&req);
@@ -194,7 +195,16 @@ static double chiedi_soglia(gateway_cliente_t *cl)
             jval_t *dentro = json_parse(testo, t_n);
             if (dentro) {
                 int v = 0;
-                double s = json_num(json_get(dentro, "soglia"), &v);
+                /* `threshold`, non `soglia`: il server ha emesso in inglese
+                 * dal 12-12 e questo lettore e' restato all'italiano per
+                 * tre giorni. Il guasto era MUTO per costruzione — soglia
+                 * assente -> il default, e si predice lo stesso — quindi il
+                 * parcheggio non si e' mai adattato perche' "non c'era": non
+                 * lo vedeva nessuno. L'ha visto il gate del filo
+                 * (strumenti/prova-filo.py) nel primo giro. Da qui in poi il
+                 * nome del campo e' la costante di filo.h, e un rinomina non
+                 * puo' lasciare un lettore a leggere il vuoto in silenzio. */
+                double s = json_num(json_get(dentro, FILO_K_THRESHOLD), &v);
                 if (v && s > 0.0)
                     soglia = s;
                 json_libera(dentro);

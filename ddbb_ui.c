@@ -28,6 +28,7 @@
  */
 
 #include "gateway.h"
+#include "filo.h"
 #include "json.h"
 #include "mcp_server.h"
 #include "motore.h"
@@ -188,7 +189,7 @@ static void filo_modo(gateway_cliente_t *cl, char *out, size_t cap)
     if (!busta)
         return;
     const jval_t *info = json_get(json_get(busta, "result"), "serverInfo");
-    const char *modo = json_str(json_get(info, "mode"), NULL);
+    const char *modo = json_str(json_get(info, FILO_K_MODE), NULL);
     if (modo)
         snprintf(out, cap, "%s", modo);
     json_libera(busta);
@@ -202,7 +203,7 @@ static int filo_stato(gateway_cliente_t *cl, size_t voci,
     size_t m_n = 0, c_n = 0;
     int    ok = 0;
 
-    if (!filo_chiama(cl, "metrics", "{}", &metriche, &m_n))
+    if (!filo_chiama(cl, FILO_V_METRICS, "{}", &metriche, &m_n))
         return 0;
     if (voci > 0) {
         /* l'intervallo: il range copre tutto lo spazio delle chiavi (il
@@ -213,12 +214,12 @@ static int filo_stato(gateway_cliente_t *cl, size_t voci,
             free(metriche);
             return 0;
         }
-        JBUF_LIT(&ar, "{\"from\":\"\",\"to\":\"");
+        JBUF_LIT(&ar, "{\"" FILO_A_FROM "\":\"\",\"" FILO_A_TO "\":\"");
         jbuf_add(&ar, "\xff\xff\xff\xff", 4);
-        JBUF_LIT(&ar, "\",\"k\":");
+        JBUF_LIT(&ar, "\",\"" FILO_A_K "\":");
         jbuf_num(&ar, (double)(voci > UI_CHIAVI_MAX ? UI_CHIAVI_MAX : voci));
         JBUF_LIT(&ar, "}");
-        ok = filo_chiama(cl, "range", ar.p, &chiavi, &c_n);
+        ok = filo_chiama(cl, FILO_V_RANGE, ar.p, &chiavi, &c_n);
         jbuf_libera(&ar);
         if (!ok) {
             free(metriche);
