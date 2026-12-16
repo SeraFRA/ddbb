@@ -153,21 +153,44 @@ jobs:
             echo "ROTTO: il binario elenca $n verbi, sotto i 14 del contratto"
             exit 1
           fi
-          # il catalogo annunciato e' inglese dalla 0.2: un binario che annuncia
-          # ancora i verbi italiani e' un binario vecchio, e questo gate serve
-          # anche a scoprirlo (la v0.1.1 lo annunciava, e nessuno se ne accorse)
-          for v in put peek search open remember forget delete save advance audit metrics prefill judge range exists; do
+          # il catalogo annunciato e' inglese dalla 0.2, e le tre facce sono
+          # quelle del contratto ([S7]): 14 verbi in `deterministic`, 15 nel
+          # `trained` (aggiunge `judge`), 3 nel `small` (`search`, `open`,
+          # `remember`). Un binario che annuncia ancora i verbi italiani e' un
+          # binario vecchio — la v0.1.1 lo faceva, e nessun passo lo guardava.
+          # Le liste sono scritte qui e non lette dal prodotto di proposito:
+          # questo e' il cliente esterno, e il suo mestiere e' rompersi se il
+          # contratto cambia.
+          for v in put get peek describe ask range exists delete advance audit save prefetch_stat search forget; do
             echo "$out" | grep -q "\"name\":\"$v\"" || {
-              echo "ROTTO: il catalogo non annuncia '$v' (verbo inglese del contratto)"
+              echo "ROTTO: il catalogo deterministico non annuncia '$v'"
               exit 1
             }
           done
-          for v in cerca apri ricorda dimentica salva; do
+          for v in cerca apri ricorda dimentica salva sbircia chiedi avanza intervallo presente tutto_di; do
             if echo "$out" | grep -q "\"name\":\"$v\""; then
               echo "ROTTO: il catalogo annuncia ancora il verbo italiano '$v'"
               exit 1
             fi
           done
+          # le altre due facce: contate, perche' un elenco vuoto e' un elenco
+          # che passa ogni controllo di appartenenza
+          n_small=$(printf '%s\n' '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
+            | MOTORE_MCP_MODO=small "$bin" 2>/dev/null \
+            | grep -o '"name":"[a-z_]*"' | wc -l)
+          echo "verbi in small: $n_small"
+          if [ "$n_small" -ne 3 ]; then
+            echo "ROTTO: il profilo small annuncia $n_small verbi, il contratto ne vuole 3"
+            exit 1
+          fi
+          n_trained=$(printf '%s\n' '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
+            | MOTORE_MCP_MODO=trained "$bin" 2>/dev/null \
+            | grep -o '"name":"[a-z_]*"' | wc -l)
+          echo "verbi in trained: $n_trained"
+          if [ "$n_trained" -ne 15 ]; then
+            echo "ROTTO: il profilo trained annuncia $n_trained verbi, il contratto ne vuole 15"
+            exit 1
+          fi
 
       # IL GATE CHE MANCAVA (7-12). La v0.1.1 e' uscita con un binario che non
       # apriva un db nuovo: `mcp_server nuovo.db` moriva con il messaggio [I11]
