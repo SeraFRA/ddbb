@@ -156,6 +156,17 @@ Per l'AI che ci lavora e per l'umano che la guida. Nasce da dieci capitoli
 - Su Windows il Device Guard può bloccare le exe appena compilate nella
   cartella del progetto (exit 126): attendere alcuni secondi, o compilare
   fuori dalla cartella.
+- **Il connettore MCP vive dentro un binario che stai usando**, quindi
+  `make mcp_server` mentre Vibe gira muore dal linker (`ld returned 5`):
+  il file è mappato dai due processi vivi (`motore` e `motore-mamma`).
+  L'aggiornamento a caldo è una rinomina, che Windows concede anche a
+  un'immagine in esecuzione: compila su un nome nuovo
+  (`gcc … -o mcp_server_nuovo.exe …`), `mv mcp_server.exe
+  mcp_server_vecchio.exe`, `mv mcp_server_nuovo.exe mcp_server.exe`, e
+  il connettore carica la build nuova al prossimo avvio dell'app — non
+  prima, perché i processi vivi tengono l'immagine vecchia. Il
+  `mcp_server_vecchio.exe` si cancella dopo il riavvio. La `config.toml`
+  del connettore non si tocca: punta al nome, non al contenuto.
 - **L'hook `pre_agent`** (`.vibe/hooks.toml` → `prefetch_hook`, capitolo 12)
   gira a ogni turno e parla col motore: se si rompe `prefetch.c`, l'hook
   tace (fail-open, per contratto) ma `demo_prefetch` in CI diventa rosso.
