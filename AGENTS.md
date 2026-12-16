@@ -52,6 +52,20 @@ Per l'AI che ci lavora e per l'umano che la guida. Nasce da dieci capitoli
 - Prima di pushare: compila pulito, gira il banco, guarda la CI.
   Il warning non commentato non è letteratura: è un bug latente
   (un `-Wall` in questo repo ha trovato un overflow reale prima del run).
+- **Un gate che prova un cammino solo non è un gate.** Il rilascio si prova
+  come lo prova chi scarica: un database **col suo nome**, scritto e riletto,
+  col file che deve nascere su disco — non il binario senza argomenti, che
+  gira in RAM ed era l'unico cammino che funzionava (la 0.1.1 è uscita così:
+  non apriva una path nuova, e nessuno se ne accorse per 36 commit).
+- **Un artefatto con una data è un bug quando il codice gli è corso
+  davanti.** Trentasei commit dopo un tag, l'allegato non è "un po'
+  vecchio": si ritaglia un rilascio da HEAD prima di raccontarlo a
+  qualcuno.
+- **Un numero scritto a mano è un derivato senza gate.** Le tabelle dei
+  banchi si committano come estratto piccolo (un bit per domanda e per
+  braccio) e un gate le ricalcola confrontandole col testo: la
+  tracciabilità o si committa o non si promette. In questo repo un `3 / 53`
+  sbagliato è sopravvissuto per giorni perché nessuno lo ricalcolava.
 
 ## Il codice
 

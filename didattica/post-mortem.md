@@ -838,5 +838,68 @@ oggi invece di un indirizzo pubblico per sempre.
 
 ---
 
+**Il numero che nessuno ricalcolava** — `9f2afec`. Un rilettore esterno,
+ingaggiato per dire se il repo era presentabile, ha fatto la prima cosa che
+un pubblico da sistemi fa: ha rilanciato i nostri righelli sui nostri dati.
+BENCHMARK.md diceva che `ddbb-mini` perdeva **3 a 53** contro il pacco; il run
+dice **2 a 77**. Non era un refuso: `3 / 53` era la riga di `ddbb`, una riga
+sopra, copiata nel posto sbagliato, e con lei la riga di `prefill+tools`
+portava la coppia girata (`6 / 14` invece di `14 / 6`). La conclusione
+statistica teneva in piedi lo stesso (p = 1e−20 in un verso o nell'altro), il
+che e' il punto: **un numero sbagliato che non cambia la conclusione e' il
+numero che nessuno controlla**.
+
+Peggio della cifra c'era la promessa sotto: BENCHMARK.md scriveva che i
+risultati dei run sono committati sotto `gbench-study/colab-risultati/faseN/`,
+cosi' che ogni numero si tracci a un JSON e a un commit. Falso: `.gitignore`
+ignora `gbench-study/`, e i 222 MB di grezzo vivono su un disco solo. Il
+"tracciabile" era vero per l'autore e per nessun altro.
+
+Il rimedio e' quello che il repo gia' conosceva e che qui era stato saltato:
+un derivato piccolo, committato, prodotto da **una funzione sola**, piu' un
+gate che lo confronta col testo. `strumenti/bench/verdetti.py` estrae dal
+grezzo un bit per domanda e per braccio (`verdetti/faseN.json`, 32 KB in
+tutto) e con quei bit ricalcola accuratezza, coppie discordanti e p esatta di
+McNemar; `controlla` li confronta con le tabelle di BENCHMARK.md e in CI
+morde. Al primo giro ha stampato due righe rosse: le due sbagliate. Trentatré
+numeri verificati, zero divergenze dopo il fix.
+
+Lezione: la tracciabilita' o si committa o non si promette, e **una tabella
+scritta a mano e' un derivato senza gate** — la stessa cosa che diciamo da
+dieci capitoli di indici e filtri, applicata a noi stessi. Il gate nuovo ha
+anche un secondo mestiere: se un giorno i run cambieranno, il file non potra'
+restare com'era senza dirlo.
+
+**Il rilascio che aveva smesso di aprire il database** — `688dcd5`, con
+`e2a04bf`. La v0.1.1 e' stata taggata il 6-12 alle 17:51; il fix che crea una
+path nuova (`mcp_server nuovo.db` su un file che non esiste) e' delle 18:51,
+**un'ora dopo**. Da li' sono passati 36 commit e diecimila righe senza mai
+ritagliare un rilascio: chi ha scaricato l'allegato ha ricevuto un binario che
+
+    $ ./mcp_server nuovo.db
+    mcp_stdio: memoria, file non leggibile, o db gia' posseduto da un altro padrone [I11]
+
+e un `nuovo.db.lock` orfano accanto — cioe' il "Try it" del README si
+schiantava al primo comando che tocca il disco, su Windows e su Linux (provato
+sui due allegati veri, non dedotto). Secondo sintomo, stesso invecchiamento:
+quel binario annunciava ancora i verbi italiani (`cerca, apri, ricorda`)
+mentre README e docs dichiaravano catalogo inglese.
+
+Il gate di rilascio c'era, ed era convinto di essere un gate: lanciava il
+binario **senza argomenti** — il motore nasce in RAM, nessun file, nessun
+lucchetto — e contava i verbi elencati. Provava l'unico cammino che
+funzionava. Ora ogni tag scrive e rilegge una chiave in un db indicato per
+nome, esige il file su disco e pretende il catalogo inglese (e rifiuta i verbi
+italiani annunciati); provato al positivo e al negativo, coi due binari veri.
+
+Lezione doppia. (1) **Un gate che prova un cammino solo non e' un gate**: il
+cammino che conta e' quello che fa l'utente, e l'utente un nome di database lo
+passa sempre. (2) **Un rilascio e' un artefatto con una data**: trentasei
+commit dopo il tag, l'allegato non e' "un po' vecchio", e' un bug pubblicato —
+e un repo che si vanta di misurare tutto non puo' lasciare che il primo
+oggetto che il pubblico scarica sia l'unico non provato.
+
+---
+
 *Fine del registro fino al 10-12-2026. Le voci nuove entrano in italiano
 qua; il commit che ripara il bug lo dichiara in inglese in una riga.*
