@@ -6,12 +6,14 @@ sapere **cosa e' successo** e **dove e' finito quel commit**.
 
 ## Il fatto
 
-Trentasei commit avevano come autore e committer un indirizzo personale
-(`francesco.seragni@…`). Un indirizzo in un commit e' pubblico per sempre su un
+Trentasei commit avevano come autore e committer un indirizzo personale.
+Un indirizzo in un commit e' pubblico per sempre su un
 repo pubblico, e toglierlo dal file non serve a niente finche' resta nella
 storia: quindi e' stata riscritta la storia, sostituendo quell'indirizzo con il
 noreply di GitHub (`345765723+SeraFRA@users.noreply.github.com`, gia' usato da
-tutti gli altri commit).
+tutti gli altri commit). Il local-part dell'indirizzo vecchio non si scrive
+nemmeno qui, per la stessa ragione per cui e' stato riscritto: una stringa
+elisa ma riconoscibile e' una stringa.
 
 Conseguenza da conoscere prima di leggere qualsiasi altra cosa in questo repo:
 **ogni sha e' cambiato, tutti insieme, il 16-12-2026.** Un riferimento a un
