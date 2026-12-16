@@ -21,7 +21,7 @@ import sys
 import urllib.request
 from pathlib import Path
 
-VERSIONE = "0.1.2"
+VERSIONE = "0.1.3"
 
 BASE_RILASCI = ("https://github.com/SeraFRA/ddbb/releases/download/"
                 "v{versione}/{nome}")

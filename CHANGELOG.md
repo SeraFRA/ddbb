@@ -12,6 +12,16 @@ non due; il motore tiene al massimo 65536 chiavi vive (una memoria di
 lavoro, non un magazzino); la latenza e' per singola chiamata sul motore,
 mai quella di un LLM.
 
+## [0.1.3] - 2026-12-16
+
+- **The binary says the version it is.** 0.1.2 announced `0.1.1` on the wire:
+  `SERVER_VERSIONE` keeps its own copy of the number, next to a comment claiming
+  it is the same as `VERSION`, and nothing compared them. The Python client's
+  `doctor` found it ("server 0.1.1, client 0.1.2: two different versions on the
+  same wire") before any reader could. CI now refuses a push where `VERSION`,
+  `SERVER_VERSIONE` and the client's `VERSIONE` disagree. Same code as 0.1.2
+  otherwise: download this one.
+
 ## [0.1.2] - 2026-12-16
 
 - **The release opens a database by name.** 0.1.1 shipped a binary that could
