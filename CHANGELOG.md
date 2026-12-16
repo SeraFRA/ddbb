@@ -390,7 +390,7 @@ volte su 31. Il rimedio non e' un prompt migliore: e' togliere il salto.
   48/48 dei campioni. Cio' che `[S8]` non ha curato: il 3B passa ancora un
   argomento che il profilo small non accetta (`modo:"addestrata"`), 49 volte su
   126 chiamate — l'errore che insegna lo salva, ma il costo e' nei numeri.
-  Kernel `francescoseragni/ddbb-fase4`, pin `b024c67`, preflight a cinque
+  Kernel `francescoseragni/ddbb-fase4`, pin `71d70a6`, preflight a cinque
   anelli passata sul log.
 
 ### Changed

@@ -44,9 +44,14 @@ from collections import defaultdict
 DOMINI_AMMESSI = ("example.com", "example.net", "example.org", ".example",
                   "mistral.ai")
 
-#: quante righe di autore personale sono gia' nella history (6-12-2026).
-#: Non si azzera riscrivendo: si impedisce che cresca.
-COMMIT_PERSONALI_OK = 36
+#: quante righe di autore personale sono ammesse nella history: ZERO.
+#: Fino al 16-12-2026 erano 36 (`COMMIT_PERSONALI_OK` come "non crescere"), e
+#: il 16-12 la storia e' stata riscritta per toglierli: l'indirizzo personale
+#: non e' piu' in nessun commit, autore e committer sono il noreply di GitHub.
+#: Da qui in avanti il conto non e' un numero che si puo' alzare: se cresce,
+#: qualcuno ha committato con l'indirizzo vero, e la CI lo dice. Il racconto e
+#: la mappa dei vecchi sha stanno in `didattica/storia-riscritta.md`.
+COMMIT_PERSONALI_OK = 0
 
 #: gli indirizzi di servizio: non sono persone, non contano.
 #: l'indirizzo del bot di GitHub si COMPONE invece di scriverlo: il gate legge

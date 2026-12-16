@@ -250,7 +250,7 @@ italiane). La fase 8 misura due manopole nello stesso giro: il ponte che parla
 **inglese**, e un quinto braccio `ddbb-mini` con **un verbo solo** (`cerca`,
 che porta già il valore), per rispondere a [S10].
 
-`strumenti/bench/kaggle_fase8.py`, pin `73fbf7b`, risultati in
+`strumenti/bench/kaggle_fase8.py`, pin `24f7c5a`, risultati in
 `gbench-study/colab-risultati/fase8/`. 240 campioni per modello, modo `small`,
 `failed_requests` 0, errori-tool 0 (144 / 143 / 186 chiamate al motore).
 
@@ -352,7 +352,7 @@ seconda corsa con un seme diverso; la potenza chiedeva più task. La fase 9 fa
 le due cose in un giro: **seme 777, 120 task** (40 password, 40 rinnovi, 40
 contatti, `DDBB_TASK_PER_TIPO=40`), un solo modello, cinque bracci.
 
-`strumenti/bench/kaggle_fase9.py`, pin `02639ab`, risultati in
+`strumenti/bench/kaggle_fase9.py`, pin `6e6815b`, risultati in
 `gbench-study/colab-risultati/fase9/`. 600 generazioni, `failed_requests` 0,
 errori-tool 0.
 

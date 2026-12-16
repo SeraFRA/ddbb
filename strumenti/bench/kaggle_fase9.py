@@ -78,7 +78,7 @@ ZIP = LAVORO + "/risultati-fase9.zip"
 #: il commit SOTTO MISURA: contiene i cinque bracci del plugin E il banco che
 #: si allarga (DDBB_TASK_PER_TIPO). Non e' `main` di oggi, e' l'albero che la
 #: preflight verifica con git rev-parse prima di ogni corsa.
-COMMIT = "02639ab"
+COMMIT = "6e6815b"
 
 #: quanta storia portarsi dietro nel clone: il pin deve stare dentro.
 PROFONDITA = 80

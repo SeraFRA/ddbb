@@ -85,7 +85,7 @@ ZIP = LAVORO + "/risultati-fase4.zip"
 
 #: il commit SOTTO MISURA: contiene [S8]. Non e' `main` di oggi, e' l'albero
 #: che la preflight verifica con git rev-parse prima di ogni corsa.
-COMMIT = "b024c67"
+COMMIT = "71d70a6"
 
 #: quanta storia portarsi dietro nel clone: il pin deve stare dentro.
 PROFONDITA = 80
