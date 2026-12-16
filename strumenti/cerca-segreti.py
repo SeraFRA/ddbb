@@ -41,8 +41,16 @@ from collections import defaultdict
 #: riservato `.example` sono gli indirizzi finti per definizione (RFC 2606);
 #: `mistral.ai` e' l'indirizzo pubblico degli agenti, scritto nel trailer dei
 #: commit e in AGENTS.md, e non e' la casella di nessuno.
+#:
+#: `users.noreply.github.com` e' l'indirizzo che GitHub mette AL POSTO della
+#: casella di una persona: e' pubblico per costruzione e non identifica
+#: nessuno. Serve qui perche' `didattica/storia-riscritta.md` lo cita, e deve:
+#: racconta con quale indirizzo e' stato sostituito quello personale, e un
+#: documento che dice "un indirizzo di servizio" senza dire quale non e'
+#: verificabile. Ammetterlo non apre la porta alle email vere: il dominio
+#: `gmail.com` resta fuori, come il primo giro in CI ha appena ricordato.
 DOMINI_AMMESSI = ("example.com", "example.net", "example.org", ".example",
-                  "mistral.ai")
+                  "mistral.ai", "users.noreply.github.com")
 
 #: quante righe di autore personale sono ammesse nella history: ZERO.
 #: Fino al 16-12-2026 erano 36 (`COMMIT_PERSONALI_OK` come "non crescere"), e
