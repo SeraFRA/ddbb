@@ -577,8 +577,13 @@
 #define MCP_SPEC        "2025-06-18"
 #define SERVER_NOME     "motore-pdb"
 /* la versione del prodotto: la stessa di VERSION (una fonte sola per chi
- * guarda, e per il rilascio) */
-#define SERVER_VERSIONE "0.1.1"
+ * guarda, e per il rilascio). Il commento lo diceva e nessuno lo controllava:
+ * il binario della 0.1.2 annunciava 0.1.1, e l'ha scoperto il `doctor` del
+ * client ("server 0.1.1, client 0.1.2: two different versions on the same
+ * wire") prima che lo scoprisse un lettore. Ora `ci.yml` confronta questa
+ * riga con VERSION a ogni push: un derivato senza gate e' un derivato che
+ * invecchia — di nuovo. */
+#define SERVER_VERSIONE "0.1.2"
 
 #define CHIEDI_K_MAX        8   /* il TOPLIM del motore: dichiarato   */
 #define INTERVALLO_K_MAX   64  /* il cap del batch: token, non RAM   */
