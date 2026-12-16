@@ -131,15 +131,15 @@ names only, because in `small` every advertised word is a token per turn.
 # 1. the Python client (no dependencies): it finds, or downloads, the binary
 pip install ./python && python -m ddbb validate
 # 2. prebuilt binaries (no compiler), verified by SHA256 in the release assets
-#    Windows x86_64 -> ddbb-0.1.1-windows-x86_64.zip
-#    Linux x86_64   -> ddbb-0.1.1-linux-x86_64.tar.gz
-#    macOS arm64    -> ddbb-0.1.1-macos-arm64.tar.gz
+#    Windows x86_64 -> ddbb-0.1.2-windows-x86_64.zip
+#    Linux x86_64   -> ddbb-0.1.2-linux-x86_64.tar.gz
+#    macOS arm64    -> ddbb-0.1.2-macos-arm64.tar.gz
 # 3. from source: one binary, gcc and make
 make mcp_server
 ```
 
 `python -m ddbb download` fetches the right asset and checks it against
-`SHA256SUMS-0.1.1.txt`: no wheel carries a binary blob, because a blob nobody
+`SHA256SUMS-0.1.2.txt`: no wheel carries a binary blob, because a blob nobody
 recompiles is a blob that rots.
 
 ## The product

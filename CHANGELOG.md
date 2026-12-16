@@ -12,7 +12,27 @@ non due; il motore tiene al massimo 65536 chiavi vive (una memoria di
 lavoro, non un magazzino); la latenza e' per singola chiamata sul motore,
 mai quella di un LLM.
 
-## [Unreleased]
+## [0.1.2] - 2026-12-16
+
+- **The release opens a database by name.** 0.1.1 shipped a binary that could
+  not: `mcp_server nuovo.db` on a fresh path died with `[I11]` and left an
+  orphan `.lock`, because a missing path was not created (`e2a04bf`, fixed one
+  hour *after* the tag) and then 36 commits landed without a release being cut.
+  The release job now writes and reads back a key in a database passed by name,
+  requires the file on disk, and refuses an Italian catalog: the 0.1.1 binary
+  still announced `cerca, apri, ricorda`. Download 0.1.2, not 0.1.1.
+
+- **The benchmark's numbers are recomputed, not retyped.**
+  `strumenti/bench/verdetti/` holds one bit per task and arm for phases 3–9,
+  and `strumenti/bench/verdetti.py controlla` recomputes the accuracies, the
+  discordant pairs and the exact McNemar p from those bits and compares them
+  with `BENCHMARK.md`, in CI. It found two wrong pairs on its first run: the
+  `ddbb-mini` row carried `3 / 53` (that was the `ddbb` row one line up; the
+  data says `2 / 77`), and `prefill+tools` had its pair reversed. The claim that
+  a number in that file can be traced to its data was false while
+  `gbench-study/` was gitignored; it is true now. Also corrected: the prefetch
+  trace ring is 8 192 **bytes**, not requests; the binary is 132 KB, not the
+  115 KB of 0.1.0; the census section says which day it counts.
 
 - **One source for the wire vocabulary** (15-12). The names on the wire — verbs,
   arguments, payload keys — now live in `filo.h` (`FILO_V_*`, `FILO_A_*`,
@@ -48,8 +68,7 @@ mai quella di un LLM.
   fail, while the canonical value — in `serverInfo`, in `db_mode`, in `mode` —
   is the English one; the migration tables are in `docs/wire.md`. The same pass
   carried `docs/`, `README.md`, `BENCHMARK.md` and the Python client, whose
-  doctor now says `ok`/`warning`/`fault`. No version bump: the number stays
-  0.1.1.
+  doctor now says `ok`/`warning`/`fault`. No version bump for that pass alone.
 
 - **`ddbb doctor`: la diagnosi, con la soglia accanto** (10-12). Tre verdetti
   soli (`ok`, `attenzione`, `guasto`) e `exit 1` sui guasti, cosi' la CI puo'
