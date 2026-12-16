@@ -31,7 +31,7 @@ mai quella di un LLM.
   data says `2 / 77`), and `prefill+tools` had its pair reversed. The claim that
   a number in that file can be traced to its data was false while
   `gbench-study/` was gitignored; it is true now. Also corrected: the prefetch
-  trace ring is 8 192 **bytes**, not requests; the binary is 132 KB, not the
+  trace ring is 8 192 **bytes**, not requests; the binary is 136 KB, not the
   115 KB of 0.1.0; the census section says which day it counts.
 
 - **One source for the wire vocabulary** (15-12). The names on the wire — verbs,

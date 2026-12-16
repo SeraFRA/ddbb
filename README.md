@@ -8,7 +8,7 @@
 store where TTL is a contract, a write-ahead log inks every put, one owner holds
 the db, and an MCP layer turns it into tools an agent calls: fifteen verbs, or
 **three** when the model is small. Zero dependencies — C11 and libc, one binary,
-132 KB (the Linux build; `ldd` lists libc, libm and the loader, nothing else).
+136 KB (the Linux build of 0.1.2; `ldd` lists libc, libm and the loader, nothing else).
 
 The claim, in one line: **the context window is the expensive resource, so the
 memory decides what enters it — not the model.**
