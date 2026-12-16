@@ -175,9 +175,9 @@ that decides:
 |---|---|---|---|
 | full context (all 120 notes in the prompt) | 50.8% | 61/120 | **56 / 4**, p < 1e−5 |
 | `ddbb` — two verbs, the model asks | 73.3% | 88/120 | **31 / 6**, p = 0.00004 |
-| `ddbb-mini` — one verb | 31.7% | 38/120 | 3 / 53, p < 1e−5 |
+| `ddbb-mini` — one verb | 31.7% | 38/120 | **77 / 2**, p < 1e−5 |
 | **`prefill` — the pack, no tools** | **94.2%** | **113/120** | — |
-| `prefill+tools` — the pack and the verbs | 87.5% | 105/120 | 6 / 14, p = 0.115 |
+| `prefill+tools` — the pack and the verbs | 87.5% | 105/120 | 14 / 6, p = 0.115 |
 
 Every pair is the same question answered five ways, gold verified identical on
 120/120 tasks, and the counts are discordant pairs with their exact McNemar p —
@@ -259,9 +259,12 @@ common ones die. A prefetcher that injects the word "the" is not a prefetcher.
 ## 9. How we use it ourselves
 
 This repository was built in one continuous session of a coding agent whose
-working memory is ddbb: 17.9 days, 193 human turns, 3,307 tool calls. Numbers
-from the client's session journal and the engine's own `audit` /
-`prefetch_stat`, through
+working memory is ddbb: 17.9 days, 193 human turns, 3,307 tool calls — the
+journal **as it stood on 16 December 2026**, which is the day this section was
+written. The journal only grows, so re-running the census today prints larger
+numbers (5,627 calls and 327 turns a day later); the shape is the claim, not the
+absolute count. Numbers from the client's session journal and the engine's own
+`audit` / `prefetch_stat`, through
 [`strumenti/censimento-uso.py`](strumenti/censimento-uso.py) — run it
 yourself.
 
@@ -323,6 +326,12 @@ ls strumenti/bench/
 python strumenti/censimento-uso.py --aiuto
 ```
 
-The result files of the on-model runs are committed under
-`gbench-study/colab-risultati/faseN/`, with the pin of the commit that produced
-them, so a number in this file can be traced to a JSON and a commit.
+The per-question verdicts of the on-model runs are committed under
+`strumenti/bench/verdetti/faseN.json`: for every phase, every model and every
+task, one bit per arm — right or wrong — which is everything a number in this
+file is made of. `python strumenti/bench/verdetti.py controlla` recomputes the
+accuracies, the discordant pairs and their exact McNemar p from those bits and
+compares them with this file, and it runs in CI: a number here cannot drift away
+from its data. The raw runs (222 MB, more than ten times the repository) stay
+out of git; `verdetti.py estrai` rebuilds the extract from them, on a machine
+that has them.

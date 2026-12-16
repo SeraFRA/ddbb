@@ -74,7 +74,7 @@ tuning advice:
 | Value size | 4 MiB per JSON line | the wire reader; larger is a protocol error |
 | Gateway clients | 16 concurrent | `GATEWAY_CLIENTI_MAX`, loopback only |
 | Prefetch predictions per trace | 4 | `PREFETCH_PREDIZIONI_MAX` |
-| Prefetch trace ring | 8 192 requests | `PREFETCH_TRACCIA_MAX` |
+| Prefetch trace ring | 8 192 bytes of trace | `PREFETCH_TRACCIA_MAX` |
 | `small` value cap | 128 bytes | fixed by the layer, not a knob |
 | `search` confidence | strictly < 1.0 | 1.0 is the exact key's signature |
 
