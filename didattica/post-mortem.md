@@ -899,6 +899,24 @@ commit dopo il tag, l'allegato non e' "un po' vecchio", e' un bug pubblicato —
 e un repo che si vanta di misurare tutto non puo' lasciare che il primo
 oggetto che il pubblico scarica sia l'unico non provato.
 
+**Il binario che si chiamava 0.1.1 mentre era 0.1.2** — `3a2195d` (la release
+`v0.1.3`). `SERVER_VERSIONE`, in `mcp_server.c`, teneva una copia del numero di
+versione accanto a un commento che diceva «la stessa di `VERSION`, una fonte
+sola per chi guarda e per il rilascio». Il commento era vero come intenzione e
+falso come fatto: nessuno confrontava le due stringhe, e il binario allegato
+alla 0.1.2 annunciava `0.1.1` in `serverInfo`. Non l'ha visto nessuno dei gate
+che avevamo appena costruito — l'ha visto il `doctor` del nostro client, al
+primo giro di prova del "Try it": `[warning] version server 0.1.1, client
+0.1.2: two different versions on the same wire`.
+
+E' lo stesso schema del numero sbagliato in BENCHMARK.md e del commento
+«una fonte sola» accanto a una seconda copia: **una copia che nessuno
+confronta non e' una copia, e' un futuro disallineamento**. Ora `ci.yml` legge
+`VERSION`, `SERVER_VERSIONE` e la `VERSIONE` del client Python e rifiuta il
+push se non dicono lo stesso numero; e perche' il numero pubblicato sia quello
+giusto, la 0.1.3 esiste con dentro il numero onesto — stessa sostanza della
+0.1.2, nome vero.
+
 ---
 
 *Fine del registro fino al 10-12-2026. Le voci nuove entrano in italiano
