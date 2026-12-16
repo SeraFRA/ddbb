@@ -153,6 +153,50 @@ jobs:
             echo "ROTTO: il binario elenca $n verbi, sotto i 14 del contratto"
             exit 1
           fi
+          # il catalogo annunciato e' inglese dalla 0.2: un binario che annuncia
+          # ancora i verbi italiani e' un binario vecchio, e questo gate serve
+          # anche a scoprirlo (la v0.1.1 lo annunciava, e nessuno se ne accorse)
+          for v in put peek search open remember forget delete save advance audit metrics prefill judge range exists; do
+            echo "$out" | grep -q "\"name\":\"$v\"" || {
+              echo "ROTTO: il catalogo non annuncia '$v' (verbo inglese del contratto)"
+              exit 1
+            }
+          done
+          for v in cerca apri ricorda dimentica salva; do
+            if echo "$out" | grep -q "\"name\":\"$v\""; then
+              echo "ROTTO: il catalogo annuncia ancora il verbo italiano '$v'"
+              exit 1
+            fi
+          done
+
+      # IL GATE CHE MANCAVA (7-12). La v0.1.1 e' uscita con un binario che non
+      # apriva un db nuovo: `mcp_server nuovo.db` moriva con il messaggio [I11]
+      # ("memoria, file non leggibile") e lasciava un `nuovo.db.lock` orfano,
+      # perche' una path assente non veniva creata (riparato in e2a04bf, un'ora
+      # DOPO il tag). Nessun passo lo provava: qui sopra e sotto si lancia il
+      # binario SENZA argomenti, cioe' in RAM, che era l'unico cammino che
+      # funzionava. Chi scaricava il rilascio e seguiva il "Try it" del README
+      # si schiantava al primo comando che tocca il disco.
+      # Il db e' un argomento POSIZIONALE: mcp_stdio.c legge argv[1] (e argv[2]
+      # come tick), non un `--db`.
+      - name: il db con un nome, scritto e riletto
+        shell: bash
+        run: |
+          bin="$PWD/dist/bin/mcp_server-$VERSIONE-${{ matrix.sistema }}-${{ matrix.arch }}${{ matrix.ext }}"
+          dir="$RUNNER_TEMP/prova-db"
+          rm -rf "$dir"; mkdir -p "$dir"
+          cd "$dir"
+          printf '%s\n%s\n' \
+            '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"put","arguments":{"key":"prova/db","value":"vivo"}}}' \
+            '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get","arguments":{"key":"prova/db"}}}' \
+            > in.txt
+          "$bin" nuovo.db < in.txt > out.txt 2> err.txt || true
+          echo "--- filo"; cat out.txt
+          echo "--- stderr"; cat err.txt
+          grep -q 'written' out.txt || { echo "ROTTO: un db nuovo non risponde a put"; exit 1; }
+          grep -q 'vivo'       out.txt || { echo "ROTTO: un db nuovo non rilegge la chiave"; exit 1; }
+          test -f nuovo.db     || { echo "ROTTO: un db nuovo non e' nato su disco"; exit 1; }
+          ls -l
 
       - name: il gateway parte e resta vivo
         shell: bash
