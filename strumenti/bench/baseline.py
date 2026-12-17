@@ -225,18 +225,24 @@ BRACCI = [
 LARGHEZZE = (1, 3, 5)
 
 
-def esegui(entrate, task, larghezze) -> dict:
+def esegui(entrate, task, larghezze, bracci=None) -> dict:
     """La misura intera: {k: {braccio: {trovato: [0/1], byte: [int], voci: [int]}}}.
 
     Una sola funzione, cosi' il banco che stampa e l'estratto che si committa
     raccontano la stessa cosa (il difetto opposto — due letture che divergono —
     e' quello che ha reso bugiardo BENCHMARK.md una volta).
+
+    `bracci` esiste per il lettore SEMANTICO (`--semantica`): e' l'unico che
+    non si puo' ricalcolare in CI — chiede un modello da 87 MB — quindi si
+    aggiunge alla lista per quella corsa sola e NON diventa un braccio di
+    default. Il gate `--confronta` resta senza modelli.
     """
+    bracci = bracci or BRACCI
     domande = [t["domanda"] for t in task]
     esito = {}
     for k in larghezze:
         esito[k] = {}
-        for nome, funzione, _deve in BRACCI:
+        for nome, funzione, _deve in bracci:
             risultati, byte = funzione(entrate, domande, k)
             if len(risultati) != len(task):
                 raise SystemExit(
@@ -267,7 +273,7 @@ def riassunto(esito, k, nome) -> dict:
     }
 
 
-def estrai(esito, entrate, task, percorso) -> None:
+def estrai(esito, entrate, task, percorso, bracci=None) -> None:
     """L'estratto piccolo che si committa: il corpus, le domande, e i bit.
 
     Perche' anche il corpus: il grezzo di gBench non entra nel repo
@@ -290,7 +296,7 @@ def estrai(esito, entrate, task, percorso) -> None:
         "corpus": [[c, v] for c, v in entrate],
         "domande": [{"domanda": t["domanda"], "gold": t["gold"]} for t in task],
         "misure": {
-            str(k): {nome: esito[k][nome] for nome, _, _ in BRACCI}
+            str(k): {nome: esito[k][nome] for nome, _, _ in (bracci or BRACCI)}
             for k in esito
         },
     }
@@ -298,6 +304,46 @@ def estrai(esito, entrate, task, percorso) -> None:
         json.dump(dato, f, ensure_ascii=False, indent=1, sort_keys=True)
         f.write("\n")
     print(f"estratto: {percorso} ({os.path.getsize(percorso)} byte)")
+
+
+def estrai_semantica(esito, entrate, task, percorso) -> None:
+    """L'estratto del lettore SEMANTICO: le chiavi scelte, non i 384 numeri.
+
+    Perche' cosi'. Un vettore da 384 float e' 1,5 KB: 120 entry piu' 120
+    domande sono 360 KB di numeri che in CI nessuno puo' ricontrollare senza
+    il modello, e un estratto che non si puo' ricontrollare non e' un estratto,
+    e' un allegato. Qui si committano le SCELTE (le chiavi, in ordine) e i byte
+    di ognuna: dal corpus committato e dalle risposte giuste (`domande.gold`
+    di `baseline-120.json`) chiunque ricalcola recall e byte identici ai
+    nostri, senza scaricare niente. Il modello serve solo a RIFARE la classifica,
+    e chi lo vuole la rifa' con `--semantica`.
+    """
+    from semantica import DIMENSIONI, MODELLO, PARAMETRI, braccio_embedding
+
+    dato = {"modello": MODELLO, "dimensioni": DIMENSIONI,
+            "parametri": PARAMETRI, "task": len(task),
+            "entry": len(entrate), "larghezze": [int(k) for k in esito],
+            "misure": {}}
+    domande = [t["domanda"] for t in task]
+    for k in sorted(esito):
+        risultati, byte = braccio_embedding(entrate, domande, k)
+        dato["misure"][str(k)] = {
+            "trovato": esito[k]["embedding"]["trovato"],
+            "byte": byte,
+            "voci": esito[k]["embedding"]["voci"],
+            "scelte": [[c for c, _valore in scelte] for scelte in risultati],
+        }
+        m = riassunto(esito, k, "embedding")
+        dato["misure"][str(k)]["riassunto"] = {
+            "trovati": m["trovati"], "task": m["task"],
+            "byte_task": m["byte_task"],
+        }
+    os.makedirs(os.path.dirname(percorso), exist_ok=True)
+    with open(percorso, "w", encoding="utf-8") as f:
+        json.dump(dato, f, ensure_ascii=False, indent=1, sort_keys=True)
+        f.write(chr(10))          # il newline finale, come estrai()
+    print(f"estratto semantico: {percorso} "
+          f"({os.path.getsize(percorso)} byte)")
 
 
 def corpus_da_banco():
@@ -393,19 +439,42 @@ def main(argv=None) -> int:
                     help="corpus e domande dalla fixture del banco, alla taglia "
                          "di DDBB_TASK_PER_TIPO (per l'estratto delle fasi a "
                          "taglia maggiore: nessun grezzo che non esista)")
+    ap.add_argument("--semantica", action="store_true",
+                    help="aggiunge il lettore SEMANTICO (all-MiniLM-L6-v2, "
+                         "occorre transformers+torch: NON e' nel giro della CI)")
+    ap.add_argument("--estrai-semantica", action="store_true",
+                    help="con --semantica: scrive verdetti/semantica-N.json "
+                         "(le scelte, non i vettori)")
     ap.add_argument("--nome-estratto", default="baseline.json",
                     help="file scritto da --estrai dentro verdetti/ (default: "
                          "baseline.json, quello della fase 5)")
+    ap.add_argument("--nome-semantica", default="semantica-120.json",
+                    help="file scritto da --estrai-semantica dentro verdetti/ "
+                         "(default: semantica-120.json, la taglia della 12)")
     args = ap.parse_args(argv)
     if args.k < 1:
         raise SystemExit("ROSSO: --k deve essere almeno 1")
 
+    bracci = list(BRACCI)
+    if args.semantica:
+        from semantica import braccio_embedding      # noqa: E402 (lazy)
+        bracci.append(("embedding", braccio_embedding, True))
+
     percorso_estratto = os.path.join(
         os.path.dirname(os.path.abspath(__file__)), "verdetti",
         args.nome_estratto)
+    percorso_semantica = os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "verdetti",
+        args.nome_semantica)
     estratto = None
     if args.da_banco:
         entrate, task = corpus_da_banco()
+        if args.confronta:
+            # la taglia di oggi contro l'estratto della SUA taglia: con
+            # --nome-estratto baseline-120.json la CI ricontrolla la tabella
+            # a 120 fatti con il motore vero, senza nessun modello.
+            with open(percorso_estratto, encoding="utf-8") as f:
+                estratto = json.load(f)
     elif args.da_estratto:
         entrate, task, estratto = leggi_estratto(percorso_estratto)
     else:
@@ -428,11 +497,13 @@ def main(argv=None) -> int:
             print(f"     gold={t['gold']!r} domanda={t['domanda']!r}")
 
     esito = esegui(entrate, task,
-                   LARGHEZZE if (args.estrai or args.confronta) else (args.k,))
+                   LARGHEZZE if (args.estrai or args.confronta
+                                 or args.estrai_semantica) else (args.k,),
+                   bracci=bracci)
 
     # G2 — ogni braccio che deve rispondere, risponde.
     for k, per_braccio in esito.items():
-        for nome, _f, deve in BRACCI:
+        for nome, _f, deve in bracci:
             vuote = sum(1 for v in per_braccio[nome]["voci"] if v == 0)
             if vuote and deve:
                 errori += 1
@@ -452,7 +523,7 @@ def main(argv=None) -> int:
                   f"(soglia {len(task)}): nel corpus non ci sono tutte le risposte")
         # G4 — nessun braccio costa piu' del dump, su nessun task.
         for i, t in enumerate(task):
-            for nome, _f, _d in BRACCI[1:]:
+            for nome, _f, _d in bracci[1:]:
                 if esito[k][nome]["byte"][i] > esito[k]["dump"]["byte"][i]:
                     errori += 1
                     print(f"ROSSO [G4] {nome} (k={k}) costa piu' del dump sul "
@@ -462,7 +533,7 @@ def main(argv=None) -> int:
               f"{'  (la riga che si pubblica)' if k == 3 else ''}")
         print(f"{'braccio':<13} {'trovati':>9} {'byte/task':>10} "
               f"{'voci medie':>11} {'byte per trovato':>17}")
-        for nome, _f, _d in BRACCI:
+        for nome, _f, _d in bracci:
             m = riassunto(esito, k, nome)
             per_trovato = ("assente" if m["byte_per_trovato"] is None
                            else f"{m['byte_per_trovato']:.1f}")
@@ -475,7 +546,7 @@ def main(argv=None) -> int:
     for k in esito:
         dump = riassunto(esito, k, "dump")
         trovati = dump["trovati"]
-        for nome, _f, _d in BRACCI[1:]:
+        for nome, _f, _d in bracci[1:]:
             m = riassunto(esito, k, nome)
             if m["trovati"] == trovati and trovati:
                 risparmio = 100.0 * (1 - m["byte"] / dump["byte"])
@@ -484,7 +555,13 @@ def main(argv=None) -> int:
                       f"(risparmia il {risparmio:.0f}% dei byte del dump)")
 
     if args.estrai:
-        estrai(esito, entrate, task, percorso_estratto)
+        estrai(esito, entrate, task, percorso_estratto, bracci=bracci)
+
+    if args.estrai_semantica:
+        if not args.semantica:
+            raise SystemExit(
+                "ROSSO: --estrai-semantica ha senso solo con --semantica")
+        estrai_semantica(esito, entrate, task, percorso_semantica)
 
     if args.confronta:
         if estratto is None:

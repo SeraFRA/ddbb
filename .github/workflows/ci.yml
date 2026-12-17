@@ -117,6 +117,23 @@ jobs:
       - name: le chiavi con byte alti sono raggiungibili (5 chiavi, 6 verbi)
         run: DDBB_BIN=./mcp_server python strumenti/prova-utf8.py
 
+      # La tabella a 120 fatti (quella che si pubblica) ha il suo confronto:
+      # il corpus si rigenera dalla fixture del banco e le misure si rifanno
+      # col motore vero, byte per byte, contro l'estratto committato. Senza
+      # questo passo la tabella a 120 sarebbe un numero scritto a mano.
+      - name: il banco a 120 fatti e quello committato dicono la stessa cosa
+        run: |
+          DDBB_TASK_PER_TIPO=40 DDBB_MCP_BIN=./mcp_server \
+            python strumenti/bench/baseline.py \
+            --da-banco --confronta --nome-estratto baseline-120.json
+
+      # Il lettore SEMANTICO (embeddings) e' l'unico che la CI non puo'
+      # ricalcolare: chiede un modello da 87 MB. Il suo estratto committa le
+      # scelte, e questo gate ricava recall e byte dal corpus + dalle risposte
+      # giuste: se l'estratto non torna, la tabella non e' difendibile.
+      - name: il lettore semantico si ricontrolla senza modello
+        run: python strumenti/prova-semantica.py
+
       # Un segreto committato una volta e' pubblico per sempre: il gate guarda i
       # file tracciati E ogni blob della history, e non deve crescere il conto
       # dei commit firmati con un indirizzo personale.
