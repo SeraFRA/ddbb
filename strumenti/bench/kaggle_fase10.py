@@ -69,7 +69,7 @@ ZIP = LAVORO + "/risultati-fase10.zip"
 
 #: il commit SOTTO MISURA: quello che contiene il plugin a quattro bracci, i
 #: lettori condivisi (banco/lettori.py) e l'estratto committato.
-COMMIT = "d16fd3e"
+COMMIT = "92ef0cf"
 
 #: quanta storia portarsi dietro nel clone: il pin deve stare dentro.
 PROFONDITA = 60

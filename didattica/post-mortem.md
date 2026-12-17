@@ -1040,8 +1040,8 @@ porta vera.
 
 **La manopola che il modello piccolo non doveva avere (e il gate che la
 difendeva)** — trovata il 17-12 dalla fase 10, riparata in `mcp_server.c`
-(`tool_cerca`), gate allineato in `prove/demo_mcp.c` (`[M17]` e `[S8]`), commit
-`fix: in small the layer decides the values, not the model`.
+(`tool_cerca`), gate allineato in `prove/demo_mcp.c` (`[M17]` e `[S8]`), commit `92ef0cf` (*fix: in small the layer decides the values, not the
+model*).
 
 La fase 10 mette sullo stesso modello quattro lettori. Il braccio `ddbb` ha
 fatto **39,58%**, i due lettori lessicali **83,33%** e il contesto pieno
