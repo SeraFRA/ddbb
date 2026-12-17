@@ -226,6 +226,22 @@ Per l'AI che ci lavora e per l'umano che la guida. Nasce da dieci capitoli
   riscoprire ogni volta. Il gate è `[N]` in `prove/demo_motore.c`, e
   si prova al negativo in due modi (ignorando il calore; sacrificando
   le immortali).
+- **Il testimone passa al registro durevole** [I15] (0.2.x): una voce
+  effimera con almeno `MOTORE_SOGLIA_PROMOZIONE` tocchi (default 3) e
+  l'ultimo tocco entro `MOTORE_FINESTRA_PROMOZIONE` tick (default 4096)
+  diventa immortale (`ttl` 0) e l'evizione non la tocca più. È una
+  funzione PURA dei contatori, non un timer: cavalca `advance`, cioè
+  l'unico verbo in cui il chiamante dice che ora è, e chi non avanza non
+  promuove nulla — dichiarato, come il TTL. Un solo campo si scrive,
+  `ttl`, e si scrive da `scrivi_ttl()` perché il CRC del record lo copre
+  (scriverlo da solo fa sparire la chiave al primo `salva`: vedi il post
+  mortem del 17-12). Il formato non cambia, quindi la promossa si riapre
+  durevole. Il gate è `[O]`, e fa anche il giro su disco: un gate che
+  prova solo la RAM non prova il prodotto.
+- **La memoria non è una casella di testo**: prima di una `put` su una
+  chiave `in-corso/` si LEGGE. Il motore non tiene versioni, quindi una
+  lista sovrascritta non torna (successo il 17-12 su
+  `in-corso/prossima-sessione`).
 
 ## Replicare altrove
 

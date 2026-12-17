@@ -119,6 +119,9 @@
 #define FILO_K_TOUCHES      "touches"
 #define FILO_K_LAST         "last"
 #define FILO_K_EVICTED      "evicted"
+/* [I15] quante effimere sono salite al registro durevole: una
+ * politica si conta, e `advance` e` il momento in cui decide. */
+#define FILO_K_PROMOTED     "promoted"
 
 /* l'arena, per chi guarda da fuori [M19] */
 #define FILO_K_ARENA        "arena"

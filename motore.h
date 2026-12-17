@@ -125,7 +125,8 @@ uint32_t motore_tick_salvato(const motore_t *m);
  * non nascosto. Quando una put non trova spazio, il motore prima
  * compatta la spazzatura, poi sacrifica le voci EFFIMERE (ttl > 0) piu'
  * fredde, e solo se non ce ne sono torna MOTORE_ERR_PIENO. Le immortali
- * (ttl 0) non si toccano mai in silenzio: sono il registro durevole. */
+ * (ttl 0) non si toccano mai in silenzio: sono il registro durevole — e
+ * come ci si arriva, senza decidere a mano, lo dice [I15] qui sotto. */
 int      motore_tetto(motore_t *m, size_t byte);   /* < CAPACITA_MIN: rifiutato */
 uint64_t motore_evitte(const motore_t *m);         /* quante ne ha sacrificate  */
 
@@ -133,6 +134,46 @@ uint64_t motore_evitte(const motore_t *m);         /* quante ne ha sacrificate  
  * NULL), 0 = assente o morta. Una fonte sola: si legge dove vive. */
 uint32_t motore_calore(motore_t *m, const char *chiave, size_t klen,
                        uint32_t *tocchi, uint32_t *ultimo);
+
+/* ------------------------------------------------- [I15] la promozione
+ *
+ * IL TESTIMONE PASSA AL REGISTRO DUREVOLE. Il calore [I14] dice chi e'
+ * servito; la promozione e' la regola PURA che lo trasforma in
+ * appartenenza: una voce EFFIMERA (ttl > 0) che ha almeno `soglia`
+ * tocchi e l'ultimo tocco entro `finestra` tick diventa IMMORTALE
+ * (ttl := 0), cioe' entra nel registro durevole e da quel momento
+ * l'evizione [I14] non la tocca piu'.
+ *
+ * PERCHE' NON E' UN TIMER. L'orologio e' del chiamante [I8]: qui non si
+ * guarda mai il tempo da muro, e la finestra e' contata in TICK che il
+ * chiamante ha fatto avanzare. Chi non chiama `motore_avanza` non vede
+ * scadere nulla (dichiarato) e, per la stessa ragione, non vede
+ * promuovere nulla: la promozione e' una decisione del chiamante, non
+ * un processo che gira per conto suo.
+ *
+ * COSA NON FA, dichiarato in testa:
+ *  - non promuove i morti (la voce morta non ha registro: e' spazzatura);
+ *  - non tocca i byte: scrive SOLO il campo `ttl` dell'entry. Nessun
+ *    byte si sposta, nessun indice si ricostruisce, il bloom resta
+ *    quello che era (la chiave non e' cambiata);
+ *  - non retrocede nulla: una promozione non si annulla. Tornare
+ *    indietro e' una `delete` + `put`, e quella e' una decisione di chi
+ *    chiama, non una politica del motore;
+ *  - non inventa calore dopo un riavvio: il calore vive nella tabella
+ *    derivata e non su disco [I14], quindi dopo `motore_apri_da` la
+ *    regola riparte da zero e le promozioni si ri-guadagnano. La voce
+ *    promossa, invece, resta durevole: il `ttl` 0 va su disco come
+ *    qualunque altra immortale, e il FORMATO NON CAMBIA (una promossa e'
+ *    una PDB2 con ttl 0, che il formato porta da sempre).
+ *  - e' IDEMPOTENTE: la seconda chiamata di fila promuove zero, perche'
+ *    le promosse hanno gia' ttl 0.
+ *
+ * Ritorna quante voci ha promosso in questa chiamata; `motore_promosse`
+ * e' il totale da quando il motore e' vivo. Guasto irrisanabile dei
+ * derivati: zero promozioni e nessun conteggio inventato.
+ */
+size_t   motore_promuovi(motore_t *m, uint32_t soglia, uint32_t finestra);
+uint64_t motore_promosse(const motore_t *m);
 
 /* la domanda probabile: esatta -> 1 risposta a confidenza 1.0;
  * miss -> top-k semantico, ognuno col SUO valore [I6] */
@@ -214,6 +255,8 @@ typedef struct {
     size_t   bloom_m;           /* bit del bloom [I9]                    */
     uint64_t sonde_risparmiate; /* [I9] i negativi evitati               */
     uint64_t scadute_batch;     /* [I8] quante morti in un colpo solo    */
+    uint64_t promosse;          /* [I15] quante effimere sono salite al
+                                 * registro durevole                     */
     uint32_t tick;              /* l'orologio del CHIAMANTE [I8]         */
     int      guasto;            /* derivati stantii: l'arena e' integra  */
 } motore_metriche_t;

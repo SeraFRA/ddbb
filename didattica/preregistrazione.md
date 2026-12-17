@@ -416,3 +416,58 @@ sta**.
   dell'ancora dipende da quanto è pieno il contesto.
 - Un solo modello. 1,5B e 3B non sono stati rifatti a 120 task: costavano il
   triplo per confermare una direzione che avevano già (fase 8).
+
+
+---
+
+## Il contratto [I15] — la promozione, scritto prima della misura
+
+17 dicembre 2026. Il contratto sta in testa a `motore.h` **prima** del codice
+(la regola di casa); questa pagina, invece, e' stata scritta dopo il codice e
+**prima di qualunque misura**: e' onesto dirlo, perche' una previsione scritta
+col senno di poi non e' una previsione.
+
+### Cosa promette il motore, in una riga
+
+Una voce effimera che viene **servita** abbastanza e di recente diventa
+durevole, e l'evizione non la tocca piu'. Soglia e finestra sono due numeri del
+chiamante, contati in tick suoi: `MOTORE_SOGLIA_PROMOZIONE` (default 3 tocchi) e
+`MOTORE_FINESTRA_PROMOZIONE` (default 4096 tick). La regola cavalca `advance`:
+chi non muove l'orologio non promuove nulla, esattamente come per il TTL.
+
+### Le due previsioni, con la soglia attaccata
+
+**P15a — a byte pari, il pacco non peggiora.** Con lo stesso budget di byte
+iniettati per turno (K=3, la forma della prova conversazionale), il pacco
+pescato da un registro consolidato deve avere un `hit_rate` (`hit_free` +
+`hit_induced`) **non inferiore di piu' di 2 punti** a quello pescato dal
+registro piatto sulle stesse 48 domande della fase 5. Se il consolidamento
+peggiora il pacco, il calore e' memoria e CPU pagati per niente.
+
+**P15b — un agente che gira non sbatte piu' sul muro.** Con un carico
+realistico (2000 put per sessione, tetto dell'arena al minimo di 64 KB, il
+working set caldo entro 1/4 del tetto), dopo cinque cicli di riempimento i
+rifiuti `MOTORE_ERR_PIENO` devono essere **zero** e nessuna delle chiavi con
+almeno 3 tocchi deve essere stata sacrificata. Il numero di effimere fredde
+sacrificate, invece, **deve** essere maggiore di zero: se e' zero, la politica
+non e' passata di li' e la prova non ha misurato niente.
+
+### Cosa ci farebbe dire che la feature e' sbagliata
+
+- il pacco consolidato perde piu' di 2 punti di `hit_rate` a byte pari (P15a);
+- il muro arriva lo stesso, o cade una calda (P15b);
+- il costo per put al muro smette di essere O(1): la promozione e' una passata
+  O(voci) **quando la si chiede**, e se finisse dentro la put il banco
+  dell'arena grande lo vedrebbe subito — e sarebbe un rosso, non un numero da
+  commentare.
+
+Se una delle tre succede, si scrive qui e si tiene il registro piatto: *il
+calore e' memoria e CPU, e va pagato solo se compra qualcosa.*
+
+### Il limite dichiarato, che nessuna misura togliera'
+
+Il calore non va su disco [I14]: dopo un riavvio la regola riparte da zero. Un
+db riaperto non ricorda chi era caldo, quindi ri-guadagna le promozioni **una
+volta sola** per voce (le gia' promosse restano durevoli, perche' il loro `ttl`
+0 viaggia col file). Chi vuole il calore persistente sta chiedendo un'altra
+feature, con il suo costo in byte per voce e il suo formato — non questa.

@@ -1369,6 +1369,165 @@ static int autotest(void)
         }
     }
 
+    /* O: [I15] la promozione — il testimone passa al registro durevole.
+     *
+     * Quattro voci in un tetto minimo, tutte effimere tranne una:
+     *  - `calda`    sei tocchi, l'ultimo ADESSO           -> promossa;
+     *  - `vecchia`  sei tocchi, l'ultimo 2999 tick fa     -> NON promossa
+     *               (servita, ma fuori finestra: l'assenza vale freddo);
+     *  - `fredda`   un tocco solo                          -> NON promossa;
+     *  - `immortale` ttl 0, gia' durevole                  -> non conta.
+     * Poi: idempotenza, la promossa che sopravvive all'evizione [I14], e
+     * il giro su disco (`salva` + `apri_da`) che la ritrova con ttl 0 —
+     * il formato non e' cambiato, una promossa e' una PDB2 con ttl 0.
+     *
+     * I numeri sono esatti, non "almeno": quattro voci stanno sotto il
+     * campione della fame [I14], quindi qui non c'e' approssimazione. */
+    {
+        motore_t *g = motore_apri();
+        if (!g) {
+            printf("autotest FALLITO [O]: apri\n");
+            errori++;
+        } else {
+            if (motore_tetto(g, (size_t)1 << 16) != MOTORE_OK) {
+                printf("autotest FALLITO [O]: il tetto minimo e' rifiutato\n");
+                errori++;
+            }
+            motore_put(g, "reg/immortale", 13, "sempre", 6, 0);
+            motore_put(g, "reg/vecchia", 11, "servita ieri", 12, 4000);
+            for (int i = 0; i < 5; i++) {
+                uint32_t dl = 0;
+                motore_get(g, "reg/vecchia", 11, &dl);
+            }
+            motore_put(g, "reg/fredda", 10, "mai letta", 9, 4000);
+
+            motore_avanza(g, 3000);         /* il tempo passa: l'ultimo
+                                             * tocco della vecchia resta
+                                             * indietro di 2999 tick */
+            motore_put(g, "reg/calda", 9, "servitissima", 12, 4000);
+            for (int i = 0; i < 5; i++) {
+                uint32_t dl = 0;
+                motore_get(g, "reg/calda", 9, &dl);   /* 1 put + 5 get = 6 */
+            }
+
+            size_t salite = motore_promuovi(g, 5, 1000);
+            if (salite != 1) {
+                printf("autotest FALLITO [O]: promosse %zu, attesa 1 (la "
+                       "calda; la vecchia e' fuori finestra, la fredda sotto "
+                       "soglia)\n", salite);
+                errori++;
+            }
+            if (motore_promosse(g) != 1) {
+                printf("autotest FALLITO [O]: il contatore dice %llu, "
+                       "atteso 1\n",
+                       (unsigned long long)motore_promosse(g));
+                errori++;
+            }
+
+            motore_carta_t carta;
+            if (motore_carta(g, "reg/calda", 9, &carta) != MOTORE_OK ||
+                carta.stato != MOTORE_CARTA_VIVA || carta.ttl != 0) {
+                printf("autotest FALLITO [O]: la promossa non risulta "
+                       "durevole (ttl %u, stato %d)\n",
+                       carta.ttl, carta.stato);
+                errori++;
+            }
+            if (motore_carta(g, "reg/vecchia", 11, &carta) != MOTORE_OK ||
+                carta.ttl != 4000) {
+                printf("autotest FALLITO [O]: la vecchia e' stata promossa "
+                       "lo stesso (ttl %u)\n", carta.ttl);
+                errori++;
+            }
+            uint32_t morte = 12345;
+            if (motore_scadenza(g, "reg/calda", 9, &morte) != MOTORE_OK ||
+                morte != 0) {
+                printf("autotest FALLITO [O]: la promossa ha ancora una "
+                       "scadenza (%u)\n", morte);
+                errori++;
+            }
+
+            /* idempotenza: la seconda chiamata non inventa promozioni */
+            if (motore_promuovi(g, 5, 1000) != 0 || motore_promosse(g) != 1) {
+                printf("autotest FALLITO [O]: la promozione non e' "
+                       "idempotente\n");
+                errori++;
+            }
+
+            /* la promossa e' immortale: l'evizione [I14] non la tocca,
+             * nemmeno quando il muro arriva. Il riempimento e' di
+             * IMMORTALI (ttl 0), che nessuno puo' sacrificare: prima
+             * cadono le effimere fredde — cosi' si vede che la politica
+             * e' passata di li' — e quando non resta piu' niente da
+             * dare, il muro torna a dire PIENO, dichiarato. */
+            char k[40], v[80];
+            int finito_con_pieno = 0;
+            for (unsigned i = 1; i <= 4000 && !finito_con_pieno; i++) {
+                snprintf(k, sizeof k, "reg/peso-%04u", i);
+                memset(v, 'x', sizeof v);
+                if (motore_put(g, k, strlen(k), v, sizeof v, 0) != MOTORE_OK)
+                    finito_con_pieno = 1;
+            }
+            uint32_t dl2 = 0;
+            if (!motore_get(g, "reg/calda", 9, &dl2)) {
+                printf("autotest FALLITO [O]: la promossa e' stata "
+                       "sacrificata dal muro\n");
+                errori++;
+            }
+            if (motore_evitte(g) < 1) {
+                printf("autotest FALLITO [O]: nessuna effimera sacrificata, "
+                       "il muro non ha fatto il suo mestiere\n");
+                errori++;
+            }
+            if (!finito_con_pieno) {
+                printf("autotest FALLITO [O]: il muro non ha mai detto PIENO "
+                       "dopo 4000 put\n");
+                errori++;
+            }
+            size_t dichiarate = 0;
+            size_t vive = motore_audit(g, &dichiarate);
+            if (vive != dichiarate) {
+                printf("autotest FALLITO [O]: audit %zu vive contro %zu "
+                       "dichiarate dopo la promozione\n", vive, dichiarate);
+                errori++;
+            }
+
+            /* il giro su disco: il testimone viaggia col file, e il
+             * formato non e' cambiato */
+            remove("prova_promozione.db");
+            remove("prova_promozione.db.tmp");
+            if (motore_salva(g, "prova_promozione.db") != MOTORE_OK) {
+                printf("autotest FALLITO [O]: salva\n");
+                errori++;
+            } else {
+                size_t scartate = 0;
+                motore_t *rip = motore_apri_da("prova_promozione.db", 3000,
+                                               &scartate);
+                if (!rip) {
+                    printf("autotest FALLITO [O]: apri_da\n");
+                    errori++;
+                } else {
+                    motore_carta_t c2;
+                    if (motore_carta(rip, "reg/calda", 9, &c2) != MOTORE_OK ||
+                        c2.stato != MOTORE_CARTA_VIVA || c2.ttl != 0) {
+                        printf("autotest FALLITO [O]: la promossa non e' "
+                               "durevole dopo il riavvio (ttl %u, stato %d)\n",
+                               c2.ttl, c2.stato);
+                        errori++;
+                    }
+                    motore_chiudi(rip);
+                }
+                remove("prova_promozione.db");
+            }
+            if (!errori)
+                printf("autotest [O]: promozione = regola pura (calda "
+                       "salita, vecchia fuori finestra no, fredda sotto "
+                       "soglia no), idempotente, %llu promosse, e la "
+                       "promossa sopravvive a muro e riavvio: OK\n",
+                       (unsigned long long)motore_promosse(g));
+            motore_chiudi(g);
+        }
+    }
+
     if (errori)
         return errori;
     remove("prova_m.db");

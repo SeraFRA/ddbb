@@ -252,6 +252,11 @@ on: the names that teach are the ones the verb reads (`key`, `byte_max`,
 | `ordine` (`fino`, `recinto`) | `order` (`sorted_until`, `fence`) | `metrics` |
 | `guasto` | `fault` | `metrics` |
 | `modo_db` | `db_mode` | `search` |
+| `promosse` | `promoted` | `advance` (this call), `audit` (total) |
+
+`promoted` is **new in 0.2** and has no 0.1 spelling: nothing emitted it before
+[I15], so there is nothing to accept on input and nothing to migrate — a 0.1
+client sees one more key in two payloads and can ignore it.
 
 The values moved too. `encoding`'s `state` is `alive` / `absent` /
 `expired_unburied` (0.1: `viva` / `assente` / `scaduta_non_sepolta`), and its

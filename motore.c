@@ -240,6 +240,8 @@ struct motore {
      * prova il muro senza allocare 256 MB). */
     size_t   tetto;
     uint64_t evitte;
+    uint64_t promosse;       /* [I15] quante effimere sono salite al
+                              * registro durevole: il testimone, contato */
     size_t   cursore_fame;   /* [I14] dove riparte il campione: gira, cosi'
                               * nessuna zona dell'arena e' esente */
     uint32_t guasto;
@@ -249,6 +251,13 @@ struct motore {
 
 static uint32_t leggi_u32(const uint8_t *p) { uint32_t v; memcpy(&v, p, sizeof v); return v; }
 static void    scrivi_u32(uint8_t *p, uint32_t v) { memcpy(p, &v, sizeof v); }
+
+/* la guarigione dei derivati stantii e' definita piu' sotto; la
+ * promozione [I15] la chiama prima, perche' non si promuove una voce
+ * leggendone l'offset da una tabella che potrebbe non essere piu' la
+ * sua (chi invalida marca nello stesso istante, chi legge paga un
+ * controllo solo). Dichiarazione, non seconda verita'. */
+static int ripara(motore_t *m);
 
 static uint32_t mix32(uint32_t x)
 {
@@ -327,6 +336,27 @@ static uint32_t crc32_aggiorna(uint32_t s, const uint8_t *p, size_t n)
     for (size_t i = 0; i < n; i++)
         s = crc_tabella[(s ^ p[i]) & 0xFFu] ^ (s >> 8);
     return s;
+}
+
+/* CAMBIARE UN CAMPO DELL'ENTRY E' UN'OPERAZIONE SOLA: il CRC copre i
+ * primi venti byte (ttl compreso) piu' chiave e valore, quindi chi tocca
+ * il ttl deve rifare il conto nello stesso istante. Oggi lo fa solo la
+ * promozione [I15]; domani chiunque altro tocchi un campo lo fa da qui.
+ * Il perche' e' un bug vero, trovato dal gate [O] prima del commit:
+ * promuovere scrivendo solo il ttl lasciava il CRC di prima, e al
+ * riavvio il lettore [I5] si fermava sull'entry promossa come su un
+ * record corrotto — "ignoro 45 byte di coda". La voce spariva al primo
+ * `salva`, senza un errore da nessuna parte. */
+static void scrivi_ttl(uint8_t *data, size_t off, uint32_t ttl)
+{
+    uint8_t *e = data + off;
+    scrivi_u32(e + 12, ttl);
+    uint32_t kl = leggi_u32(e + 4);
+    uint32_t vl = leggi_u32(e + 8);
+    uint32_t s = crc32_inizio();
+    s = crc32_aggiorna(s, e, 20);
+    s = crc32_aggiorna(s, e + DIM_HEADER, (size_t)kl + vl);
+    scrivi_u32(e + 20, crc32_fine(s));
 }
 
 /* ------------------------------------- bigrammi posizionali (file 7) */
@@ -715,6 +745,68 @@ uint32_t motore_calore(motore_t *m, const char *chiave, size_t klen,
     return 1;
 }
 
+/* -------------------------------------------------- [I15] la promozione */
+
+/*
+ * LA REGOLA, IN UNA RIGA: effimera + servita abbastanza + servita di
+ * recente => durevole. Il resto e' contorno, e il contorno si dichiara.
+ *
+ * PERCHE' UNA PASSATA E NON UNA SCADENZA PIGRA. La promozione non e' una
+ * morte: non ha un istante in cui "succede da sola" nell'arena, perche'
+ * dipende da una POLICY (soglia e finestra) che il motore non ha il
+ * diritto di inventarsi. L'orologio e' del chiamante [I8]: chi sa che
+ * ora e' e quanto vale un tick e' lui. Quindi niente lavoro nel
+ * cammino caldo — la put e la get restano quelle di prima — e una
+ * passata O(voci) quando il chiamante lo chiede. Sul nostro db di
+ * lavoro sono 17 voci: costa niente. Su un milione si chiama ogni tanto,
+ * non a ogni put: e' la stessa scelta del campione della fame [I14].
+ *
+ * L'UNICA SCRITTURA E' `ttl`. La voce resta dove sta, con la sua firma,
+ * i suoi grammi, il suo bloom, il suo `nato`: cambia solo il registro di
+ * appartenenza. Percio' non c'e' niente da riallineare e niente che
+ * possa diventare una seconda verita' [I1]: chi legge la scadenza legge
+ * `ttl` dall'entry, e da adesso leggerà 0 = per sempre [I8].
+ *
+ * LA PRENOTAZIONE DELL'ANELLO. Ogni entry con ttl > 0 ha prenotato la
+ * sua morte in una cella della ruota [I8], e i nodi non si sganciano
+ * mai da soli: al fuoco si ri-valida sui BYTE. Una promossa non muore
+ * piu', quindi al fuoco il nodo si trova `ttl == 0` e si butta (vedi
+ * motore_avanza: "promossa, prenotazione scontata"). Se non lo facesse,
+ * ogni promozione lascerebbe un nodo morto nell'anello per sempre.
+ */
+size_t motore_promuovi(motore_t *m, uint32_t soglia, uint32_t finestra)
+{
+    if (!m || ripara(m) != MOTORE_OK)   /* derivati stantii: la voce a cui
+                                         * punteremmo non e' quella vera */
+        return 0;
+    if (soglia == 0)
+        soglia = 1;                     /* ogni voce nasce con un tocco:
+                                         * soglia 0 = "promuovi tutto", che
+                                         * e' una policy, non una scorciatoia */
+    size_t salite = 0;
+    for (size_t id = 0; id < m->n_voci; id++) {
+        if (m->voci[id].off1 == VOCE_MORTA)
+            continue;                   /* il morto non ha registro */
+        uint8_t *e = m->data + m->voci[id].off1 - 1;
+        if (leggi_u32(e + 12) == 0)
+            continue;                   /* gia' durevole: idempotenza */
+        if (m->voci[id].tocchi < soglia)
+            continue;
+        if ((uint32_t)(m->adesso - m->voci[id].ultimo) > finestra)
+            continue;                   /* servita, ma troppo tempo fa:
+                                         * l'assenza vale come freddo */
+        /* l'unico write: il registro. Passa da scrivi_ttl perche' il ttl
+         * e' dentro il CRC dell'entry: scriverlo a mano lascerebbe un
+         * checksum che non torna, e al riavvio la voce sparirebbe. */
+        scrivi_ttl(m->data, m->voci[id].off1 - 1, 0);
+        m->promosse++;
+        salite++;
+    }
+    return salite;
+}
+
+uint64_t motore_promosse(const motore_t *m) { return m ? m->promosse : 0; }
+
 static int assicura_voci(motore_t *m)
 {
     if (m->n_voci < m->capacita_voci)
@@ -997,6 +1089,8 @@ static motore_t *alloca_motore(size_t stima_voci)
     m->adesso = 0;
     m->tetto  = CAPACITA_MAX;      /* [I14] il muro, abbassabile dal banco */
     m->evitte = 0;
+    m->promosse = 0;               /* [I15] la promozione riparte da zero: il
+                                    * calore non va su disco [I14] */
     m->cursore_fame = 0;
     return m;
 
@@ -1245,6 +1339,15 @@ void motore_avanza(motore_t *m, uint32_t adesso)
                 uint32_t nato = leggi_u32(e + 16) & ~MORTA_BIT;
                 if (ttl != 0 && (uint32_t)(t - nato) >= ttl)
                     uccidi = butta = 1;       /* scade ORA, sul serio  */
+                else if (ttl == 0)
+                    butta = 1;                /* [I15] promossa: la
+                                               * prenotazione non ha piu'
+                                               * senso. Si sgancia il nodo
+                                               * e la voce NON si tocca:
+                                               * senza questo, ogni
+                                               * promozione lascerebbe un
+                                               * nodo morto nell'anello
+                                               * per sempre. */
             }
             if (uccidi) {
                 muore(m, id);                 /* l'unica morte [I3]    */
@@ -1859,6 +1962,7 @@ void motore_metriche(const motore_t *m, motore_metriche_t *out)
     out->bloom_m = m->bloom_m;
     out->sonde_risparmiate = m->sonde_risparmiate;
     out->scadute_batch = m->scadute_batch;
+    out->promosse = m->promosse;
     out->tick = m->adesso;
     out->guasto = m->guasto ? 1 : 0;
 }

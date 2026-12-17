@@ -1831,6 +1831,32 @@ static int tool_del(mcp_t *s, const jval_t *arg, jbuf_t *out)
     return 0;
 }
 
+/* [I15] le due manopole della promozione, lette ad ogni `advance` (non
+ * una volta per processo come il modo [M17]): qui non si cambia il
+ * catalogo sotto i piedi a nessuno, si cambia una POLICY di memoria, e il
+ * banco deve poterla muovere fra un turno e l'altro. Default: tre tocchi
+ * e un giro d'anello. Un valore che non e' un numero si ignora in
+ * silenzio? No: si tiene il default, e lo si dice su stderr, perche' un
+ * refuso in una variabile d'ambiente non deve diventare una politica
+ * muta. */
+#define PROMOZIONE_SOGLIA   3u
+#define PROMOZIONE_FINESTRA 4096u
+
+static uint32_t manopola_u32(const char *nome, uint32_t difetto)
+{
+    const char *t = getenv(nome);
+    if (!t || !*t)
+        return difetto;
+    char *fine = NULL;
+    unsigned long v = strtoul(t, &fine, 10);
+    if (!fine || *fine != 0 || v > 4294967295ul) {
+        fprintf(stderr, "[mcp] %s=\"%s\" non e' un intero: tengo il default"
+                        " %u\n", nome, t, difetto);
+        return difetto;
+    }
+    return (uint32_t)v;
+}
+
 static int tool_avanza(mcp_t *s, const jval_t *arg, jbuf_t *out)
 {
     double td = 0;
@@ -1838,8 +1864,19 @@ static int tool_avanza(mcp_t *s, const jval_t *arg, jbuf_t *out)
                    0.0, 4294967295.0, 1, 0.0, &td) != 0)
         return 1;
     motore_avanza(s->mo, (uint32_t)td);   /* l'orologio e' tuo [M6][I8] */
+    /* [I15] e chi muove l'orologio e' l'unico che puo' dire chi e' stato
+     * servito abbastanza di recente: la promozione cavalca `advance` e
+     * non ha un timer suo. Chi non avanza non promuove — dichiarato,
+     * come per il TTL. */
+    size_t salite = motore_promuovi(s->mo,
+                                    manopola_u32("MOTORE_SOGLIA_PROMOZIONE",
+                                                 PROMOZIONE_SOGLIA),
+                                    manopola_u32("MOTORE_FINESTRA_PROMOZIONE",
+                                                 PROMOZIONE_FINESTRA));
     JBUF_LIT(out, "{\"now\":");
     jbuf_num(out, (double)motore_adesso(s->mo));
+    JBUF_LIT(out, ",\"" FILO_K_PROMOTED "\":");
+    jbuf_num(out, (double)salite);
     JBUF_LIT(out, "}");
     return 0;
 }
@@ -1862,6 +1899,10 @@ static int tool_audit(mcp_t *s, const jval_t *arg, jbuf_t *out)
      * muro dell'arena e' una politica, e una politica si conta */
     JBUF_LIT(out, ",\"" FILO_K_EVICTED "\":");
     jbuf_num(out, (double)motore_evitte(s->mo));
+    /* [I15] il testimone: quante effimere sono salite al registro
+     * durevole da quando il processo e' vivo */
+    JBUF_LIT(out, ",\"" FILO_K_PROMOTED "\":");
+    jbuf_num(out, (double)motore_promosse(s->mo));
     JBUF_LIT(out, "}");
     return 0;
 }

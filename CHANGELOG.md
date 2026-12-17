@@ -17,6 +17,22 @@ mai quella di un LLM.
 
 ## [Unreleased]
 
+- **The witness passes to the durable register** (promotion, `[I15]`). Heat
+  said who is being served; now being served buys permanence: an ephemeral key
+  with at least `MOTORE_SOGLIA_PROMOZIONE` touches (default 3) whose last touch
+  is within `MOTORE_FINESTRA_PROMOZIONE` ticks (default 4096) becomes immortal
+  (`ttl` 0), so eviction can no longer take it. It is a pure function of the
+  counters, not a timer: it rides on `advance`, the one verb in which the caller
+  states what time it is, and a caller who never advances never promotes
+  anything — declared, like the TTL. One field is written, `ttl`, through the
+  single function that recomputes the record CRC-32 (writing it alone made the
+  key vanish at the first save: the `[O]` gate caught it before this commit).
+  The format does not change — a promoted key is a PDB2 entry with `ttl` 0 — so
+  it reopens as durable, while the heat that earned it stays in RAM. `advance`
+  answers `promoted` for the call, `audit` the running total. Gate `[O]`:
+  1 promoted (hot, recent), 0 for served-but-stale and for cold, idempotent, and
+  the promoted key survives a fill up to `MOTORE_ERR_PIENO` and a `save` +
+  reopen.
 - **The small catalog no longer announces what it refuses.** In `small` the
   schema of `search` advertised `with_values` while the server refused it: the
   0.5B model took it from the schema, sent it in **22 samples out of 48** of

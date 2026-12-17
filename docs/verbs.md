@@ -253,18 +253,26 @@ set, counted) and reclaimed at the next compaction.
 ### `advance`
 
 Moves the engine's clock to the **absolute** tick `now` and expires entries in
-batch; answers `{"now":N}`. There is no wall clock inside ddbb: nothing ages
-unless the caller moves the clock, which is why TTL behaviour is testable.
-20 000 expiries in one tick cost 0.1 ms.
+batch; answers `{"now":N,"promoted":K}`. There is no wall clock inside ddbb:
+nothing ages unless the caller moves the clock, which is why TTL behaviour is
+testable. 20 000 expiries in one tick cost 0.1 ms.
+
+`promoted` is how many ephemeral keys this same call moved into the durable
+register [I15]: an entry touched at least `MOTORE_SOGLIA_PROMOZIONE` times
+(default 3) whose last touch is within `MOTORE_FINESTRA_PROMOZIONE` ticks
+(default 4096) becomes immortal. Moving the clock is the only moment in which
+somebody states what time it is, so the policy rides on it — and a caller who
+never calls `advance` never promotes anything, exactly like the TTL.
 
 ### `audit`
 
 Contract self-check: counts live entries by walking the arena and compares them
-with the internal counter. `{"live":N,"declared":N,"coherent":true,"evicted":N}`;
+with the internal counter. `{"live":N,"declared":N,"coherent":true,"evicted":N,"promoted":N}`;
 `coherent: false` means the contract is broken and the data should not be
 trusted. `evicted` is how many ephemeral entries the ceiling policy has
-sacrificed since this process started [I14]. O(arena) — a looking verb, not a
-loop verb.
+sacrificed since this process started [I14], and `promoted` how many it has
+moved into the durable register [I15]. O(arena) — a looking verb, not a loop
+verb.
 
 ### `save`
 

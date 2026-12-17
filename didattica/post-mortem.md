@@ -1145,5 +1145,34 @@ lo manda; cio' che il profilo non ha, il catalogo non lo deve nominare.*
 
 ---
 
+**Il ttl scritto senza il CRC** — la promozione [I15], gate `[O]`, 17-12-2026
+(non committato: il gate l'ha fermato prima). La promozione fa una cosa sola:
+porta il `ttl` di una voce a 0. L'ho scritta cosi', con un `scrivi_u32` sul
+campo, ed era sbagliata in un modo che nessuno dei gate gia' esistenti poteva
+vedere — `motore_demo` verde, i contratti del motore tutti rispettati, la
+promozione che rispondeva i numeri giusti. Il guasto si e' visto solo perche'
+il gate `[O]` che stavo scrivendo faceva il giro completo `salva` + `apri_da`:
+in ricarica il lettore si fermava con *"validazione ferma a offset 133 (di
+178): ignoro 45 byte di coda"* — 45 byte, esattamente l'entry promossa. Il
+CRC-32 del record copre i primi venti byte dell'header (ttl compreso) piu'
+chiave e valore: cambiare `ttl` senza rifare il conto lascia un checksum che
+non torna, e per il lettore [I5] quel record e' **corrotto**. La voce non
+spariva subito: spariva al primo `salva`, senza un errore da nessuna parte.
+Fix: una funzione sola, `scrivi_ttl()`, che scrive il campo e rifa' il CRC nello
+stesso istante — domani chi tocca un altro campo ci passa da li'. Lezione
+doppia: (1) un campo dentro un checksum non si scrive da solo, e il compilatore
+non lo sa; (2) un gate che prova solo la RAM non prova il prodotto — il giro su
+disco deve stare **nello stesso** gate, o il bug arriva al rilascio vestito da
+feature.
+
+**La `put` che non aveva letto** — 17-12-2026. Chiesto "segnati la roba della
+scala e della pulizia", ho salvato le note giuste e poi, per riordinare, ho
+scritto `in-corso/prossima-sessione` **senza leggerla prima**: dentro c'era la
+lista dei tre punti che ci eravamo dati, e una `put` sopra non lascia storia —
+il motore non tiene versioni, quindi quel testo non e' recuperabile. Non e' un
+bug del motore: e' il contratto della memoria (dentro va cio' che non e' ancora
+nel repo) usato come una casella di testo. La regola che ne esce e' una riga
+sola, ed e' in AGENTS.md: si legge, poi si scrive.
+
 *Fine del registro fino al 17-12-2026. Le voci nuove entrano in italiano
 qua; il commit che ripara il bug lo dichiara in inglese in una riga, col suo sha nel registro.*

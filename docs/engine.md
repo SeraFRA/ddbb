@@ -181,6 +181,69 @@ outlives the hot one; sacrifice immortals → three assertions red).
 `encoding` reports the heat of a key (`touches`, `last`) and `audit` reports
 how many entries the policy has evicted since the process started (`evicted`).
 
+## The witness passes: promotion [I15]
+
+Heat says who is being *served*. Promotion is the rule that turns being served
+into *belonging*: an ephemeral entry (`ttl > 0`) with at least `soglia` touches
+whose last touch is within `finestra` ticks becomes immortal (`ttl := 0`), i.e.
+it moves into the durable register, and from then on eviction [I14] never
+touches it.
+
+It is deliberately **not a timer**. The clock belongs to the caller [I8]: the
+engine never looks at wall time, and the window is counted in ticks the caller
+has advanced. Promotion therefore rides on `advance`, the one verb in which
+somebody states what time it is:
+
+```
+MOTORE_SOGLIA_PROMOZIONE    default 3      touches needed
+MOTORE_FINESTRA_PROMOZIONE  default 4096   ticks of recency (one wheel turn)
+```
+
+The consequence is stated up front, like the TTL's: **a caller who never
+advances never promotes anything**. Movement of the clock and the policy that
+depends on it live in the same place and have the same owner.
+
+What promotion writes is exactly one field, `ttl`, and it writes it through the
+single function that also recomputes the record's CRC-32 — because the checksum
+covers the first twenty bytes, `ttl` included. Writing the field alone leaves a
+checksum that no longer matches, and the reloader [I5] then stops on that record
+as if it were torn: *the promoted key silently disappears at the first save*.
+This is not hypothetical; the `[O]` gate caught it before the commit, and the
+story is in `didattica/post-mortem.md`. Nothing else moves: no byte shifts, no
+index is rebuilt, the Bloom filter stays valid because the key did not change.
+
+Two consequences worth reading twice:
+
+- **the format does not change.** A promoted key is a PDB2 entry with `ttl` 0,
+  which the format has always carried. A promoted key reopens as durable, and
+  the promotion survives a restart even though the heat that earned it does not
+  (heat is volatile, [I14]): after a restart the *rule* starts from zero, while
+  the *result* stays.
+- **it is one-way, and idempotent.** There is no demotion: going back means
+  `delete` + `put`, a decision for the caller, not a policy of the engine.
+  Calling it twice in a row promotes zero the second time.
+
+The timing wheel needs one adjustment for this: an entry with `ttl > 0` has
+booked its death in a wheel cell, and nodes are never unhooked by themselves.
+When the cell fires and finds `ttl == 0`, it now drops the node (the appointment
+is moot) **without touching the entry**. Otherwise every promotion would leave a
+dead node in the ring forever.
+
+The gate `[O]` in `prove/demo_motore.c` pins the contract with exact numbers on
+a 64 KB ceiling: four entries, six touches for the hot one (promoted), six
+touches for the one last served 2999 ticks ago (not promoted — served, but
+outside the window), one touch for the cold one (not promoted), `ttl` 0 for the
+immortal (not counted). Then: the counter says 1, a second call promotes 0, the
+promoted key survives a fill up to `MOTORE_ERR_PIENO`, and `save` + reopen finds
+it with `ttl` 0. `advance` reports how many it promoted (`promoted`), `audit`
+reports the running total.
+
+What it buys is the failure the working memory had in real use: an agent running
+for weeks fills 65 536 keys, and the notes it keeps *using* are the ones that
+stay ephemeral forever — served constantly, and still candidates for eviction
+under pressure. With promotion they stop being candidates: the ceiling stops
+being a wall for them, and what dies is the cold ephemeral garbage.
+
 ## The audit, and what it costs
 
 `motore_audit` counts live entries by walking the arena and compares that
