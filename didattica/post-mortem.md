@@ -1229,5 +1229,27 @@ della coda — escono tutte e cinque a confidenza `1.0`. La disciplina non e'
 "fidarsi del gate": e' **cambiare una cosa sola per volta**, anche quando il
 risultato che si vuole e' quello che l'altro ti ha promesso.
 
+**La corsa che non e' partita** — fase 12, 17-12-2026, `baseline-120.json`. La
+corsa notturna a taglia maggiore (120 fatti, 600 generazioni, una T4) e' morta
+dopo 4 minuti, prima di toccare la GPU, con una riga sola:
+
+    PREFLIGHT FALLITO: il corpus di questa corsa NON e' quello dell'estratto
+    committato (prima differenza all'indice 70). Fuori: 120 fatti,
+    estratto: 100.
+
+Era colpa mia, ed era esattamente il difetto che il repo chiama "un numero
+scritto a mano e' un derivato senza gate": ho alzato `TASK_PER_TIPO` a 40 senza
+rigenerare l'estratto, che era quello dei 100 fatti della fase 5. La preflight
+ha fatto il suo mestiere — fermare una misura i cui byte di riferimento non
+sono i byte di quella corsa — e il prezzo e' stato quattro minuti di CPU
+invece di trenta ore di GPU spese a produrre una tabella che nessuno avrebbe
+potuto difendere. La riparazione non e' una copia a mano da 100 a 120:
+`baseline.py` ha un modo nuovo, `--da-banco`, che prende corpus e domande dalla
+**stessa** fixture che li genera sul server (`banco/ddbb_memory.py` con lo
+stesso `SEME`) e misura i numeri con `esegui`. Il file che ne esce
+(`verdetti/baseline-120.json`, 73 KB) e' un derivato rifacibile in un comando,
+e il suo giro locale dice: dump 5106 byte/task, bm25 e fts5 113, ddbb-termini
+44 con 120/120 di recall a k=3.
+
 *Fine del registro fino al 17-12-2026. Le voci nuove entrano in italiano
 qua; il commit che ripara il bug lo dichiara in inglese in una riga, col suo sha nel registro.*

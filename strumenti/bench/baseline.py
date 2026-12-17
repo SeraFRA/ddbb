@@ -56,6 +56,9 @@ Uso:
     python strumenti/bench/baseline.py                    # fase 5, k=3
     python strumenti/bench/baseline.py --k 5
     python strumenti/bench/baseline.py --risultati <dir>
+    python strumenti/bench/baseline.py --da-estratto --confronta   # la CI
+    DDBB_TASK_PER_TIPO=40 python strumenti/bench/baseline.py \
+        --da-banco --estrai --nome-estratto baseline-120.json      # fase 12
 """
 
 from __future__ import annotations
@@ -64,6 +67,7 @@ import argparse
 import glob
 import json
 import os
+import random
 import sys
 import tempfile
 
@@ -296,6 +300,32 @@ def estrai(esito, entrate, task, percorso) -> None:
     print(f"estratto: {percorso} ({os.path.getsize(percorso)} byte)")
 
 
+def corpus_da_banco():
+    """(entrate, task) dalla FIXTURE del banco, alla taglia chiesta ADESSO.
+
+    Perche' esiste. `leggi_corpus_e_task` prende il corpus dal messaggio del
+    braccio `context-full` di una corsa gia' fatta: e' il modo giusto per non
+    misurare un corpus inventato, ma lega l'estratto alla PRIMA corsa che lo ha
+    prodotto. Quando la taglia cambia (`DDBB_TASK_PER_TIPO=40` -> 120 fatti)
+    quella corsa non esiste ancora, e la preflight della fase 12 — che
+    confronta il corpus della fixture con quello committato — si ferma, come
+    deve: i byte della tabella offline non sarebbero quelli letti la'.
+
+    Qui il corpus e le domande vengono dalla stessa funzione che li genera sul
+    server (`banco/ddbb_memory.py`: `_genera_fatti` + `_genera_task` con lo
+    stesso `SEME`), quindi un estratto a 120 e' un DERIVATO, non una copia a
+    mano; i numeri (`misure`) sono misurati da `esegui`, non scritti.
+    """
+    sys.path.insert(0, os.path.join(RADICE, "banco"))
+    import ddbb_memory as fixture          # noqa: E402  (dopo sys.path)
+
+    fatti = fixture._genera_fatti()
+    rng = random.Random(fixture.SEME)
+    task = [{"domanda": t["q"], "gold": t["gold"]}
+            for t in fixture._genera_task(fatti, rng)]
+    return [(k, v) for k, v in fatti], task
+
+
 def leggi_estratto(percorso):
     """(entrate, task, estratto) dal file committato: nessun grezzo, nessuna GPU."""
     if not os.path.isfile(percorso):
@@ -359,14 +389,24 @@ def main(argv=None) -> int:
     ap.add_argument("--confronta", action="store_true",
                     help="con --da-estratto: la misura di oggi deve coincidere "
                          "col committato, byte per byte")
+    ap.add_argument("--da-banco", action="store_true",
+                    help="corpus e domande dalla fixture del banco, alla taglia "
+                         "di DDBB_TASK_PER_TIPO (per l'estratto delle fasi a "
+                         "taglia maggiore: nessun grezzo che non esista)")
+    ap.add_argument("--nome-estratto", default="baseline.json",
+                    help="file scritto da --estrai dentro verdetti/ (default: "
+                         "baseline.json, quello della fase 5)")
     args = ap.parse_args(argv)
     if args.k < 1:
         raise SystemExit("ROSSO: --k deve essere almeno 1")
 
     percorso_estratto = os.path.join(
-        os.path.dirname(os.path.abspath(__file__)), "verdetti", "baseline.json")
+        os.path.dirname(os.path.abspath(__file__)), "verdetti",
+        args.nome_estratto)
     estratto = None
-    if args.da_estratto:
+    if args.da_banco:
+        entrate, task = corpus_da_banco()
+    elif args.da_estratto:
         entrate, task, estratto = leggi_estratto(percorso_estratto)
     else:
         entrate, task = leggi_corpus_e_task(args.risultati)

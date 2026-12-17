@@ -36,10 +36,15 @@
 # COSA SI DICHIARA PRIMA (e non si aggiusta dopo)
 #   - K = 3, lo stesso del banco offline. Con K=3 BM25 porta la verita' in 48/48
 #     domande del corpus di fase 5: il braccio non e' sabotato.
-#   - il corpus di questa corsa E' quello dell'estratto committato
-#     (strumenti/bench/verdetti/baseline.json): la preflight lo verifica riga
-#     per riga, altrimenti i byte della tabella non sarebbero quelli di questa
-#     corsa e il confronto fra i due banchi sarebbe un'illusione.
+#   - il corpus di questa corsa E' quello dell'estratto committato della
+#     TAGLIA DI QUESTA CORSA (strumenti/bench/verdetti/baseline-120.json,
+#     120 fatti e 120 domande, generato da `baseline.py --da-banco --estrai`
+#     con DDBB_TASK_PER_TIPO=40): la preflight lo verifica riga per riga,
+#     altrimenti i byte della tabella non sarebbero quelli di questa corsa e
+#     il confronto fra i due banchi sarebbe un'illusione. L'estratto della
+#     fase 5 (baseline.json, 100 fatti / 48 domande) resta quello della CI: non
+#     si sovrascrive, perche' un estratto che cambia sotto i piedi non e' una
+#     fonte.
 #   - un modello solo (0.5B): la GPU si spende dove il confronto morde.
 #   - il righello e' banco/righello.py, quello di sempre (date in ogni grafia).
 #
@@ -87,7 +92,12 @@ LAVORO = os.environ.get("DDBB_LAVORO", "/kaggle/working")
 REPO = os.environ.get("DDBB_REPO", LAVORO + "/ddbb")
 BINARIO = os.environ.get("DDBB_MCP_BIN", REPO + "/mcp_server")
 PLUGIN = os.environ.get("DDBB_PLUGIN", REPO + "/banco/ddbb_baseline.py")
-ESTRATTO = REPO + "/strumenti/bench/verdetti/baseline.json"
+#: l'estratto della TAGLIA di questa corsa (120 fatti, 120 domande): generato
+#: da `baseline.py --da-banco --estrai --nome-estratto baseline-120.json` con
+#: DDBB_TASK_PER_TIPO=40, cioe' dalla stessa fixture e dallo stesso motore.
+#: Il primo tentativo puntava a `baseline.json` (100 fatti): la preflight si e'
+#: fermata dicendo "Fuori: 120 fatti, estratto: 100", ed era il suo mestiere.
+ESTRATTO = REPO + "/strumenti/bench/verdetti/baseline-120.json"
 RISULTATI = LAVORO + "/results-fase12"
 ZIP = LAVORO + "/risultati-fase12.zip"
 
@@ -402,7 +412,6 @@ def fase_assoc(base_url, nome):
     from righello import corretto_con_date
 
     fatti = scena_mod.fatti()
-    note = "\n".join(_nota(f["chiave"], f["valore"]) for f in fatti)
     print(f"[P13] {len(scena_mod.SCENE)} scene x 3 bracci, {len(fatti)} note",
           flush=True)
 
