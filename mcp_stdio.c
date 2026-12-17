@@ -8,7 +8,8 @@
  *
  * Uso: mcp_server [file.db [tick_iniziale]]
  *   senza argomenti: motore vuoto, orologio a 0 [I8]
- *   con file.db:     caricato col validatore PDB1 [I10], scartate
+ *   con file.db:     caricato col validatore PDB1/PDB2 [I10], il clock del file [I13]
+ *                    non si torna indietro, scartate
  *                    dichiarate su stderr [I5]
  *
  * Il MODO del db (deterministico | addestrata | small, [S7]) si sceglie

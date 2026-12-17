@@ -136,7 +136,7 @@ int main(void)
            " custode ====\n\n");
 
     /* il terreno: una sessione morta pianta una voce e salva, cosi'
-     * il db esiste in forma PDB1 [I10] */
+     * il db esiste in forma PDB2 [I10] */
     {
         mcp_t *seme = mcp_apri(NULL, 1, NULL);
         if (!seme) {

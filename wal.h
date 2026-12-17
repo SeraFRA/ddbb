@@ -43,8 +43,9 @@
  *       costruzione) PRIMA della put. Limite dichiarato: se il
  *       chiamante carica lo snapshot a un tick SOPRA i record del
  *       WAL, le TTL replayate si allungano (nato troppo tardo) —
- *       il tick dentro il file PDB1 e' formato v2, e sta in
- *       obitorio.
+ *       e il tick dentro il file, che c'e' dal formato v2 [I13],
+ *       toglie l'indovinello: chi ricarica parte dal tick dello
+ *       snapshot invece di sceglierne uno a caso.
  *  [W5] SI TAGLIA DOPO LO SNAPSHOT, MAI PRIMA. Il taglio azzera il
  *       log a ogni salva: il WAL vive solo fra due snapshot. Un
  *       crash fra snapshot e taglio ri-applica l'ultimo batch

@@ -47,6 +47,19 @@
  *  [I10] IL DISCO E' QUELLO DEL DECIMO. Stesso MAGIA PDB1, stessa
  *       versione, stesso validatore: i file scritti dal decimo e dal
  *       motore si leggono a vicenda per costruzione.
+ *  [I13] IL TEMPO VA A DISCO CON I DATI. Il formato v2 (PDB2) porta
+ *       nell'header il tick a cui lo snapshot e' stato scritto, e
+ *       riaprendo il motore l'orologio non torna indietro: parte dal
+ *       piu' avanzato fra il tick chiesto dal chiamante e quello del
+ *       file. I due numeri sono tutti e due del chiamante [I8] —
+ *       nessun orologio da muro entra nella decisione — ma un file
+ *       che dichiara 500 aperto a 1 avrebbe le voci "nate nel futuro"
+ *       e `adesso - nato` in wrap: le vive morirebbero al
+ *       caricamento. E' la ragione per cui il formato esiste.
+ *       FALLIMENTO: un PDB1 resta leggibile (si apre col clock del
+ *       chiamante, e `motore_tick_salvato()` dice 0 = "il file non lo
+ *       sapeva"), ma e' l'unico caso in cui il tempo puo' ripartire
+ *       da capo, e chi lo apre se lo merita dichiarato.
  *  [I12] LO SNAPSHOT E' TUTTO O NULLA. Il salva non tocca mai il
  *       bersaglio: compone <nome>.tmp (regola sola di derivazione),
  *       lo inchiostra col trittico ridotto del [W2] (fflush +
@@ -151,9 +164,12 @@
 /* bloom (file 9) */
 #define BLOOM_K         7u
 
-/* formato del file: identico al decimo [I10] */
+/* formato del file: identico al decimo [I10], piu' il tick [I13] */
 #define FORMATO_VERSIONE 1u
-static const uint8_t MAGIA[4] = { 'P', 'D', 'B', '1' };
+#define HEADER_V1  12u      /* MAGIA|versione|n_entry                  */
+#define HEADER_V2  16u      /* MAGIA|versione|n_entry|tick [I13]       */
+static const uint8_t MAGIA_V1[4] = { 'P', 'D', 'B', '1' };
+static const uint8_t MAGIA_V2[4] = { 'P', 'D', 'B', '2' };
 
 typedef struct {
     uint32_t fp;
@@ -176,6 +192,10 @@ struct motore {
     size_t   n_fantasma;  /* slot con id1 vivo e voce morta [I3] */
     /* orologio del chiamante [I8] */
     uint32_t adesso;
+    uint32_t tick_salvato;   /* [I13] il tick che il FILE dichiarava:
+                              * 0 = non lo dichiarava (PDB1 o motore
+                              * nato vuoto). Il motore parte sempre
+                              * da >= tick_salvato, mai indietro. */
     uint64_t scadute_batch;
     /* derivato semantico (file 7/10) */
     voce_t   *voci;
@@ -1087,6 +1107,11 @@ void motore_avanza(motore_t *m, uint32_t adesso)
 
 uint32_t motore_adesso(const motore_t *m) { return m->adesso; }
 
+/* [I13] il tick che il file dichiarava (0 = PDB1, o motore nato vuoto).
+ * Non e' una seconda verita' sull'orologio: e' la memoria di cosa il
+ * disco diceva, cosi' chi apre puo' dichiararlo invece di indovinarlo */
+uint32_t motore_tick_salvato(const motore_t *m) { return m->tick_salvato; }
+
 int motore_presente(motore_t *m, const char *chiave, size_t klen)
 {
     if (ripara(m) != MOTORE_OK)          /* un bloom stantio potrebbe
@@ -1235,10 +1260,15 @@ int motore_salva(motore_t *m, const char *nome)
         return MOTORE_ERR_IO;
     }
 
-    uint8_t header[12];
-    memcpy(header, MAGIA, 4);
+    /* [I13] header v2: la MAGIA dice la versione, il quarto u32 e' il
+     * tick con cui questo snapshot e' stato scritto. Il chiamante
+     * riaprendo chiedera' un tick suo; il motore partira' dal piu'
+     * avanzato dei due, e mai indietro */
+    uint8_t header[HEADER_V2];
+    memcpy(header, MAGIA_V2, 4);
     scrivi_u32(header + 4, FORMATO_VERSIONE);
     scrivi_u32(header + 8, (uint32_t)m->n_entry);
+    scrivi_u32(header + 12, m->adesso);
 
     if (fwrite(header, 1, sizeof header, f) != sizeof header ||
         fwrite(m->data, 1, m->usato, f) != m->usato) {
@@ -1315,7 +1345,7 @@ motore_t *motore_apri_da(const char *nome, uint32_t adesso, size_t *scartate)
     if (fseek(f, 0, SEEK_END) != 0)
         { fclose(f); return NULL; }
     long dim_file = ftell(f);
-    if (dim_file < (long)(sizeof MAGIA + 8))
+    if (dim_file < (long)(sizeof MAGIA_V1 + 8))
         { fclose(f); return NULL; }
     rewind(f);
 
@@ -1326,19 +1356,47 @@ motore_t *motore_apri_da(const char *nome, uint32_t adesso, size_t *scartate)
         { free(raw); fclose(f); return NULL; }
     fclose(f);
 
-    if (memcmp(raw, MAGIA, 4) != 0 || leggi_u32(raw + 4) != FORMATO_VERSIONE)
+    /* [I13] quale formato e' questo? Il file si dichiara con la MAGIA.
+     * Il tick c'e' solo dal v2; il v1 si legge ancora, e chi lo apre
+     * lo deve sapere (motore_tick_salvato() = 0) */
+    size_t header_dim;
+    uint32_t tick_file = 0;
+    if (memcmp(raw, MAGIA_V2, 4) == 0) {
+        if (dim_file < (long)HEADER_V2) { free(raw); return NULL; }
+        header_dim = HEADER_V2;
+        tick_file  = leggi_u32(raw + 12);
+    } else if (memcmp(raw, MAGIA_V1, 4) == 0) {
+        header_dim = HEADER_V1;
+    } else {
+        free(raw);
+        return NULL;
+    }
+    if (leggi_u32(raw + 4) != FORMATO_VERSIONE)
         { free(raw); return NULL; }
     uint32_t dichiara = leggi_u32(raw + 8);
 
-    const uint8_t *dati = raw + 12;
-    size_t size = (size_t)dim_file - 12;
+    /* [I13] la regola: si parte dal piu' avanzato dei due tick, e si
+     * dice cosa si e' fatto. Un file che dichiara un tempo che il
+     * chiamante non conosce non e' un file rotto: e' un file a cui il
+     * chiamante deve credere, altrimenti le voci nate sopra la sua
+     * partenza sembrano nate nel futuro e il loro `adesso - nato` va
+     * in wrap (e' la decadenza che falsifica tutto, non un dettaglio) */
+    uint32_t adesso_eff = adesso;
+    if (tick_file > adesso) {
+        fprintf(stderr, "[motore] il file dichiara tick %u, il chiamante "
+               "chiede %u: parto da %u [I13]\n", tick_file, adesso, tick_file);
+        adesso_eff = tick_file;
+    }
+
+    const uint8_t *dati = raw + header_dim;
+    size_t size = (size_t)dim_file - header_dim;
 
     /* PASSO 1: valida e conta */
     size_t off = 0, vive = 0, scartate_n = 0, fermati_a = 0, validi = 0;
     int fermati = 0;
     while (off < size) {
         size_t dim;
-        int esito = valida_entry(dati + off, size - off, adesso, &dim);
+        int esito = valida_entry(dati + off, size - off, adesso_eff, &dim);
         if (esito == E_STOP) {
             fermati = 1;
             fermati_a = off;
@@ -1364,7 +1422,8 @@ motore_t *motore_apri_da(const char *nome, uint32_t adesso, size_t *scartate)
     motore_t *m = alloca_motore(vive ? vive : VOCI_INIZIALI);
     if (!m)
         { free(raw); return NULL; }
-    m->adesso = adesso;
+    m->adesso = adesso_eff;          /* [I13] mai indietro dal file */
+    m->tick_salvato = tick_file;     /* e lo si dichiara al chiamante */
 
     /* il conteggio del passo 1 dota l'arena PRIMA del memcpy: senza
      * questo il buffer da 64 KB riceverebbe megabyte (il bug del
@@ -1379,7 +1438,7 @@ motore_t *motore_apri_da(const char *nome, uint32_t adesso, size_t *scartate)
     off = 0;
     while (off < size) {
         size_t dim;
-        int esito = valida_entry(dati + off, size - off, adesso, &dim);
+        int esito = valida_entry(dati + off, size - off, adesso_eff, &dim);
         if (esito == E_STOP)
             break;
         if (esito == E_VALIDA) {

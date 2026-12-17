@@ -17,6 +17,11 @@
  *                una mossa (lettore POSIX aperto: il vecchio file
  *                resta COMPLETO), e il fallimento non lascia ne'
  *                meta' salva ne' tmp orfane
+ *   GATE [I13]   il tempo va a disco con i dati: uno snapshot riaperto
+ *                con un tick piu' basso non torna indietro, il TTL
+ *                scade AL SUO tick anche dopo il riavvio, e un file
+ *                PDB1 si legge ancora — col prezzo dichiarato (il
+ *                clock riparte dal chiamante, e le nate sopra muoiono)
  */
 #include <stdlib.h>
 #include <stdint.h>
@@ -547,6 +552,43 @@ enum { N_CASI = 500, NK = 3000 };
  * F corruzione 1 byte: persa SOLO l'ultima [I5]
  * G troncamento: il prefisso resta [I5]
  */
+
+/* [I13] un file v2 riscritto con l'header v1: stessa arena, nessun
+ * tick. Serve al gate per provare due cose in un colpo solo — che i
+ * PDB1 si leggono ancora, e quanto costa (il clock riparte dal
+ * chiamante, quindi le voci nate sopra di lui sembrano nate nel futuro
+ * e la sottrazione va in wrap: muoiono al caricamento). Il file che ne
+ * esce e' un PDB1 legittimo, non un file rotto. */
+static int ripiega_a_v1(const char *sorgente, const char *destinazione)
+{
+    FILE *in = fopen(sorgente, "rb");
+    if (!in)
+        return -1;
+    if (fseek(in, 0, SEEK_END) != 0) { fclose(in); return -1; }
+    long dim = ftell(in);
+    if (dim < 16) { fclose(in); return -1; }
+    rewind(in);
+    uint8_t *tutto = malloc((size_t)dim);
+    if (!tutto) { fclose(in); return -1; }
+    size_t letti = fread(tutto, 1, (size_t)dim, in);
+    fclose(in);
+    if (letti != (size_t)dim || memcmp(tutto, "PDB2", 4) != 0) {
+        free(tutto);
+        return -1;
+    }
+    FILE *out = fopen(destinazione, "wb");
+    if (!out) { free(tutto); return -1; }
+    uint8_t header[12];
+    memcpy(header, "PDB1", 4);
+    memcpy(header + 4, tutto + 4, 4);       /* la versione dei record  */
+    memcpy(header + 8, tutto + 8, 4);       /* quante ne dichiara      */
+    int ok = fwrite(header, 1, sizeof header, out) == sizeof header &&
+             fwrite(tutto + 16, 1, (size_t)dim - 16, out) == (size_t)dim - 16;
+    fclose(out);
+    free(tutto);
+    return ok ? 0 : -1;
+}
+
 static int autotest(void)
 {
     static char kbuf[32], vbuf[32];
@@ -1124,6 +1166,104 @@ static int autotest(void)
                        " scaduta MANCA (tick_morte intatto): OK\n");
             }
             motore_chiudi(v);
+        }
+    }
+
+    /* M: [I13] il tempo va a disco con i dati. Uno snapshot porta il
+     * tick con cui e' stato scritto: riaprendo a un tick piu' basso il
+     * motore non torna indietro (le voci nate sopra sembrerebbero nate
+     * nel futuro e la sottrazione andrebbe in wrap: morirebbero al
+     * caricamento), e il TTL scade AL SUO tick assoluto anche dopo il
+     * riavvio. Un PDB1 — il formato di prima — si legge ancora, e li'
+     * si vede il prezzo che il v2 paga per esistere. */
+    {
+        motore_t *a = motore_apri();
+        if (!a) {
+            printf("autotest FALLITO [M]: apri\n");
+            errori++;
+        } else {
+            motore_avanza(a, 500);
+            motore_put(a, "tempo/ttl", 9, "vivo", 4, 100);   /* muore a 600 */
+            motore_put(a, "tempo/eterna", 12, "sempre", 6, 0);
+            if (motore_salva(a, "prova_tempo.db") != MOTORE_OK) {
+                printf("autotest FALLITO [M]: salva\n");
+                errori++;
+            }
+            motore_chiudi(a);
+
+            size_t scartate = 0;
+            motore_t *r = motore_apri_da("prova_tempo.db", 1, &scartate);
+            if (!r) {
+                printf("autotest FALLITO [M]: apri_da\n");
+                errori++;
+            } else {
+                if (motore_adesso(r) != 500 || motore_tick_salvato(r) != 500) {
+                    printf("autotest FALLITO [M]: riaperto a tick 1 il motore "
+                           "dice %u (atteso 500), il file dichiarava %u\n",
+                           motore_adesso(r), motore_tick_salvato(r));
+                    errori++;
+                }
+                if (scartate != 0) {
+                    printf("autotest FALLITO [M]: il riaperto ha scartato "
+                           "%zu voci\n", scartate);
+                    errori++;
+                }
+                uint32_t dl = 0;
+                if (!motore_get(r, "tempo/ttl", 9, &dl)) {
+                    printf("autotest FALLITO [M]: la viva non e' sopravvissuta "
+                           "al riavvio\n");
+                    errori++;
+                }
+                motore_avanza(r, 599);
+                if (!motore_get(r, "tempo/ttl", 9, &dl)) {
+                    printf("autotest FALLITO [M]: morta prima del suo tick\n");
+                    errori++;
+                }
+                motore_avanza(r, 600);
+                if (motore_get(r, "tempo/ttl", 9, &dl)) {
+                    printf("autotest FALLITO [M]: ancora viva al tick di morte\n");
+                    errori++;
+                }
+                motore_chiudi(r);
+            }
+
+            /* il formato di prima: stessa arena, header senza tick */
+            if (ripiega_a_v1("prova_tempo.db", "prova_tempo_v1.db") != 0) {
+                printf("autotest FALLITO [M]: non riesco a riscrivere in v1\n");
+                errori++;
+            } else {
+                size_t sc1 = 0;
+                motore_t *v = motore_apri_da("prova_tempo_v1.db", 1, &sc1);
+                if (!v) {
+                    printf("autotest FALLITO [M]: il PDB1 non si apre piu'\n");
+                    errori++;
+                } else {
+                    if (motore_tick_salvato(v) != 0) {
+                        printf("autotest FALLITO [M]: un PDB1 dichiara tick %u\n",
+                               motore_tick_salvato(v));
+                        errori++;
+                    }
+                    if (motore_adesso(v) != 1) {
+                        printf("autotest FALLITO [M]: il PDB1 non parte dal tick "
+                               "chiesto (%u)\n", motore_adesso(v));
+                        errori++;
+                    }
+                    if (sc1 < 1) {
+                        printf("autotest FALLITO [M]: il PDB1 ha scartato %zu "
+                               "voci, attese almeno 1 (nate sopra il tick di "
+                               "riapertura)\n", sc1);
+                        errori++;
+                    }
+                    if (!errori)
+                        printf("autotest [M]: riaperto a 500 (chiesto 1), TTL "
+                               "morto al 600, PDB1 letto ancora con %zu scarti "
+                               "dichiarati: OK\n", sc1);
+                    motore_chiudi(v);
+                }
+            }
+            remove("prova_tempo.db");
+            remove("prova_tempo.db.tmp");
+            remove("prova_tempo_v1.db");
         }
     }
 

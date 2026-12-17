@@ -20,6 +20,18 @@
  * motore, mai. avanza() muove il tempo (e le scadenze), apri_da() lo
  * fissa alla nascita del ricaricato. Semantica TTL inclusiva: la entry
  * nata a t con ttl T e' morta quando adesso >= t + T.
+ *
+ * DAL FORMATO V2 IL TEMPO VA A DISCO CON I DATI [I13]: uno snapshot
+ * porta il tick a cui e' stato scritto, e riaprendo il motore non si
+ * torna indietro. Il chiamante chiede un tick, il file ne dichiara uno:
+ * il motore parte dal PIU' AVANZATO dei due, e `motore_tick_salvato()`
+ * dice qual era quello del file (0 = formato v1, che il clock non ce
+ * l'ha). E' una regola di monotonia, non un orologio: i due numeri sono
+ * tutti e due del chiamante. Senza, una voce nata al tick 500 e riaperta
+ * a tick 1 sembrerebbe nata nel futuro e `adesso - nato` andrebbe in
+ * wrap: le vive morirebbero al caricamento. I file PDB1 restano
+ * leggibili — si aprono come prima, col clock che riparte dal chiamante
+ * e la decadenza dichiarata che ne segue.
  */
 #ifndef MOTORE_H
 #define MOTORE_H
@@ -86,13 +98,23 @@ int motore_presente(motore_t *m, const char *chiave, size_t klen);
  * che impara la geometria), riallena ogni derivato */
 int motore_compatta(motore_t *m);
 
-/* snapshot compattato, formato del decimo file (PDB1): i due mondi
- * si leggono a vicenda [I10]. Tutto o nulla [I12]: si compone in
+/* snapshot compattato, formato del decimo file, oggi PDB2 [I13]: i due
+ * mondi si leggono a vicenda [I10] e anche le versioni del formato si
+ * leggono a vicenda (un PDB1 scritto da una 0.1.3 si apre ancora).
+ * L'header e' MAGIA|versione|n_entry|tick: il tick e' l'orologio del
+ * chiamante al momento del salvataggio, ed e' l'unica cosa che il
+ * formato v1 non aveva. Tutto o nulla [I12]: si compone in
  * <nome>.tmp e si sostituisce con una mossa — chi legge vede o il
  * file vecchio intero o quello nuovo intero, mai meta' salva */
 int       motore_salva(motore_t *m, const char *nome);
 motore_t *motore_apri_da(const char *nome, uint32_t adesso,
                          size_t *scartate);
+
+/* il tick che il file dichiarava [I13]: 0 se il file e' un PDB1 (il
+ * clock non c'era) o se il motore e' nato vuoto. Dopo apri_da() vale
+ * sempre <= motore_adesso(): il motore parte dal piu' avanzato fra il
+ * tick chiesto e questo. */
+uint32_t motore_tick_salvato(const motore_t *m);
 
 /* la domanda probabile: esatta -> 1 risposta a confidenza 1.0;
  * miss -> top-k semantico, ognuno col SUO valore [I6] */

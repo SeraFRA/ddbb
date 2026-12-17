@@ -86,9 +86,9 @@
  *       inquina piu' di quanto risparmia, e il dato si dichiara anche
  *       quando smentisce.
  *  [P9] IL PRODUTTORE VEDE L'ULTIMO SALVA, NON L'ARENA VIVA. L'hook
- *       legge lo snapshot PDB1; il consumatore vive nel server che
- *       possiede l'arena. La stalezza e' dichiarata e limitata dalla
- *       convenzione della memoria ("salva dopo scritture pesanti").
+ *       legge lo snapshot (PDB2: col clock, [I13]); il consumatore vive
+ *       nel server che possiede l'arena. La stalezza e' dichiarata e
+ *       limitata dalla convenzione ("salva dopo scritture pesanti").
  *  [P10] LA PREDIZIONE NON VUOLE UN MOTORE: VUOLE L'ELENCO DELLE
  *       CHIAVI. Il motore entra in predici SOLO per enumerarle
  *       (intervallo). Chiunque possieda l'elenco (chiave, valore_len)

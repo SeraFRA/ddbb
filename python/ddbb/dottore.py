@@ -27,8 +27,8 @@ from . import filo
 from .binario import VERSIONE
 from .cliente import Cliente, ErroreTool
 
-MAGIA = b"PDB1"
-DIM_HEADER = 12
+MAGIE = {b"PDB1": 12, b"PDB2": 16}   # [I13]: v2 porta il tick nell'header
+DIM_HEADER = 16
 
 # the thresholds, declared (and a number without a unit is not a threshold)
 SNAPSHOT_VECCHIO_S = 3600       # WAL more recent than the snapshot by over 1h
@@ -88,19 +88,28 @@ def _controlla_disco(db: Path) -> list[tuple[str, str, str]]:
         esiti.append((FAULT, "db file", f"cannot read it: {e}"))
         return esiti
 
-    if intestazione[:4] != MAGIA:
+    if intestazione[:4] not in MAGIE:
         esiti.append((FAULT, "db file",
-                      "the header is not PDB1: either it is not a ddbb db, "
-                      "or it is truncated. I do not touch it"))
+                      "the header is neither PDB1 nor PDB2: either it is not "
+                      "a ddbb db, or it is truncated. I do not touch it"))
         return esiti
     if dimensione < DIM_HEADER:
         esiti.append((FAULT, "db file",
                       f"{dimensione} bytes: less than the header"))
         return esiti
 
+    formato = intestazione[:4].decode("ascii")
     dichiarate = int.from_bytes(intestazione[8:12], "little")
-    esiti.append((OK, "db file",
-                  f"{dimensione} bytes, PDB1, {dichiarate} declared entries"))
+    if formato == "PDB2":
+        tick = int.from_bytes(intestazione[12:16], "little")
+        esiti.append((OK, "db file",
+                      f"{dimensione} bytes, PDB2, {dichiarate} declared entries, "
+                      f"written at tick {tick}"))
+    else:
+        esiti.append((WARNING, "db file",
+                      f"{dimensione} bytes, PDB1, {dichiarate} declared entries: "
+                      "the old format does not carry the clock, so a reopen "
+                      "restarts it (the next `save` writes PDB2)"))
 
     # (the fault that bit us) empty snapshot + full WAL
     wal = db.with_name(db.name + ".wal")

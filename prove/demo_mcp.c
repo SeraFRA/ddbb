@@ -3866,16 +3866,22 @@ int main(void)
                             " server non e' partito\n");
             return 1;
         }
-        FILE *f2 = fopen("nuovo_mcp.db", "rb");
+        /* il file deve essere uno snapshot nostro: la MAGIA e' la prima
+         * cosa che un lettore guarda, e dal formato v2 e' PDB2 [I13] */
+        char magia[4] = { 0, 0, 0, 0 };
         long dim2 = -1;
+        FILE *f2 = fopen("nuovo_mcp.db", "rb");
         if (f2) {
             if (fseek(f2, 0, SEEK_END) == 0)
                 dim2 = ftell(f2);
+            rewind(f2);
+            if (fread(magia, 1, sizeof magia, f2) != sizeof magia)
+                magia[0] = 0;
             fclose(f2);
         }
-        if (dim2 < 12) {
+        if (dim2 < 16 || memcmp(magia, "PDB2", 4) != 0) {
             fprintf(stderr, "GATE [M20] ROTTO: il file creato non e' un"
-                            " PDB1 (dimensione %ld byte)\n", dim2);
+                            " PDB2 (dimensione %ld byte)\n", dim2);
             mcp_chiudi(s2);
             return 1;
         }

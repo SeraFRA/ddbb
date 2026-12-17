@@ -3724,7 +3724,8 @@ static const tool_t CATALOGO[] = {
   tool_audit },
 
 { FILO_V_SAVE,
-  "Writes the compacted snapshot to disk (PDB1 format, CRC-32 per "
+  "Writes the compacted snapshot to disk (PDB2 format: the clock "
+  "travels with the data, CRC-32 per "
   "entry, safe prefix on read) and truncates the WAL when the snapshot"
   " is the db file [W5]. WITHOUT `name` it saves to the file this server"
   " OWNS: that is the normal case, and it does not ask you to guess the"

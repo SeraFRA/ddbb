@@ -10,8 +10,8 @@
  *
  * DUE MODI, UN CUORE [P10]:
  *   uso: prefetch_hook [db]              produttore SNAPSHOT [P9]:
- *        le chiavi dallo snapshot PDB1 (motore_apri_da: l'ultimo
- *        salva, orologio fermo come la memoria);
+ *        le chiavi dallo snapshot (motore_apri_da: l'ultimo
+ *        salva, col clock che il file dichiara [I13]);
  *   uso: prefetch_hook [db] lavagna     produttore CLIENTE della
  *        lavagna (cap. 14): le chiavi si CHIEDONO AL CUSTODE via
  *        filo [L3], a pagine (prefetch_cliente.c) — e quello che

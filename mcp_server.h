@@ -2,7 +2,7 @@
  * mcp_server.h — il layer MCP: il motore come strumento (capitolo 11).
  *
  * L'interfaccia pubblica e' volutamente piccola: un server (handle
- * opaco, come il motore), un modo di aprirlo (vuoto o da file PDB1),
+ * opaco, come il motore), un modo di aprirlo (vuoto o da file PDB1 o PDB2),
  * e UNA funzione che del filo e' l'unica fonte di verita':
  *
  *   mcp_gestisci(richiesta) -> risposta
@@ -21,7 +21,7 @@
 
 typedef struct mcp mcp_t;
 
-/* percorso_db NULL = server vuoto; altrimenti formato PDB1 [I10].
+/* percorso_db NULL = server vuoto; altrimenti formato PDB2 (o PDB1: si legge ancora) [I10][I13].
  * adesso fissa l'orologio alla nascita [I8]. */
 mcp_t *mcp_apri(const char *percorso_db, uint32_t adesso, size_t *scartate);
 void   mcp_chiudi(mcp_t *s);
