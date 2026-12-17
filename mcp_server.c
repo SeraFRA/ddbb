@@ -3613,6 +3613,9 @@ static int tool_apri(mcp_t *s, const jval_t *arg, jbuf_t *out)
      * proprio hit, hit_induced e saved_bytes a dire se il gateway vale. */
     if (s->pf)
         prefetch_tocca(s->pf, chiave_vera, chiave_vera_len, s->richieste);
+    /* [P13] e la chiave RISOLTA e' quella che entra nel turno: aprire per
+     * nome sbagliato non deve legare il nome sbagliato a nessuno */
+    turno_nota(s, chiave_vera, chiave_vera_len);
     size_t mostra = 0;
     int troncato = 0;
     taglia(vl, (size_t)bd, &mostra, &troncato);
