@@ -104,6 +104,14 @@ Lazy burial [I3] means a reader may still meet an expired entry it is the
 first to notice; it buries it and reports it as absent, so the answer never
 depends on who looked first.
 
+The clock is not a session thing: `save` writes it into the snapshot header
+[I13], and reopening a file never moves time backwards — the engine starts
+from the more advanced of the tick the caller asks for and the one the file
+declares. Without that rule an entry born at 500 and reopened at tick 1 would
+look born in the future, `now - born` would wrap, and the survivors would die
+at load. The old `PDB1` format has no such field, and a file written by it is
+still read — with the clock restarting, declared by `doctor`.
+
 ## Similarity: signatures, one derivation
 
 Each record can carry a **signature**: positional bigram hashes plus a MinHash
@@ -175,7 +183,7 @@ Six codes, and they mean what they say:
 | `MOTORE_ERR_PIENO` | -2 | arena at its safety ceiling (65 536 live keys) |
 | `MOTORE_ERR_MANCA` | -3 | key absent, on delete or read-death |
 | `MOTORE_ERR_IO` | -4 | the file said no |
-| `MOTORE_ERR_FORMATO` | -5 | the bytes on disk are not `PDB1` |
+| `MOTORE_ERR_FORMATO` | -5 | the bytes on disk are neither `PDB1` nor `PDB2` |
 | `MOTORE_ERR_TTL` | -6 | `ttl` beyond the ring's window |
 
 ## Design borders, kept on purpose

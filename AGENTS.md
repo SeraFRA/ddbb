@@ -167,6 +167,14 @@ Per l'AI che ci lavora e per l'umano che la guida. Nasce da dieci capitoli
   prima, perché i processi vivi tengono l'immagine vecchia. Il
   `mcp_server_vecchio.exe` si cancella dopo il riavvio. La `config.toml`
   del connettore non si tocca: punta al nome, non al contenuto.
+- **`make clean` cancella anche il connettore.** Il target fa
+  `rm -f *.exe`: su Windows il file in esecuzione non si può sovrascrivere
+  ma *si può cancellare*, e il processo vivo continua a girare
+  sull'immagine che non c'è più — tutto funziona finché non riavvii
+  Vibe, e allora il connettore non trova più il suo binario. Successo il
+  17-12 mentre si puliva l'albero: ricompilato `mcp_server.exe` subito
+  dopo. Chi lancia `clean` mentre lavora qui ricompila il server nello
+  stesso comando.
 - **L'hook `pre_agent`** (`.vibe/hooks.toml` → `prefetch_hook`, capitolo 12)
   gira a ogni turno e parla col motore: se si rompe `prefetch.c`, l'hook
   tace (fail-open, per contratto) ma `demo_prefetch` in CI diventa rosso.
@@ -184,12 +192,14 @@ Per l'AI che ci lavora e per l'umano che la guida. Nasce da dieci capitoli
   memoria NON la duplica: dentro va ciò che non è ancora nel repo —
   lavori in corso, scoperte non scritte, decisioni in bilico. La morte
   è esplicita: quando una cosa entra nel repo (commit), la voce si
-  cancella con `del`. L'orologio della memoria è FERMO (il server parte
-  a tick 1 e non si avanza mai): il file PDB1 non porta il clock, e un
-  tick di partenza statico non può essere monotonic tra riavvii — le
-  voci nate a un tick sopra la partenza morirebbero al load per wrap
-  dell'aritmetica. Il TTL contato in sessioni sta nell'obitorio: vuole
-  il tick dentro il file (formato v2, col loader che legge entrambe).
+  cancella con `del`. L'orologio della memoria viaggia col file: dal
+  formato PDB2 [I13] lo snapshot porta il tick a cui è stato scritto, e
+  riaprendo non si torna indietro (il motore parte dal più avanzato fra
+  il tick chiesto e quello del file, e lo dichiara su stderr). Resta
+  però FERMO nella pratica: il connettore passa sempre tick 1 e nessuno
+  chiama `advance`, quindi il TTL contato in sessioni resta
+  nell'obitorio — ora però è realizzabile, perché il tick sopravvive al
+  riavvio: manca solo chi lo fa avanzare.
   Chiavi a namespace (`in-corso/...`, `nota/...`): l'intervallo le
   lista per prefisso. Dopo scritture che pesano: `salva`. L'onestà è
   quella del motore: confidenza dichiarata, silenzio invece di

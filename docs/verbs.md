@@ -258,9 +258,9 @@ trusted. O(arena) — a looking verb, not a loop verb.
 
 ### `save`
 
-Writes the compacted snapshot (`PDB1`, CRC per record, atomic tmp+rename),
-**64 ms at 50 000 keys**, and truncates the WAL when the snapshot is the db's
-own file [W5]. Answers `{"saved":true}`.
+Writes the compacted snapshot (`PDB2`: the clock travels with the data, CRC per
+record, atomic tmp+rename), **64 ms at 50 000 keys**, and truncates the WAL
+when the snapshot is the db's own file [W5]. Answers `{"saved":true}`.
 
 | Param | Type | Notes |
 | --- | --- | --- |

@@ -917,6 +917,29 @@ push se non dicono lo stesso numero; e perche' il numero pubblicato sia quello
 giusto, la 0.1.3 esiste con dentro il numero onesto — stessa sostanza della
 0.1.2, nome vero.
 
+**Il gate del filo che credeva all'orologio fermo** — trovato riparando [I13],
+commit `docs: … il tempo va a disco con i dati` (vedi sotto). Il gate
+`strumenti/prova-filo.py` interroga il server vero in tre modi, e per farlo
+apre **un solo db temporaneo** condiviso fra le sessioni. Nella prima sessione
+mette `nota/gate-scaduta` con `ttl 1`, chiama `advance(50)` e chiede `encoding`:
+la voce e' morta, e `encoding` emette il campo `note` («the TTL killed it»).
+Nella seconda sessione il giro si ripete — e il gate diventa rosso appena il
+tempo comincia a viaggiare col file: la seconda sessione si apre gia' a tick
+50, `advance(50)` non muove niente (l'orologio e' monotono e va solo avanti),
+la chiave resta viva, `note` non compare, e il gate accusa il consumatore di
+leggere un campo che il server emette «in un modo solo».
+
+Il difetto non era nel prodotto: era nel gate, che **dipendeva dal bug**.
+Assumeva che ogni avvio riportasse il clock a 1 — cioe' assumeva che il tempo
+non fosse persistente. Un gate che poggia su una proprieta' rotta e' verde
+finche' la proprieta' resta rotta: il suo verde non diceva «il filo e'
+coerente», diceva «il filo e' coerente *dato* che l'orologio riparte». Il
+rimedio e' una riga (un db per modo, i nomi del filo non c'entrano con la
+persistenza) e una riga di commento che spiega perche' il db e' per modo.
+Lezione: quando si ripara un difetto, **la prima cosa da rileggere sono i gate
+che lo attraversavano**. Un gate nuovo puo' nascere rosso per il motivo giusto
+e uno vecchio verde per il motivo sbagliato; il rosso e' il regalo.
+
 ---
 
 *Fine del registro fino al 10-12-2026. Le voci nuove entrano in italiano

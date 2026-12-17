@@ -42,7 +42,7 @@ values would be a second copy of the truth in the prompt, and a stale one.
 
 | Invocation | Where the keys come from |
 | --- | --- |
-| `prefetch_hook db` | the `PDB1` snapshot (`motore_apri_da`, clock frozen): the last `save` |
+| `prefetch_hook db` | the snapshot (`motore_apri_da`, now `PDB2`: it starts from the clock the file declares): the last `save` |
 | `prefetch_hook db lavagna` | the gateway, over the wire, page by page: the **live** arena |
 
 The second mode exists because in the gateway world a snapshot lags, and the

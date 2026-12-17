@@ -1,19 +1,25 @@
 # Storage: the bytes, the crash, and the version
 
-ddbb writes two kinds of file: a **snapshot** (`PDB1`) that is rewritten whole,
+ddbb writes two kinds of file: a **snapshot** (`PDB2`) that is rewritten whole,
 and a **log** (`*.wal`) that is appended to. Everything else on disk — lock,
 staging, port — is bookkeeping you may delete while the owner is stopped.
 
-## `PDB1`, the snapshot
+## `PDB2`, the snapshot
 
-A 12-byte header, then records back to back until the file ends:
+A 16-byte header, then records back to back until the file ends:
 
 | Offset | Size | Field |
 | --- | --- | --- |
-| 0 | 4 | magic `P`,`D`,`B`,`1` |
+| 0 | 4 | magic `P`,`D`,`B`,`2` |
 | 4 | 4 | `FORMATO_VERSIONE` (currently `1`), little-endian u32 |
 | 8 | 4 | declared record count (u32) |
-| 12 | … | records, each `[24-byte header][key][value]` |
+| 12 | 4 | **the tick this snapshot was written at** (u32) |
+| 16 | … | records, each `[24-byte header][key][value]` |
+
+A `PDB1` file — the format up to 0.1.3 — is the same thing without the last
+four bytes: a 12-byte header. **It still loads**, and `motore_tick_salvato()`
+answers `0`, meaning "this file never knew a clock". Both facts are deliberate;
+see [the clock](#the-clock-travels-with-the-data).
 
 The record header is the in-RAM one (see
 [engine.md](engine.md#the-shape-of-a-key-in-ram)): flags, key length, value
@@ -84,10 +90,29 @@ sitting in the process buffer — durability that lies. The cost is measured at
    stopped WAL beats a poisoned boundary.
 4. **The tick travels in the record.** Replay must reconstruct each entry's
    birth tick, so the recorded tick advances the engine's clock (monotone by
-   construction) before the put. Declared limit: if the caller opens the
-   snapshot at a tick *above* the log's records, replayed TTLs get longer than
-   they should. The fix (a tick stored inside `PDB1`, format v2 with a
-   back-compatible loader) is in the obituary, not in the code.
+   construction) before the put. Since the snapshot carries its own tick
+   (`PDB2`), a caller that reopens the file at a *lower* tick no longer
+   shortens or lengthens anything: the engine starts from the more advanced of
+   the two and says so on stderr. Before that field existed the mismatch was a
+   declared limit, and its cost was real — entries born above the caller's tick
+   looked born in the future, `now - born` wrapped, and they died at load.
+
+### The clock travels with the data
+
+`save` writes `motore_adesso()` into the header; `motore_apri_da()` reads it
+and **starts from the maximum of the two ticks** — the one in the file and the
+one the caller asked for. Both are the caller's ticks: no wall clock enters the
+decision, and the engine still never advances by itself. This is a monotonicity
+rule, not a clock.
+
+Consequences worth knowing:
+
+| situation | what happens |
+| --- | --- |
+| `mcp_server memoria.db 1` on a file written at tick 500 | the server starts at 500 and prints `[motore] il file dichiara tick 500, il chiamante chiede 1: parto da 500 [I13]` |
+| the same file opened by an older binary | it cannot read `PDB2` at all: `MOTORE_ERR_FORMATO` |
+| a `PDB1` file opened by this binary | it loads; the clock restarts from the caller's tick, and `doctor` declares it (`PDB1 … the old format does not carry the clock`) |
+| the caller asks for a *higher* tick than the file | the caller's tick wins: moving forward is its business |
 5. **Truncate after the snapshot, never before.** `save` truncates the log,
    so the log only ever spans two snapshots. A crash between snapshot and
    truncation replays the last batch again — idempotent with a frozen clock.
@@ -116,7 +141,10 @@ The format is a contract. It changes only with a **loader that reads both
 versions**: the version field is in the header, the loader dispatches on it,
 and the old path keeps its own tests. `FORMATO_VERSIONE` is therefore the
 first thing to look at when a file refuses to load — `MOTORE_ERR_FORMATO` means
-"these bytes are not a `PDB1` I know", not "your data is broken".
+"these bytes are neither a `PDB1` nor a `PDB2` I know", not "your data is
+broken". The version field (`FORMATO_VERSIONE`) covers the record layout; the
+magic covers the header, and that is why `PDB1` could grow a field without
+bumping it.
 
 ## Why not a real database file
 

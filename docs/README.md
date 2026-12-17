@@ -18,7 +18,7 @@ the agent will ask next.
 | Page | What it answers |
 | --- | --- |
 | [engine.md](engine.md) | How a key is stored, found, expired, and how the derived indexes are rebuilt. |
-| [storage.md](storage.md) | The exact bytes of `PDB1`, the CRC, atomic saves, the WAL, what a crash costs. |
+| [storage.md](storage.md) | The exact bytes of `PDB2` (and the `PDB1` it still reads), the CRC, atomic saves, the WAL, what a crash costs. |
 | [wire.md](wire.md) | The JSON-RPC framing, the methods, the error codes, the `byte_max` budget, and the 0.1 → 0.2 name table. |
 | [verbs.md](verbs.md) | Every verb: parameters, returns, limits, one example each. |
 | [modes.md](modes.md) | `deterministic`, `trained`, `small`: three catalogues, one db. |
@@ -53,7 +53,7 @@ A database is not just one file. Five names share a stem:
 
 | File | Who writes it | What it is |
 | --- | --- | --- |
-| `memoria.db` | the engine, on `save` | the snapshot (`PDB1`), compacted, CRC per record. |
+| `memoria.db` | the engine, on `save` | the snapshot (`PDB2`), compacted, CRC per record. |
 | `memoria.db.wal` | the engine, on every write | the write-ahead log: append-only, replayed on open. |
 | `memoria.db.lock` | the owner process | the OS lock that makes "one db, one owner" true. |
 | `memoria.db.prefetch` | the hook | the staging area of predictions; a derived file, safe to delete. |

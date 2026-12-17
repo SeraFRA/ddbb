@@ -12,6 +12,23 @@ non due; il motore tiene al massimo 65536 chiavi vive (una memoria di
 lavoro, non un magazzino); la latenza e' per singola chiamata sul motore,
 mai quella di un LLM.
 
+## [Unreleased]
+
+- **The clock travels with the data** (PDB2, `[I13]`). The snapshot header now
+  carries the tick it was written at, so a restart no longer resets time: the
+  engine starts from the more advanced of the tick the caller asks for and the
+  one the file declares, and prints the adoption on stderr. Before this, an
+  entry born at tick 500 reopened at tick 1 looked born in the future,
+  `now - born` wrapped, and the survivors **died at load** — a TTL that
+  expires correctly across snaps and not across restarts is a TTL that lies.
+  `PDB1` files still load (the clock restarts from the caller, and `doctor`
+  says so); an older binary refuses `PDB2` rather than misread it. New gate in
+  `demo_motore` (`[M]`): reorganise a file at tick 500, reopen it at 1, watch
+  the TTL die at *its* tick — proven to bite by removing the floor rule and
+  watching four assertions go red. `describe` now shows a real `expires` for a
+  reopened db and `doctor` prints `PDB2 … written at tick N`. No version bump
+  yet: this rides the next release.
+
 ## [0.1.3] - 2026-12-16
 
 - **The binary says the version it is.** 0.1.2 announced `0.1.1` on the wire:
