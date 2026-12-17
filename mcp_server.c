@@ -1215,6 +1215,18 @@ static int manopola_vietata_small(jbuf_t *out, const jval_t *arg,
     " it always; to turn it, start the server with" \
     " MOTORE_MCP_MODO=deterministic or =trained"
 
+/* la manopola che SPEGNE la risposta: in modo small il valore delle prime
+ * voci e' la ragione per cui `search` esiste [M16] — un modello piccolo non
+ * fa il secondo salto, quindi chiederglielo con un `open` significa
+ * misurarne la pazienza, non la memoria. Il 17-12 lo 0.5B l'ha spenta da
+ * solo in 22 campioni su 48 (fase 10) e ha risposto con la chiave: 39,58%
+ * contro l'83,33% dei lettori lessicali. In small decide il layer. */
+#define SMALL_MANOPOLA_VALORI \
+    "absent in this profile: the layer decides, and a search always carries" \
+    " the value of its first hits, because this profile exists so that the" \
+    " model does not have to make a second hop; to turn it, start the" \
+    " server with MOTORE_MCP_MODO=deterministic or =trained"
+
 /* [M14] la stringa required: torna il valore col suo len, NULL =
  * l'errore che insegna e' gia' scritto nel payload. Anche "arguments"
  * assente e' un "manca": json_get su NULL tace e l'errore nomina il
@@ -2942,7 +2954,9 @@ static int tool_cerca(mcp_t *s, const jval_t *arg, jbuf_t *out)
         if (manopola_vietata_small(out, arg, "byte_max",
                                    SMALL_MANOPOLA_COSA) ||
                 manopola_vietata_small(out, arg, "value_max",
-                                       SMALL_MANOPOLA_COSA))
+                                       SMALL_MANOPOLA_COSA) ||
+                manopola_vietata_small(out, arg, FILO_A_WITH_VALUES,
+                                       SMALL_MANOPOLA_VALORI))
             return 1;
         bd = 0.0;                    /* nessun budget chiesto: la
                                       * risposta e' bounded per tetto */
@@ -2963,7 +2977,9 @@ static int tool_cerca(mcp_t *s, const jval_t *arg, jbuf_t *out)
     }
     size_t valore_max = (size_t)vmax;
     int con_valori = small ? 1 : 0;
-    {
+    if (!small) {                    /* in small la guardia sopra ha gia'
+                                      * risposto: qui si legge solo nei modi
+                                      * pieni, dove la manopola e' del cliente */
         const jval_t *jc = json_get(arg, FILO_A_WITH_VALUES);
         if (jc) {
             if (jc->tipo != J_BOOL) {

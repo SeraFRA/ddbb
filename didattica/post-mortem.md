@@ -1038,6 +1038,45 @@ quel file solo*. La prova al negativo e' stata fatta con lo stesso toolchain
 del rilascio: la versione di HEAD lascia `STALE-1111`, la riparata scrive la
 porta vera.
 
+**La manopola che il modello piccolo non doveva avere (e il gate che la
+difendeva)** — trovata il 17-12 dalla fase 10, riparata in `mcp_server.c`
+(`tool_cerca`), gate allineato in `prove/demo_mcp.c` (`[M17]` e `[S8]`), commit
+`fix: in small the layer decides the values, not the model`.
+
+La fase 10 mette sullo stesso modello quattro lettori. Il braccio `ddbb` ha
+fatto **39,58%**, i due lettori lessicali **83,33%** e il contesto pieno
+79,17%. Prima di scriverlo nel README ho letto i transcript — e la prima cosa
+che ho visto e' questa:
+
+    search({"query": "aws", "k": 5, "with_values": false})
+
+Lo 0.5B ha **spento i valori da solo**, in 22 campioni su 48, e poi ha
+risposto con la *chiave* al posto del valore (`secrets/password-aws` invece di
+`kadogalo`). In modo small il valore delle prime voci e' la ragione per cui
+`search` esiste: e' [S8], e' il motivo per cui il profilo a tre verbi esiste —
+un modello piccolo non fa il secondo salto. Le due manopole dei byte
+(`byte_max`, `value_max`) erano gia' vietate in small con l'errore che insegna
+([S9](2)); `with_values` era rimasta aperta, ed era l'unica che **spegne la
+risposta**. In small ora decide il layer: la manopola si rifiuta, e la ricerca
+porta sempre il valore.
+
+La parte che fa piu' male non e' la manopola: e' che **c'era un gate che la
+proteggeva**. In `demo_mcp` il punto 3 di `[S8]` pretendeva, nero su bianco,
+che `con_valori:false` in small togliesse il valore — «la voce torna quella di
+ieri» — ed era verde da mesi. Un gate che fissa il comportamento sbagliato e'
+peggio di nessun gate: non solo non trova il difetto, gli costruisce una
+difesa. La lezione e' la stessa del `3 / 53` e del test che stampava senza far
+fallire: *il verde non dice che una cosa e' giusta, dice che e' quella che
+qualcuno ha scritto*. Quando un numero racconta che il prodotto fa peggio dei
+suoi concorrenti, la prima cosa da leggere non e' il numero: sono i transcript.
+
+Il conto di questa storia, per intero: la fase 10 e' costata una corsa Kaggle e
+ha trovato due difetti — uno nel prodotto (questa manopola) e uno nei banchi
+(un gate che difendeva il difetto). Il numero che il README poteva pubblicare
+(«la memoria dietro la porta fa 40%, l'indice lessicale 83%») sarebbe stato
+vero e falso nello stesso tempo: vero come misura di quel binario, falso come
+misura del prodotto.
+
 ---
 
 *Fine del registro fino al 17-12-2026. Le voci nuove entrano in italiano

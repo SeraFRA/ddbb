@@ -1926,6 +1926,41 @@ int main(void)
         printf("     ricorda scrive, cerca trova, apri apre il valore esatto"
                " (il tetto e' del layer: gate [S9])\n");
 
+        /* 3b. IN SMALL LA MANOPOLA CHE SPEGNE LA RISPOSTA NON ESISTE.
+         * `with_values` era l'unica manopola dei valori lasciata al
+         * modello, ed e' l'unica che spegne la risposta: il 17-12, in fase
+         * 10, lo 0.5B l'ha messa a false da solo in 22 campioni su 48 e ha
+         * risposto con la CHIAVE al posto del valore (39,58% contro
+         * l'83,33% dei lettori lessicali). Il layer decide, come per i
+         * budget [S9](2): se il modello la chiede, l'errore lo dice; e la
+         * stessa ricerca, senza la manopola, deve portare il valore. */
+        {
+            const char *con_valori_spenti =
+                "{\"query\":\"aws\",\"with_values\":false}";
+            p = tool_e(sm, "search", con_valori_spenti, &ie);
+            size_t el = 0;
+            const char *err = json_str(json_get(p, "error"), &el);
+            if (!ie || !err || !strstr(err, "with_values")) {
+                fprintf(stderr, "GATE [M17] ROTTO: in small `with_values` non"
+                                " e' rifiutata con un errore che la nomina\n");
+                return 1;
+            }
+            json_libera(p);
+            p = tool_e(sm, "search", "{\"query\":\"aws\"}", &ie);
+            size_t vl = 0;
+            const char *valore = (p->tipo == J_ARR && p->n > 0)
+                               ? json_str(json_get(p->figli[0], "value"), &vl)
+                               : NULL;
+            if (ie || !valore || vl == 0) {
+                fprintf(stderr, "GATE [M17] ROTTO: in small la ricerca non"
+                                " porta il valore (e' il senso del profilo)\n");
+                return 1;
+            }
+            json_libera(p);
+            printf("     in small `with_values` e' del layer: chiesta,"
+                   " rifiutata; la ricerca porta il valore\n");
+        }
+
         /* 4. il verbo ESCLUSO: l'errore che insegna, col gemello
          * giusto dentro — e senza gemello, dice il profilo pieno */
         const struct {
@@ -2847,16 +2882,31 @@ int main(void)
                " vero: il tetto e' del layer\n", vl8, bt8t);
         json_libera(p8);
 
-        /* 3. con_valori:false torna la forma di sempre (nessun valore) */
+        /* 3. con_valori:false NON e' piu' una manopola del modello.
+         * Fino al 17-12 questo punto pretendeva il contrario — che in
+         * small `with_values:false` togliesse il valore — e il gate
+         * fissava un comportamento che fa MALE: la fase 10 ha misurato lo
+         * 0.5B che se la spegneva da solo in 22 campioni su 48 e
+         * rispondeva con la chiave al posto del valore (39,58% contro
+         * l'83,33% dei lettori lessicali). Le altre due manopole dei byte
+         * erano gia' vietate [S9](2); questa era l'unica che spegne la
+         * risposta, ed e' la lezione del capitolo: **un gate che fissa il
+         * comportamento sbagliato e' peggio di nessun gate** — era verde, e
+         * difendeva il difetto. */
         p8 = tool_e(m8, "search",
                     "{\"query\":\"aws\",\"with_values\":false}", &ie8);
-        prima = (p8 && p8->tipo == J_ARR && p8->n > 0) ? p8->figli[0] : NULL;
-        if (ie8 || !prima || json_get(prima, "value") != NULL) {
-            fprintf(stderr, "GATE [S8] ROTTO: con_valori:false non toglie"
-                            " il valore\n");
-            return 1;
+        {
+            const char *err8 = p8 ? json_str(json_get(p8, "error"), NULL) : NULL;
+            if (!ie8 || !err8 || !strstr(err8, "with_values")) {
+                fprintf(stderr, "GATE [S8] ROTTO: in small con_valori:false"
+                                " non e' rifiutata con un errore che la"
+                                " nomina\n");
+                json_libera(p8);
+                return 1;
+            }
         }
-        printf("     con_valori:false: la voce torna quella di ieri\n");
+        printf("     con_valori:false: rifiutata con l'errore che insegna"
+               " (il layer decide)\n");
         json_libera(p8);
 
         /* 4. apri RISOLVE la chiave col namespace omesso, e lo dichiara */
