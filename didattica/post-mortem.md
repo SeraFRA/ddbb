@@ -1077,6 +1077,62 @@ ha trovato due difetti — uno nel prodotto (questa manopola) e uno nei banchi
 vero e falso nello stesso tempo: vero come misura di quel binario, falso come
 misura del prodotto.
 
+**La manopola rifiutata ma ancora ANNUNCIATA (il secondo giro, lo stesso
+numero)** — trovata il 17-12 dalla seconda corsa della fase 10 (`92ef0cf`),
+riparata in `mcp_server.c` (la faccia `FACCIA_SMALL` di `search`) e nei gate
+`[M17]` 3c e `[S9]` di `prove/demo_mcp.c`, commit `0bab8db` (*fix: the small
+catalog no longer announces what it refuses*).
+
+La riparazione di `92ef0cf` sembrava fatta bene: in small la manopola si
+rifiuta con un errore che la nomina, spiega che decide il layer e dice dove si
+gira (avviare con `MOTORE_MCP_MODO=deterministic`). Rifatta la corsa sullo
+stesso modello, gli stessi 48 task, lo stesso corpus, ecco i numeri:
+
+    ddbb 19/48 = 39,58   bm25 40/48 = 83,33   fts5 40/48 = 83,33
+    context-full 38/48 = 79,17
+
+**Identici**, al decimale. Una riparazione che non muove niente merita piu'
+sospetto di una che peggiora: vuol dire che il difetto non era dove pensavamo.
+I transcript della seconda corsa lo dicono in una riga:
+
+    22 campioni su 48 mandano with_values:false -> ricevono l'errore -> 22 sbagliati su 22
+    26 campioni su 48 non la mandano          -> 19 giusti, 7 sbagliati (73%)
+
+Cioe': l'errore che insegna, a un 0,5B, non insegna niente. Ma la domanda
+giusta non era "il messaggio e' abbastanza chiaro?": era "**perche' un modello
+che non ha mai visto quella manopola la manda?**". Perche' gliel'ha messa in
+mano lo schema: la faccia small di `search` la **annunciava** in
+`inputSchema.properties`, e il modello copia quello che legge. Il difetto vero
+non era il rifiuto, era l'**annuncio** — e il rifiuto lo rendeva visibile solo
+dopo aver perso il turno.
+
+Il gate nuovo e' scritto al contrario di quello vecchio: non conosce il nome
+della manopola, legge da `tools/list` gli argomenti **annunciati** da ogni
+verbo del profilo e li manda uno per uno; se il profilo ne rifiuta uno, il gate
+cade. Un'invariante sola, generale: *cio' che il catalogo annuncia, il profilo
+accetta*. Provato al negativo rimettendo `with_values` nella faccia small: il
+gate e' diventato rosso con il nome dell'argomento. Il vecchio `[S9]`
+pretendeva «argomenti di cerca: 3 su 3» — cioe' fissava l'annuncio della
+trappola, ed e' stato allineato a 2 su 2 con la manopola esplicitamente
+vietata.
+
+La lezione, per la seconda volta in un giorno sullo stesso episodio: **un test
+che conta non e' un test che pensa**. `3 su 3` era vero e sbagliato insieme,
+come il `3 / 53` di mesi prima: contava gli argomenti senza chiedersi se
+dovessero esistere. E la seconda: quando una riparazione non muove il numero,
+non si rilancia la stessa corsa con piu' convinzione — si leggono i transcript,
+perche' il difetto e' quasi sempre un piano piu' in su di dove lo si cercava
+(qui: non nel messaggio d'errore, nello schema che il modello legge).
+
+Il conto: la fase 10 e' costata **due** corse Kaggle per trovare che il
+divario col lessicale non era il motore ma la **tassa di function-calling**,
+che solo `ddbb` paga. Da li' il quinto braccio `ddbb-prefill` (`0bab8db`), che
+la separa: stesso protocollo dei lettori (una domanda, K note iniettate,
+nessun tool), lettore diverso. Senza quel braccio la tabella avrebbe
+confrontato un modello che deve comporre una chiamata con due che non devono —
+e nessun numero, per quanto esatto, avrebbe potuto dire quale delle due cose
+stava misurando.
+
 ---
 
 *Fine del registro fino al 17-12-2026. Le voci nuove entrano in italiano
