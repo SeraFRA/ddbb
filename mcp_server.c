@@ -2881,7 +2881,7 @@ static int cerca_classifica(mcp_t *s, const char *qnorm, size_t qn,
         k = CERCA_K_MAX;
 
     size_t totali = 0;
-    motore_intervallo(s->mo, "", 0, "ÿÿÿÿ", 4, 0, NULL,
+    motore_intervallo(s->mo, "", 0, "\xff\xff\xff\xff", 4, 0, NULL,
                       &totali, NULL);
     if (totali > CERCA_CHIAVI_MAX)
         totali = CERCA_CHIAVI_MAX;   /* il tetto dichiarato [M16] */
@@ -2890,7 +2890,7 @@ static int cerca_classifica(mcp_t *s, const char *qnorm, size_t qn,
     motore_risposta_t *chiavi = malloc(totali * sizeof *chiavi);
     if (!chiavi)
         return -1;
-    size_t n = motore_intervallo(s->mo, "", 0, "ÿÿÿÿ", 4,
+    size_t n = motore_intervallo(s->mo, "", 0, "\xff\xff\xff\xff", 4,
                                  totali, chiavi, NULL, NULL);
     char knorm[CERCA_CHIAVE_MAX];
     for (size_t i = 0; i < n; i++) {

@@ -210,7 +210,7 @@ size_t prefetch_predici_relativo(motore_t *m, const char *traccia,
     if (!m || !traccia || !pred || max_pred == 0)
         return 0;
     size_t totali = 0;
-    motore_intervallo(m, "", 0, "ÿÿÿÿ", 4, 0, NULL,
+    motore_intervallo(m, "", 0, "\xff\xff\xff\xff", 4, 0, NULL,
                       &totali, NULL);
     if (totali == 0)
         return 0;
@@ -219,7 +219,7 @@ size_t prefetch_predici_relativo(motore_t *m, const char *traccia,
     motore_risposta_t *chiavi = malloc(totali * sizeof *chiavi);
     if (!chiavi)
         return 0;
-    size_t n_chiavi = motore_intervallo(m, "", 0, "ÿÿÿÿ",
+    size_t n_chiavi = motore_intervallo(m, "", 0, "\xff\xff\xff\xff",
                                         4, totali, chiavi, NULL, NULL);
     size_t n = prefetch_predici_relativo_da_chiavi(chiavi, n_chiavi, traccia,
                                                    tlen, pred, max_pred);

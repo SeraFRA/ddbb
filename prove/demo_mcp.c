@@ -1713,6 +1713,105 @@ int main(void)
                    " byte\n");
         }
 
+        /* 5. IL LIMITE SUPERIORE E' IN BYTE, NON IN LETTERE (17-12).
+         * Il range completo si scriveva con quattro lettere U+00FF — otto
+         * byte in UTF-8 — passate con lunghezza 4: il limite vero era
+         * 0xC3 0xBF 0xC3 0xBF, quindi ogni chiave il cui PRIMO byte sta
+         * sopra 0xC4 (greco, cirillico, CJK, emoji) restava fuori
+         * dall'intervallo per sempre. Non un errore: `search` rispondeva
+         * `[]`, `open` rispondeva `null`, e il `get` esatto la trovava.
+         * Cecita' silenziosa della ricerca, non perdita di dato. Le chiavi
+         * si scrivono con le escape universali C11 (`\u03A9` = omega): il
+         * file resta ASCII e sul filo viaggiano UTF-8 veri. */
+        {
+            static const char OMEGA[] = "\u03A9mega-prima";
+            static const char ALFA[]  = "\u0391lfa-seconda";
+            static const char *greche[][2] = {
+                { OMEGA, "prima-della-omega" },
+                { ALFA,  "alfa-seconda" },
+            };
+            int ieg = 0;
+            for (size_t i = 0; i < 2; i++) {
+                char args[192];
+                snprintf(args, sizeof args,
+                         "{\"key\":\"%s\",\"value\":\"%s\"}",
+                         greche[i][0], greche[i][1]);
+                jval_t *pg = tool_e(s, "put", args, &ieg);
+                json_libera(pg);
+                if (ieg) {
+                    fprintf(stderr, "GATE [M16] ROTTO: la put di una chiave"
+                                    " che comincia sopra U+00FF\n");
+                    return 1;
+                }
+            }
+            /* a. `search` la trova: la query e' la coda della chiave */
+            {
+                jval_t *pg = tool(s, "search",
+                                  "{\"query\":\"omega-prima\"}");
+                int vista = 0;
+                if (pg && pg->tipo == J_ARR) {
+                    for (size_t i = 0; i < pg->n; i++) {
+                        size_t kl = 0;
+                        const char *ck = json_str(json_get(pg->figli[i], "key"),
+                                                  &kl);
+                        if (ck && kl == strlen(OMEGA) &&
+                                memcmp(ck, OMEGA, kl) == 0)
+                            vista = 1;
+                    }
+                }
+                json_libera(pg);
+                if (!vista) {
+                    fprintf(stderr, "GATE [M16] ROTTO: una chiave che comincia"
+                                    " sopra U+00FF non torna da search — il"
+                                    " limite superiore dell'intervallo taglia"
+                                    " l'alfabeto\n");
+                    return 1;
+                }
+                printf("     search trova la chiave che comincia sopra"
+                       " U+00FF\n");
+            }
+            /* b. `open` esiste solo nel profilo small [M17]: il secondo
+             *    salto si prova li', su un server suo in RAM. */
+            {
+                mcp_t *sg = mcp_apri(NULL, 0, NULL);
+                if (!sg) {
+                    fprintf(stderr, "GATE [M16] ROTTO: il server small per il"
+                                    " gate\n");
+                    return 1;
+                }
+                mcp_profilo_imposta(sg, 1);
+                char args[192];
+                snprintf(args, sizeof args,
+                         "{\"key\":\"%s\",\"value\":\"%s\"}",
+                         OMEGA, "prima-della-omega");
+                int ies = 0;
+                jval_t *pg = tool_e(sg, "remember", args, &ies);
+                json_libera(pg);
+                int risolta = 0;
+                if (!ies) {
+                    pg = tool(sg, "open", "{\"key\":\"omega-prima\"}");
+                    size_t kl = 0;
+                    const char *ck = json_str(json_get(pg, "key"), &kl);
+                    risolta = (ck && kl == strlen(OMEGA) &&
+                               memcmp(ck, OMEGA, kl) == 0);
+                    json_libera(pg);
+                }
+                mcp_chiudi(sg);
+                if (!risolta) {
+                    fprintf(stderr, "GATE [M16] ROTTO: open non risolve una"
+                                    " chiave che comincia sopra U+00FF\n");
+                    return 1;
+                }
+                printf("     open risolve la chiave col namespace omesso\n");
+            }
+            for (size_t i = 0; i < 2; i++) {
+                char args[96];
+                snprintf(args, sizeof args, "{\"key\":\"%s\"}", greche[i][0]);
+                jval_t *pg = tool_e(s, "delete", args, &ieg);
+                json_libera(pg);
+            }
+        }
+
         /* pulizia: il banco non lascia chiavi di scena nell'arena */
         for (size_t i = 0; i < sizeof seed / sizeof seed[0]; i++) {
             char args[96];
