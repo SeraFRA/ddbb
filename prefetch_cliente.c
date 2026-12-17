@@ -255,7 +255,13 @@ size_t prefetch_cliente_predici(const char *db, const char *traccia,
     size_t pool_n = 0;
     char cursore[PREFETCH_CHIAVE_MAX];
     size_t cursore_n = 0;
-    if (voci) {
+    /* Due allocazioni, due guardie: il pool e' 4 MiB e puo' fallire da
+     * solo mentre l'elenco ce la fa. Con `pool` NULL il controllo di
+     * capienza dentro pagina() non scatta (0 + klen < 4 MiB) e il memcpy
+     * scrive su NULL: il hook moriva con un SIGSEGV, non con un silenzio.
+     * Verificato: `pagina(..., NULL, POOL_BYTE_MAX, ...)` = segmentation
+     * fault. Fail-open [P3]: senza pool, zero predizioni e nessun crash. */
+    if (voci && pool) {
         for (size_t p = 0; p < PAGINE_MAX; p++) {
             int basta = 0;
             size_t n = pagina(&cl, cursore, cursore_n, voci + n_voci,
