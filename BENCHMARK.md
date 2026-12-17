@@ -170,6 +170,70 @@ CI repeats it on every push and compares it byte for byte with the table above.
 `python strumenti/bench/verdetti.py controlla` re-derives the cells from the same
 extract.
 
+### And a semantic reader? The same bench, four times the size
+
+The competitor nobody had measured was the **semantic** one: a sentence-embedding
+retriever, which is what a RAG pipeline reaches for first. So the bench grew a
+sixth arm — `sentence-transformers/all-MiniLM-L6-v2`, 22,713,216 parameters, 384
+dimensions, mean pooling and L2 normalisation as its model card says, cosine
+similarity, no threshold — and the corpus grew to **120 entries and 120
+questions** (40 passwords, 40 renewals, 40 contacts; the same generator, seed
+`20261129`). Every arm sees the same entries rendered the same way, and only the
+injected text is counted:
+[`strumenti/bench/semantica.py`](strumenti/bench/semantica.py).
+
+| arm | k=1 | k=3 | k=5 |
+|---|---|---|---|
+| `dump` (full context) | 120/120 · 5106 B · 120.00 | 120/120 · 5106 B · 120.00 | 120/120 · 5106 B · 120.00 |
+| `bm25` | 80/120 · 40 B · 1.00 | 120/120 · 113 B · 2.67 | 120/120 · 166 B · 4.00 |
+| `fts5` | 80/120 · 40 B · 1.00 | 120/120 · 113 B · 2.67 | 120/120 · 166 B · 4.00 |
+| `ddbb-termini` | **120/120 · 43 B · 1.00** | **120/120 · 44 B · 1.02** | **120/120 · 44 B · 1.03** |
+| `ddbb-domanda` | 40/120 · 17 B · 0.33 | 40/120 · 17 B · 0.33 | 40/120 · 17 B · 0.33 |
+| `embedding` (MiniLM) | **120/120 · 43 B · 1.00** | 120/120 · 130 B · 3.00 | 120/120 · 216 B · 5.00 |
+
+*(truth delivered · bytes per task · entries per task)*
+
+**The reading, including the part that does not flatter us.** At `k = 1` the two
+readers tie to the byte: both put the right entry at the door for 43 bytes, and
+the lexical pair needs three shots to catch up. From `k = 2` on, the tie breaks
+in `ddbb`'s favour for a reason that is not recall but **precision**: `search`
+answers above a similarity threshold, so it injects **1.02 entries** where the
+embedding arm fills the slots — 44 bytes against 130 at the same 120/120. That
+is a factor of three in the pack, and it is bought with a 135 KB binary instead
+of an 87 MB model plus 184 KB of vectors and a torch runtime. What the bytes
+column does *not* charge is exactly that fixed cost: the embedding reader pays
+it once, at install time, and this table would lie if it pretended otherwise.
+
+**What this corpus cannot say.** It was written with the words that live in the
+keys — `password`, `renewal`, `email` — so a reader that matches strings has an
+easy job, and the semantic arm has nothing to add. The bench is therefore not
+evidence that semantics do not help; it is evidence that **on keys whose
+vocabulary the question already speaks, ddbb is not the more expensive choice**.
+The test that would settle it is the one with namespaces held out of the
+tuning — the first item of `in-corso/pulizia-e-scala`, still open.
+
+Reproduce the five model-free arms and compare them with what is committed (one
+command, the engine and nothing else):
+
+```
+DDBB_TASK_PER_TIPO=40 python strumenti/bench/baseline.py \
+    --da-banco --confronta --nome-estratto baseline-120.json
+```
+
+and the sixth, which needs the model once:
+
+```
+python strumenti/bench/baseline.py --da-banco --semantica --estrai-semantica
+python strumenti/prova-semantica.py     # re-derives recall and bytes, no model
+```
+
+`verdetti/semantica-120.json` commits the *choices* (which keys, in which order)
+and the bytes of each, not the 384-dimension vectors: from that file plus the
+corpus in `verdetti/baseline-120.json`, `prova-semantica.py` recomputes every
+cell above without downloading anything, which is what makes the row a number
+and not an attachment. It has been seen red: one byte altered in the extract and
+the gate names the question.
+
 ---
 
 ## 4. Why it failed: nobody makes the second hop

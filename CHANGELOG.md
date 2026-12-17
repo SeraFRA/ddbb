@@ -66,6 +66,20 @@ mai quella di un LLM.
   K, no tool for the model: the protocol of BM25 and FTS5, a different reader.
   Without it the table compares a model that has to compose a call with two
   that do not, which is what the phase-10 numbers had silently done.
+- **A sixth arm, and the competitor we had never measured.** The benchmark now
+  also runs a **semantic** reader — `all-MiniLM-L6-v2`, 22.7M parameters, 384
+  dimensions, cosine similarity, no threshold — over the same memory, and the
+  corpus grew to 120 entries and 120 questions. At `k = 1` the semantic reader
+  and `ddbb-termini` tie to the byte (120/120 at 43 B); from `k = 2` on `ddbb`
+  injects **1.02 entries** where the embedding arm fills its slots (44 B against
+  130 at the same recall), and its price tag is a 135 KB binary instead of an
+  87 MB model. The bench says it too, in the same breath: on a corpus whose
+  questions already speak the keys' vocabulary, semantics have nothing to add —
+  the held-out test is what would settle it. Run with
+  `baseline.py --da-banco --semantica --estrai-semantica`; the extract commits
+  the **choices**, not the vectors, so `strumenti/prova-semantica.py` recomputes
+  every published cell with no model and no download (seen red with one byte
+  altered).
 
 ## [0.2.0] - 2026-12-17
 

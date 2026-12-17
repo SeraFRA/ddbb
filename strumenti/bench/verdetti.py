@@ -680,6 +680,86 @@ def controlla_baseline(testo):
     return problemi, misure
 
 
+def controlla_lettori_120(testo):
+    """La tavola a 120 fatti, sei lettori compreso quello semantico.
+
+    Due estratti, una tabella: i cinque bracci di sempre stanno in
+    `verdetti/baseline-120.json`, l'`embedding` in `verdetti/semantica-120.json`
+    (che non porta i vettori, ma le scelte). Ogni cella e' "R/T · B B · V.VV" e
+    si confronta con l'estratto della sua taglia: se un numero cambia senza che
+    la tabella cambi, questo gate lo dice. E' la ragione per cui la tabella a
+    120 puo' stare in BENCHMARK.md senza essere un numero scritto a mano.
+    """
+    problemi = []
+    misure = 0
+    righe = righe_tabella(testo, "arm | k=1")
+    if righe is None:
+        return ["BENCHMARK.md: manca la tabella 'arm | k=1 | k=3 | k=5'"], 0
+    estratti = {}
+    for nome_file in ("baseline-120.json", "semantica-120.json"):
+        percorso = os.path.join(DESTINAZIONE, nome_file)
+        if not os.path.isfile(percorso):
+            return [f"manca l'estratto committato verdetti/{nome_file}"], 0
+        with open(percorso, encoding="utf-8") as f:
+            estratti[nome_file] = json.load(f)
+    cinque = estratti["baseline-120.json"]["misure"]
+    semantico = estratti["semantica-120.json"]["misure"]
+    visti = set()
+    for riga in righe:
+        celle = [c.strip() for c in riga.split("|")[1:-1]]
+        if len(celle) != 4:
+            problemi.append(f"lettori-120: riga corta: {riga.strip()[:70]}")
+            continue
+        braccio = celle[0].replace("*", "").replace("`", "").split(" ")[0]
+        for colonna, k in ((1, "1"), (2, "3"), (3, "5")):
+            # la cella e' "R/T · B B · V.VV": si spezza sul punto mediano
+            # (niente espressioni regolari, niente barre rovesciate da
+            # scappare in un file scritto da uno script).
+            pezzi = [p.strip() for p in
+                     celle[colonna].replace("*", "").split("·")]
+            if len(pezzi) != 3 or "/" not in pezzi[0] or " " not in pezzi[1]:
+                problemi.append(f"lettori-120 {braccio} k={k}: cella "
+                                f"{celle[colonna]!r} non leggibile")
+                continue
+            try:
+                trovati, task = (int(x) for x in pezzi[0].split("/"))
+                byte_testo = int(pezzi[1].split(" ")[0])
+                voci_testo = float(pezzi[2])
+            except ValueError:
+                problemi.append(f"lettori-120 {braccio} k={k}: cella "
+                                f"{celle[colonna]!r} non numerica")
+                continue
+            # l'estratto semantico non ha il livello del braccio: e' un
+            # braccio solo, e le sue misure stanno gia' sotto la larghezza.
+            dato = semantico[k] if braccio == "embedding" else cinque[k][braccio]
+            visti.add((braccio, k))
+            misure += 3
+            task_estratto = len(dato["trovato"])
+            byte = sum(dato["byte"]) / max(1, task_estratto)
+            voci = sum(dato["voci"]) / max(1, task_estratto)
+            if (trovati, task) != (sum(dato["trovato"]), task_estratto):
+                problemi.append(
+                    f"lettori-120 {braccio} k={k}: testo {trovati}/{task}, "
+                    f"l'estratto dice {sum(dato['trovato'])}/{task_estratto}")
+            if abs(byte_testo - byte) > 0.5:
+                problemi.append(f"lettori-120 {braccio} k={k}: byte/task nel "
+                                f"testo {byte_testo}, l'estratto dice {byte:.0f}")
+            if abs(voci_testo - voci) > 0.005:
+                problemi.append(f"lettori-120 {braccio} k={k}: voci medie nel "
+                                f"testo {voci_testo}, l'estratto dice "
+                                f"{voci:.2f}")
+    for k in sorted(cinque, key=int):
+        for braccio in cinque[k]:
+            if (braccio, k) not in visti:
+                problemi.append(f"lettori-120: {braccio} k={k} misurato ma "
+                                f"senza riga in tabella")
+    for k in sorted(semantico, key=int):
+        if ("embedding", k) not in visti:
+            problemi.append(f"lettori-120: embedding k={k} misurato ma senza "
+                            f"riga in tabella")
+    return problemi, misure
+
+
 def controlla_readme(estratto):
     """La riga della faccia: anche il README ha un numero, e paga lo stesso dazio.
 
@@ -851,6 +931,11 @@ def controlla():
 
     # --- il confronto con i lettori classici (baseline.py) ---
     altri, contate = controlla_baseline(testo)
+    problemi.extend(altri)
+    misure += contate
+
+    # --- la tavola a 120 fatti, sei lettori (fase 12) ---
+    altri, contate = controlla_lettori_120(testo)
     problemi.extend(altri)
     misure += contate
 
