@@ -25,6 +25,25 @@
 #include "mcp_server.h"
 #include "gateway.h"
 
+#if defined(_WIN32)
+# include <windows.h>       /* MoveFileExA: rename() non sostituisce */
+#endif
+
+/* La sostituzione atomica di un file, UNA fonte. motore.c la fa con
+ * MoveFileExA perche' su Windows `rename()` fallisce se il bersaglio esiste
+ * (errno 17), e il file <db>.porta e' esattamente il caso: dopo un gateway
+ * crashato resta li', e senza questa riga non si aggiorna MAI — con l'hook
+ * che continua a bussare alla porta vecchia e, per [P3], a tacere. */
+static int sostituisci_file(const char *da, const char *a)
+{
+#if defined(_WIN32)
+    return MoveFileExA(da, a, MOVEFILE_REPLACE_EXISTING |
+                                 MOVEFILE_WRITE_THROUGH) ? 0 : -1;
+#else
+    return rename(da, a);
+#endif
+}
+
 int main(int argc, char **argv)
 {
     /* [I8] il custode parte a tick 1 come il guscio stdio: 0 resta la
@@ -77,7 +96,7 @@ int main(int argc, char **argv)
         if (fp) {
             fprintf(fp, "%u\n", porta);
             fclose(fp);
-            if (rename(ptmp, pporta) != 0) {
+            if (sostituisci_file(ptmp, pporta) != 0) {
                 remove(ptmp);           /* la tmp orfana non vive       */
                 fprintf(stderr, "[gateway] il file-porta %s non si"
                                 " sostituisce\n", pporta);
