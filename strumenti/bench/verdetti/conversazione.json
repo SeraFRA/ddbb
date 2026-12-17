@@ -1,0 +1,107 @@
+{
+ "prova": "conversazione",
+ "scenari": 8,
+ "bracci": [
+  "contesto-pieno",
+  "storia",
+  "ddbb-prefill"
+ ],
+ "modelli": {
+  "qwen2.5:0.5b": {
+   "contesto-pieno": {
+    "fatti_giusti": 16,
+    "fatti_chiesti": 24,
+    "inventate": 6,
+    "ammesse": 0,
+    "mute": 2,
+    "onesta_giuste": 0,
+    "onesta_chieste": 8,
+    "byte_per_turno": 4209
+   },
+   "storia": {
+    "fatti_giusti": 13,
+    "fatti_chiesti": 24,
+    "inventate": 6,
+    "ammesse": 0,
+    "mute": 2,
+    "onesta_giuste": 0,
+    "onesta_chieste": 8,
+    "byte_per_turno": 0
+   },
+   "ddbb-prefill": {
+    "fatti_giusti": 21,
+    "fatti_chiesti": 24,
+    "inventate": 1,
+    "ammesse": 0,
+    "mute": 7,
+    "onesta_giuste": 0,
+    "onesta_chieste": 8,
+    "byte_per_turno": 126
+   }
+  },
+  "qwen2.5:1.5b": {
+   "contesto-pieno": {
+    "fatti_giusti": 21,
+    "fatti_chiesti": 24,
+    "inventate": 0,
+    "ammesse": 2,
+    "mute": 6,
+    "onesta_giuste": 2,
+    "onesta_chieste": 8,
+    "byte_per_turno": 4209
+   },
+   "storia": {
+    "fatti_giusti": 21,
+    "fatti_chiesti": 24,
+    "inventate": 1,
+    "ammesse": 3,
+    "mute": 4,
+    "onesta_giuste": 3,
+    "onesta_chieste": 8,
+    "byte_per_turno": 0
+   },
+   "ddbb-prefill": {
+    "fatti_giusti": 24,
+    "fatti_chiesti": 24,
+    "inventate": 0,
+    "ammesse": 7,
+    "mute": 1,
+    "onesta_giuste": 7,
+    "onesta_chieste": 8,
+    "byte_per_turno": 126
+   }
+  },
+  "qwen2.5:3b": {
+   "contesto-pieno": {
+    "fatti_giusti": 20,
+    "fatti_chiesti": 24,
+    "inventate": 0,
+    "ammesse": 8,
+    "mute": 0,
+    "onesta_giuste": 8,
+    "onesta_chieste": 8,
+    "byte_per_turno": 4209
+   },
+   "storia": {
+    "fatti_giusti": 19,
+    "fatti_chiesti": 24,
+    "inventate": 1,
+    "ammesse": 7,
+    "mute": 1,
+    "onesta_giuste": 6,
+    "onesta_chieste": 8,
+    "byte_per_turno": 0
+   },
+   "ddbb-prefill": {
+    "fatti_giusti": 22,
+    "fatti_chiesti": 24,
+    "inventate": 0,
+    "ammesse": 8,
+    "mute": 0,
+    "onesta_giuste": 8,
+    "onesta_chieste": 8,
+    "byte_per_turno": 126
+   }
+  }
+ }
+}

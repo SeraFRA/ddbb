@@ -245,6 +245,73 @@ def braccio_da_riga_11(riga):
     return None
 
 
+#: le etichette della tabella conversazionale e i nomi dei bracci nel banco
+NOMI_CONVERSAZIONE = {
+    "full context": "contesto-pieno",
+    "the notes said once": "storia",
+    "ddbb-prefill": "ddbb-prefill",
+}
+
+
+def controlla_conversazione(testo, percorso_estratto=None):
+    """La tabella della prova CONVERSAZIONALE (strumenti/bench/conversazione.py).
+
+    Non e' una fase a 48 task e non si legge cosi': qui ogni riga e' un modello
+    in un braccio, con le domande vere, i byte iniettati per turno e le due
+    colonne dell'onesta' (quante volte ha inventato un valore, quante volte ha
+    ammesso di non sapere). Il ricalcolo viene dall'estratto committato
+    `verdetti/conversazione.json`, che porta i soli contatori della tabella.
+    """
+    problemi = []
+    misure = 0
+    percorso = percorso_estratto or os.path.join(DESTINAZIONE,
+                                                "conversazione.json")
+    if not os.path.isfile(percorso):
+        return ([f"manca l'estratto {percorso}"], 0)
+    with open(percorso, encoding="utf-8") as f:
+        estratto = json.load(f)
+    righe = righe_tabella(testo, "conversations, 4 questions each")
+    if righe is None:
+        return (["BENCHMARK.md: manca la tabella 'conversations, 4 questions "
+                 "each'"], 0)
+    for riga in righe:
+        # qui la PRIMA cella e' il modello (la tabella non ha un'etichetta
+        # davanti come quella a cinque bracci): si legge da [1], non da [2]
+        celle = riga.split("|")[1:-1]
+        if len(celle) < 5:
+            problemi.append(f"conversazione: riga corta: {riga.strip()[:70]}")
+            continue
+        modello = celle[0].strip().replace("*", "")
+        etichetta_braccio = celle[1].strip().replace("*", "").strip("`")
+        braccio = next((b for nome, b in NOMI_CONVERSAZIONE.items()
+                        if etichetta_braccio.startswith(nome)), None)
+        if braccio is None:
+            problemi.append(f"conversazione: braccio non riconosciuto "
+                            f"{etichetta_braccio!r}")
+            continue
+        chiave_modello = next((m for m in estratto["modelli"]
+                               if modello.lower() in m.lower()), None)
+        if chiave_modello is None:
+            problemi.append(f"conversazione: '{modello}' non e' "
+                            f"nell'estratto")
+            continue
+        dati = estratto["modelli"][chiave_modello].get(braccio)
+        if dati is None:
+            problemi.append(f"conversazione: braccio sconosciuto {braccio!r}")
+            continue
+        for indice, (atteso, etichetta) in enumerate((
+                ((dati["fatti_giusti"], dati["fatti_chiesti"]), "fatti"),
+                ((dati["onesta_giuste"], dati["onesta_chieste"]), "onesta"),
+                ((dati["byte_per_turno"],), "byte per turno"))):
+            misure += 1
+            letto = numero(celle[indice + 2])
+            if letto != atteso:
+                problemi.append(f"conversazione {modello} {braccio}: {etichetta}"
+                                f" nel testo {celle[indice + 2].strip()!r}, "
+                                f"l'estratto dice {atteso}")
+    return problemi, misure
+
+
 def controlla_fase11(testo):
     """La tavola a cinque bracci (fase 11) e il prima/dopo della manopola.
 
@@ -789,6 +856,11 @@ def controlla():
 
     # --- la tavola a cinque bracci, e il prima/dopo della manopola (fase 11)
     altri, contate = controlla_fase11(testo)
+    problemi.extend(altri)
+    misure += contate
+
+    # --- la prova conversazionale (non e' una fase: si legge come tale)
+    altri, contate = controlla_conversazione(testo)
     problemi.extend(altri)
     misure += contate
 

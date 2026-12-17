@@ -49,7 +49,14 @@ import tempfile
 import threading
 from typing import Any, Dict, List, Tuple
 
-from gbench.runners.eval_suites.base import run_eval_suite
+# gbench si importa DOVE SERVE (dentro la corsa), non in cima al file: la
+# fixture di questo banco la usano anche i banchi che gbench non ce l'hanno —
+# `banco/conversazione.py` e `strumenti/bench/conversazione.py` girano su un
+# modello locale senza gbench installato, e un import in cima li faceva morire
+# con ModuleNotFoundError prima di misurare qualunque cosa.
+def _run_eval_suite(*args, **kwargs):
+    from gbench.runners.eval_suites.base import run_eval_suite
+    return run_eval_suite(*args, **kwargs)
 
 # Il righello vive in banco/righello.py: UNA fonte sola per il punteggio della
 # corsa e per il ri-punteggio dei result salvati (strumenti/bench/
@@ -488,7 +495,7 @@ def run_ddbb_memory(model_name: str, base_url: str, concurrency: int,
         # e' bloccante ma microsecondico (il costo del giro sta nel modello)
         return filo.tool(nome, args)
 
-    risultato = run_eval_suite(
+    risultato = _run_eval_suite(
         eval_name="ddbb_memory",
         model_name=model_name,
         base_url=base_url,

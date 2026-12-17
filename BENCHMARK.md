@@ -271,6 +271,58 @@ The paper trail — the criterion, the falsification of C1, the run that measure
 an artefact before it measured the pack — is in
 [`didattica/preregistrazione.md`](didattica/preregistrazione.md).
 
+### The other wing: conversations
+
+Every number above comes from a quiz: one question, one answer, one value, 48
+times. That is not how an assistant is used — facts arrive three turns before
+the question, the context grows, and sometimes the right answer is "I do not
+have that note". So the same engine was put in a five-turn conversation per
+scenario: 8 scenarios, four real questions each (a password, a renewal date,
+both in one sentence, and one service that is **not** in the memory at all), on
+three local models, one generation per question, temperature 0.
+[`strumenti/bench/conversazione.py`](strumenti/bench/conversazione.py).
+
+The three arms are the ways to get the memory to the model: **full context**
+(the 100 notes in the system message at every turn), **the notes said once**
+(the same 100 notes in the first turn, then only the dialogue — conversational
+memory with no re-injection), and **`ddbb-prefill`** (nothing in the text; per
+turn the bench asks the engine and injects what it finds, 126 bytes).
+
+| conversations, 4 questions each | arm | facts | honesty | bytes/turn |
+|---|---|---|---|---|
+| 0.5B | full context, every turn | 16/24 | 0/8 | 4209 |
+| 0.5B | the notes said once | 13/24 | 0/8 | 0 |
+| 0.5B | **`ddbb-prefill`** | **21/24** | 0/8 | **126** |
+| 1.5B | full context, every turn | 21/24 | 2/8 | 4209 |
+| 1.5B | the notes said once | 21/24 | 3/8 | 0 |
+| 1.5B | **`ddbb-prefill`** | **24/24** | **7/8** | **126** |
+| 3B | full context, every turn | 20/24 | 8/8 | 4209 |
+| 3B | the notes said once | 19/24 | 6/8 | 0 |
+| 3B | **`ddbb-prefill`** | **22/24** | **8/8** | **126** |
+
+Two things this experiment shows, and both are about the **contract**, not the
+model:
+
+- **A shorter prompt is also a clearer one.** `ddbb-prefill` wins in all three
+  models while reading 33× fewer bytes than the full context (126 against
+  4209) — and the 0.5B, which is the one that gets lost in a long prompt,
+  gains five answers out of twenty-four. The engine does not add information
+  here: it removes noise, which for a small model is the same thing.
+- **Honesty is a message, not a virtue.** The 0.5B invents a password for a
+  service it has never seen in **every** arm — six times out of eight with the
+  notes in front of it, and it does so even when the system message says
+  "the memory found NOTHING, say you do not have that note". At 1.5B the
+  difference appears: 2/8 with the full dump, 7/8 with the injected pack,
+  because "I found nothing" is a sentence the model can act on, while "it is
+  not among these hundred lines" is a search it has to perform and mostly
+  does not.
+
+Read it for what it is: 8 conversations, one generation each, three models on
+CPU. The differences of one or two answers are noise; the byte counts and the
+honesty gap at 1.5B are not. What it buys is a direction the 48-task bench
+could not see — and the next run should be bigger before any of this becomes a
+claim.
+
 ---
 
 ## 7. One verb, three verbs
