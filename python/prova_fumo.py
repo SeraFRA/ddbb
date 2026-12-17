@@ -90,7 +90,12 @@ def main() -> int:
     print("[0] the binary cache, on every platform with an attachment")
     gate_cache_su_macos()
 
-    os.environ.setdefault("DDBB_BIN", binario_di_casa())
+    # `setdefault` valuta l'argomento SEMPRE: anche con DDBB_BIN impostato
+    # pretendeva un binario in radice al repo, e su un albero appena pulito
+    # usciva "no binary" pur avendo il percorso in mano. Un gate che ignora
+    # quello che gli dai non sta misurando quello che credi.
+    if "DDBB_BIN" not in os.environ:
+        os.environ["DDBB_BIN"] = binario_di_casa()
     try:
         print(f"binary: {trova_binario()}")
     except ErroreBinario as e:

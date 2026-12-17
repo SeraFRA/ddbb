@@ -684,7 +684,6 @@ MODI_COMPLETI = ("deterministic", "trained")
 
 def interroga(binario: str, cartella: str) -> dict:
     """Le risposte vere del server: nomi emessi, catalogo, chiamate mute."""
-    db = os.path.join(cartella, "prova-filo.db")
     emessi = {}           # nome -> insieme di "modo/verbo" che lo hanno scritto
     cataloghi = {}        # modo -> i nomi annunciati da tools/list
     annunciati = []       # l'unione dei cataloghi (per i verbi "usati")
@@ -695,7 +694,14 @@ def interroga(binario: str, cartella: str) -> dict:
     chiamate = 0
 
     for modo in GIRO_PER_MODO:
-        processo = avvia(binario, db, modo)
+        # un db PER MODO, non uno condiviso: dal formato PDB2 [I13] il tempo
+        # viaggia col file, quindi la seconda sessione si apre gia' oltre
+        # l'`advance(50)` della prima e la chiave con ttl 1 non muore piu'.
+        # Il giro assumeva che l'orologio ripartisse da capo a ogni avvio —
+        # cioe' assumeva proprio il bug che [I13] ripara. Il vocabolario non
+        # c'entra con la persistenza: qui si guarda che nomi escono.
+        db_modo = os.path.join(cartella, f"prova-filo-{modo}.db")
+        processo = avvia(binario, db_modo, modo)
         sessione = Sessione(processo, modo)
         modi.append(modo)
         try:
