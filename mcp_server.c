@@ -3012,8 +3012,8 @@ static int tool_cerca(mcp_t *s, const jval_t *arg, jbuf_t *out)
                                " nothing to choose (for the trained mode you"
                                " start the server with"
                                " MOTORE_MCP_MODO=trained; the arguments of"
-                               " this search are query, k, with_values --"
-                               " the layer decides the budget: 128 bytes)",
+                               " this search are query and k -- the layer"
+                               " decides the budget: 128 bytes)",
                                jm);
             return 1;
         }
@@ -3870,8 +3870,9 @@ static const tool_t CATALOGO[] = {
   "typo), NOT by meaning: synonyms stay out. "
   "IN SMALL MODE THE ANSWER ALSO CARRIES THE VALUE of the first entries "
   "(value, total_bytes, truncated) with the FIXED cap of 128 bytes decided "
-  "by the layer: in that profile value_max and byte_max do not exist, and "
-  "whoever sends them receives the error that teaches. A small model does "
+  "by the layer: in that profile value_max, byte_max and with_values do "
+  "not exist, and whoever sends them receives the error that teaches. A "
+  "small model does "
   "not make the second hop, so the first one must be enough. In the full "
   "modes values do not arrive unless with_values:true (and there the two "
   "knobs exist).",
@@ -4003,15 +4004,15 @@ static const faccia_t FACCIA_SMALL[] = {
   "confidence 0..1 (never 1.0: that belongs to the exact key). No "
   "result = empty array (honest silence). LIMITS: it searches "
   "by SHAPE, not by meaning: synonyms stay out. The "
-  "arguments are query, k, with_values: this "
+  "arguments are query and k, and NOTHING ELSE: this profile has no knob "
+  "to turn, because the layer decides the budget and the value always "
+  "travels. This "
   "profile does not weigh the tokens with a learned lexicon, and has no "
   "argument to ask for it.",
   "{\"type\":\"object\",\"properties\":{"
   "\"query\":{\"type\":\"string\"},"
   "\"k\":{\"type\":\"integer\",\"description\":"
-  "\"max names (1..32; default 5)\"},"
-  "\"with_values\":{\"type\":\"boolean\",\"description\":"
-  "\"carries the value of the entries (default: true in this profile)\"}"
+  "\"max names (1..32; default 5)\"}"
   "},\"required\":[\"query\"]}" },
 };
 

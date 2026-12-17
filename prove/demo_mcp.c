@@ -470,6 +470,33 @@ static void testo_di_tool(jbuf_t *out, const jval_t *tools, const char *nome,
     json_scrivi(out, v);
 }
 
+/* [M17] un argomento annunciato, scritto in un oggetto JSON che si sta
+ * costruendo (`n` e' il cursore, cap la capacita'): il valore e'
+ * plausibile per il tipo dichiarato, perche' il gate deve provare che il
+ * server ACCOGLIE l'annuncio, non che indovina i dati giusti. Se il
+ * buffer non basta il cursore va a cap e chi chiama se ne accorge. */
+static void appendi_arg(char *dst, size_t cap, size_t *n, const char *nome,
+                        const char *tipo)
+{
+    const char *valore = "\"secrets/password-aws\"";
+    if (tipo && strcmp(tipo, "integer") == 0)
+        valore = "1";
+    else if (tipo && strcmp(tipo, "boolean") == 0)
+        valore = "true";
+    else if (tipo && strcmp(tipo, "array") == 0)
+        valore = "[]";
+    else if (tipo && strcmp(tipo, "object") == 0)
+        valore = "{}";
+    if (*n >= cap)
+        return;
+    int scritti = snprintf(dst + *n, cap - *n, "%s\"%s\":%s",
+                           *n > 1 ? "," : "", nome, valore);
+    if (scritti < 0 || (size_t)scritti >= cap - *n)
+        *n = cap;                  /* traboccato */
+    else
+        *n += (size_t)scritti;
+}
+
 /* ------------------------------------------------------------- main */
 
 int main(void)
@@ -1961,6 +1988,111 @@ int main(void)
                    " rifiutata; la ricerca porta il valore\n");
         }
 
+        /* 3c. L'ANNUNCIO E IL RIFIUTO NON POSSONO CONTRADDIRSI.
+         * `tools/list` e' il contratto che il modello legge, e la faccia
+         * small annunciava `with_values` mentre il server la RIFIUTAVA:
+         * il 17-12 (fase 10, 0.5B) lo schema gliel'ha messa in mano e il
+         * modello l'ha mandata in 22 campioni su 48, perdendo il turno in
+         * tutti e 22 — 39,58% contro 83,33% dei lettori lessicali. Una
+         * manopola annunciata e poi negata non e' una manopola: e' una
+         * trappola, e questo gate la smonta. Il gate NON conosce i nomi:
+         * legge gli argomenti ANNUNCIATI da ciascun verbo e prova a
+         * mandarli, uno per uno; se il profilo ne rifiuta uno, cade. La
+         * lista qui sotto nomina solo i quattro storici, per dire in
+         * chiaro che l'annuncio non deve tornarci. */
+        {
+            static const char *mai_annunciate[] = {
+                "with_values", "byte_max", "value_max", "mode"
+            };
+            p = chiama(sm, "{\"jsonrpc\":\"2.0\",\"id\":3,"
+                           "\"method\":\"tools/list\"}");
+            const jval_t *tools = json_get(json_get(p, "result"), "tools");
+            size_t provati = 0;
+            for (size_t i = 0; tools && i < tools->n; i++) {
+                const char *nome = json_str(json_get(tools->figli[i],
+                                                     "name"), NULL);
+                const jval_t *schema = json_get(tools->figli[i],
+                                                "inputSchema");
+                const jval_t *props = json_get(schema, "properties");
+                const jval_t *req = json_get(schema, "required");
+                if (!nome || !props || props->tipo != J_OBJ)
+                    continue;
+                for (size_t j = 0; j < props->n && props->chiavi; j++) {
+                    const char *arg = props->chiavi[j];
+                    const char *tipo = json_str(json_get(props->figli[j],
+                                                         "type"), NULL);
+                    if (!arg)
+                        continue;
+                    for (size_t m = 0; m < sizeof mai_annunciate /
+                                             sizeof mai_annunciate[0]; m++)
+                        if (strcmp(arg, mai_annunciate[m]) == 0) {
+                            fprintf(stderr, "GATE [M17] ROTTO: la faccia"
+                                    " small ANNUNCIA \"%s\" per \"%s\" e il"
+                                    " profilo lo rifiuta: l'annuncio e il"
+                                    " rifiuto non possono contraddirsi\n",
+                                    arg, nome);
+                            return 1;
+                        }
+                    /* gli obbligatori, poi questo: cosi' la chiamata e'
+                     * valida e l'unica cosa che puo' dire di no e'
+                     * l'argomento in prova */
+                    char corpo[512];
+                    size_t n = 0;
+                    corpo[n++] = '{';
+                    for (size_t r = 0; req && req->tipo == J_ARR &&
+                             r < req->n; r++) {
+                        const char *rn = json_str(req->figli[r], NULL);
+                        if (!rn)
+                            continue;
+                        appendi_arg(corpo, sizeof corpo, &n, rn,
+                                    json_str(json_get(json_get(props, rn),
+                                                      "type"), NULL));
+                    }
+                    int obbligatorio = 0;
+                    for (size_t r = 0; req && req->tipo == J_ARR &&
+                             r < req->n; r++) {
+                        const char *rn = json_str(req->figli[r], NULL);
+                        if (rn && strcmp(rn, arg) == 0)
+                            obbligatorio = 1;
+                    }
+                    if (!obbligatorio)
+                        appendi_arg(corpo, sizeof corpo, &n, arg, tipo);
+                    if (n + 1 >= sizeof corpo) {
+                        fprintf(stderr, "GATE [M17] ROTTO: l'annuncio di"
+                                " \"%s\" non sta in %zu byte\n", nome,
+                                sizeof corpo);
+                        return 1;
+                    }
+                    corpo[n++] = '}';
+                    corpo[n] = '\0';
+
+                    int e2 = 0;
+                    jval_t *p2 = tool_e(sm, nome, corpo, &e2);
+                    size_t el = 0;
+                    const char *err = json_str(json_get(p2, "error"), &el);
+                    int rifiutato = e2 && err &&
+                                    strstr(err, "absent in this profile");
+                    if (rifiutato) {
+                        fprintf(stderr, "GATE [M17] ROTTO: \"%s\" annuncia"
+                                " \"%s\" e poi lo rifiuta: %s\n",
+                                nome, arg, err);
+                        return 1;
+                    }
+                    json_libera(p2);
+                    provati++;
+                }
+            }
+            json_libera(p);
+            if (provati < 5) {
+                fprintf(stderr, "GATE [M17] ROTTO: annunciati %zu argomenti"
+                        " nei tre verbi, non 5 (query, k, key, value): il"
+                        " gate non ha letto lo schema\n", provati);
+                return 1;
+            }
+            printf("     %zu argomenti annunciati, %zu accettati: nessun"
+                   " annuncio che il profilo rifiuta\n", provati, provati);
+        }
+
         /* 4. il verbo ESCLUSO: l'errore che insegna, col gemello
          * giusto dentro — e senza gemello, dice il profilo pieno */
         const struct {
@@ -3060,10 +3192,16 @@ int main(void)
         int profilo_in_desc = strstr(dt9, "small profile") != NULL;
         int tetto_in_desc = (strstr(dt9, "128") != NULL) +
                             (strstr(dt9a, "128") != NULL);
-        /* gli argomenti che il profilo HA davvero */
+        /* gli argomenti che il profilo HA davvero: due, non tre. Il
+         * 17-12 (fase 10) qui c'era anche `with_values`, annunciata nello
+         * schema di small e RIFIUTATA dal server: lo 0.5B l'ha presa
+         * dallo schema e mandata in 22 campioni su 48, perdendo il turno
+         * in tutti e 22 (39,58% invece di 83,33%). Il terzo argomento non
+         * e' un argomento: era la trappola, e la soglia qui sotto la
+         * tiene fuori dal catalogo. */
         int arg_cerca = (strstr(st9, "\"query\"") != NULL) +
-                        (strstr(st9, "\"k\"") != NULL) +
-                        (strstr(st9, "\"with_values\"") != NULL);
+                        (strstr(st9, "\"k\"") != NULL);
+        int valori_nello_schema = strstr(st9, "\"with_values\"") != NULL;
         int arg_apri = (strstr(st9a, "\"key\"") != NULL) +
                        (strstr(st9a, "\"resolve\"") != NULL);
         jbuf_libera(&sc9);
@@ -3072,14 +3210,15 @@ int main(void)
         jbuf_libera(&da9);
         if (manopole != 0 || modo_nello_schema || addestrata_in_desc ||
                 !profilo_in_desc || tetto_in_desc != 2 ||
-                arg_cerca != 3 || arg_apri != 2) {
+                valori_nello_schema || arg_cerca != 2 || arg_apri != 2) {
             fprintf(stderr, "GATE [S9] ROTTO: la faccia small e' sbagliata"
                             " (manopole %d su 6, 'modo' %d, 'addestrata' %d,"
                             " 'profilo small' %d, '128' nelle descrizioni"
-                            " %d su 2, argomenti cerca %d su 3, apri %d su"
+                            " %d su 2, 'with_values' nello schema %d,"
+                            " argomenti cerca %d su 2, apri %d su"
                             " 2)\n", manopole, modo_nello_schema,
                     addestrata_in_desc, profilo_in_desc, tetto_in_desc,
-                    arg_cerca, arg_apri);
+                    valori_nello_schema, arg_cerca, arg_apri);
             return 1;
         }
         printf("     small: cerca e apri senza valore_max ne' byte_max,"

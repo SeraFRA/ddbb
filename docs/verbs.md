@@ -159,6 +159,14 @@ The permissive search, and the verb that carried the small-model benchmark.
 | `value_max` | integer | bytes per value (0..4096; default 128; `0` = no value) |
 | `mode` | string | `exact` \| `trained`; default is the db's mode |
 
+In the `small` profile the announced schema is **exactly** `query` and `k`: the
+layer decides the budget (a fixed 128-byte cap per value) and the value always
+travels, because a small model does not turn knobs. Sending one of the other
+knobs anyway is refused with an error that names it — but the catalog no longer
+offers it. An argument the profile announces and then refuses is not a knob, it
+is a trap: in the 0.5B benchmark it cost 22 samples out of 48, and the model
+never repaired.
+
 Returns up to `k` entries, each with `key`, `confidence` (**never 1.000**),
 `value_bytes`, plus `value`/`total_bytes`/`truncated` when values are carried:
 

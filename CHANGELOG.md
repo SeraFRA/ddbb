@@ -15,6 +15,25 @@ torna un errore dichiarato; il calore vive in RAM, quindi dopo un riavvio
 la politica ricade sull'eta'; la latenza e' per singola chiamata sul motore,
 mai quella di un LLM.
 
+## [Unreleased]
+
+- **The small catalog no longer announces what it refuses.** In `small` the
+  schema of `search` advertised `with_values` while the server refused it: the
+  0.5B model took it from the schema, sent it in **22 samples out of 48** of
+  the phase-10 benchmark, and after the teaching error it never repaired —
+  `ddbb` 39.58% against 83.33% for BM25 and FTS5. The argument is gone from the
+  announcement (the refusal stays, for a client that read an older schema), and
+  `demo_mcp` now proves the invariant in the **general** form: every argument a
+  profile announces is one it accepts. The gate reads the schemas from
+  `tools/list` and sends each argument it finds, so a future knob that is
+  announced and then refused falls on its own (`[M17]` 3c, proven to bite by
+  re-announcing `with_values`).
+- **A fifth arm for the benchmark: `ddbb-prefill`.** `banco/ddbb_baseline.py`
+  now asks the engine on the wire and injects the notes — same question, same
+  K, no tool for the model: the protocol of BM25 and FTS5, a different reader.
+  Without it the table compares a model that has to compose a call with two
+  that do not, which is what the phase-10 numbers had silently done.
+
 ## [0.2.0] - 2026-12-17
 
 - **The wall is a policy now** (eviction, `[I14]`). At the arena ceiling the

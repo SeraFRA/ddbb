@@ -8,7 +8,7 @@ metterebbe un indice lessicale. Questo banco mette i quattro lettori sullo
 STESSO modello, sulle STESSE domande, con gli STESSI fatti, e conta due cose
 insieme: quante ne risolve e quanti byte ha dovuto leggere.
 
-I QUATTRO BRACCI (accoppiati: ogni domanda corre in tutti e quattro)
+I CINQUE BRACCI (accoppiati: ogni domanda corre in tutti e cinque)
 
 - "context-full"  tutti i fatti nel prompt, modello nudo. E' il lusso.
 - "ddbb"          i fatti nel motore, `search` e `open` nel catalogo (modo
@@ -18,6 +18,17 @@ I QUATTRO BRACCI (accoppiati: ogni domanda corre in tutti e quattro)
                   nessun tool: il RAG lessicale che chiunque scriverebbe.
 - "fts5"          le prime K note secondo SQLite FTS5, iniettate, nessun tool:
                   l'indice che c'e' gia' su ogni macchina.
+- "ddbb-prefill"  il BANCO chiede al motore (`search` sul filo, stessa
+                  domanda, stesso K) e inietta le note: identico protocollo
+                  dei due lettori, lettore diverso. E' il quinto braccio della
+                  fase 11, e c'e' per una ragione misurata: nella fase 10
+                  (0.5B) `ddbb` ha fatto 39,58% contro l'83,33% di BM25 e
+                  FTS5, e i transcript hanno detto perche' — il modello
+                  dell'errore non era il motore, era il protocollo, cioe' la
+                  TASSA di function-calling che solo i bracci con i tool
+                  pagano. Senza questo braccio la tabella confronta un
+                  modello che deve comporre una chiamata con due che non
+                  devono: due cose diverse, non un confronto.
 
 I due lettori NON sono riscritti qui: vivono in `banco/lettori.py`, gli stessi
 che usa `strumenti/bench/baseline.py` per misurare i byte senza modello. Se le
@@ -44,14 +55,20 @@ LIMITI (in testa, non scoperti dopo)
 - I byte del braccio `ddbb` includono solo cio' che il modello ha letto dal
   filo (il transcript); gli schemi dei tool non sono nei result — stessa
   riserva dichiarata di `strumenti/bench/consumo.py`.
+- Il braccio `ddbb-prefill` inietta il valore che il motore consegna nel modo
+  small, cioe' con il tetto di 128 byte per voce; i valori di questa fixture
+  stanno abbondantemente sotto il tetto, e il conto delle voci troncate si
+  stampa a ogni corsa: se un giorno non fosse zero, il braccio leggerebbe
+  meno byte degli altri e il confronto andrebbe rifatto, non aggiustato.
 - Nessun embedding in nessun braccio: il sinonimo non lo trova nessuno dei
   tre lettori. E' il confronto che serve, non il confronto comodo.
 """
 
+import json
 import os
 import random
 import sys
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from gbench.runners.eval_suites.base import run_eval_suite
 
@@ -68,8 +85,9 @@ PILLAR = "7. DDBB EXTERNAL MEMORY (custom)"
 #: i bracci, NELL'ORDINE in cui i campioni entrano nella corsa. L'ordine e' un
 #: contratto per chi ri-punteggia: il braccio si ricava dal numero del campione
 #: (k-esimo di ogni gruppo). Cambiarlo senza toccare quel conto significa
-#: punteggi attribuiti al braccio sbagliato.
-BRACCI = ["context-full", "ddbb", "bm25", "fts5"]
+#: punteggi attribuiti al braccio sbagliato. Il quinto braccio sta in FONDO
+#: per questo: i primi quattro non si spostano.
+BRACCI = ["context-full", "ddbb", "bm25", "fts5", "ddbb-prefill"]
 
 #: quante note inietta un lettore lessicale. Lo stesso K del banco offline:
 #: con 3, BM25 trova la verita' in 48/48 domande del corpus di fase 5.
@@ -99,8 +117,58 @@ LEZIONE_LAYOUT = (
 TESTA_LETTORE = ("Here are the notes I found for your question:\n")
 
 
+def _parole_di_contenuto(domanda: str) -> str:
+    """La domanda come la riceve un lettore: i termini di contenuto, in fila.
+
+    NON e' un trucco a favore di ddbb: e' la stessa normalizzazione che BM25 e
+    FTS5 fanno DENTRO di se' (`lettori.termini_di`: minuscole, alfanumerici,
+    stopword via), qui resa visibile perche' il motore non la fa. Misurato su
+    questa fixture: `search` con la domanda intera ("What is the password for
+    my aws account?") torna VUOTA, con "password aws" torna la verita' a 0,95
+    di confidenza — il motore cerca per FORMA e i token che non combaciano
+    abbassano la confidenza sotto la soglia. E' una nota sul prodotto, non un
+    aggiustamento del banco: la si dichiara, e per questo `_leggi_ddbb` conta
+    anche i silenzi.
+    """
+    return " ".join(lettori.termini_di(domanda))
+
+
+def _leggi_ddbb(filo, domanda: str, k: int,
+                conteggio: Optional[Dict[str, int]] = None
+                ) -> List[Tuple[str, str]]:
+    """Il lettore `ddbb-prefill`: la domanda va al MOTORE, non al modello.
+
+    Il protocollo e' quello dei due lettori classici — una domanda, k note,
+    niente tool per il modello — e cambia solo chi risponde. Le voci tornano
+    dal filo come `{key, value, total_bytes, truncated, confidence}`: qui si
+    tengono chiave e valore, perche' la riga iniettata deve essere la stessa
+    che scrivono `lettori.rendi` (una forma sola per tutti i lettori).
+    Il conto delle voci troncate e dei silenzi si accumula in `conteggio`,
+    perche' un braccio che legge meno byte degli altri va DICHIARATO, non
+    corretto a posteriori.
+    """
+    grezzo = filo.tool("search", {"query": _parole_di_contenuto(domanda),
+                                 "k": k})
+    try:
+        dato = json.loads(grezzo)
+    except (TypeError, ValueError):
+        return []
+    voci = dato if isinstance(dato, list) else dato.get("matches", [])
+    scelte: List[Tuple[str, str]] = []
+    for voce in voci if isinstance(voci, list) else []:
+        if isinstance(voce, dict) and "key" in voce and "value" in voce:
+            scelte.append((str(voce["key"]), str(voce["value"])))
+            if conteggio is not None:
+                conteggio["voci"] = conteggio.get("voci", 0) + 1
+                if voce.get("truncated"):
+                    conteggio["troncate"] = conteggio.get("troncate", 0) + 1
+    if conteggio is not None and not scelte:
+        conteggio["silenzi"] = conteggio.get("silenzi", 0) + 1
+    return scelte
+
+
 def _campioni(fatti: List[Tuple[str, str]], task: List[Dict[str, Any]],
-              tools: List[Dict[str, Any]]):
+              tools: List[Dict[str, Any]], lettore_ddbb=None):
     """I campioni, braccio per braccio, accoppiati per domanda."""
     appunti = "\n".join(f"{k}: {v}" for k, v in fatti)
     campioni = []
@@ -124,6 +192,15 @@ def _campioni(fatti: List[Tuple[str, str]], task: List[Dict[str, Any]],
                 [{"role": "user", "content":
                   TESTA_LETTORE + corpo + "\n" + domanda}],
                 t["gold"], {"category": nome}))
+        # 4. il terzo lettore, iniettato come i due sopra: stessa porta,
+        #    stesso K, stessa forma della riga — cambia solo chi risponde
+        if lettore_ddbb is not None:
+            scelte = lettore_ddbb(t["q"], K)
+            corpo = lettori.rendi(scelte)
+            campioni.append((
+                [{"role": "user", "content":
+                  TESTA_LETTORE + corpo + "\n" + domanda}],
+                t["gold"], {"category": "ddbb-prefill"}))
     return campioni
 
 
@@ -150,7 +227,32 @@ def run_ddbb_baseline(model_name: str, base_url: str, concurrency: int,
         raise SystemExit("ROSSO: il catalogo del modo small e' vuoto: "
                          "il braccio ddbb misurerebbe il nulla")
 
-    campioni = _campioni(fatti, task, tools)
+    # il quinto braccio: il banco interroga il motore sul filo e inietta.
+    # Stesso protocollo dei lettori classici (una domanda, K note, nessun
+    # tool per il modello), lettore diverso — cosi' la tabella confronta
+    # LETTORI e non la pazienza del modello nel comporre una chiamata.
+    # La sonda qui sotto dice, in una riga, se la domanda INTERA basta al
+    # motore: e' la differenza che la fase 10 non aveva misurato, e va
+    # scritta nel result, non ricordata.
+    sonda_intera = filo.tool("search", {"query": fixture._domanda(task[0]["q"]),
+                                        "k": K})
+    sonda_parole = filo.tool("search", {"query": _parole_di_contenuto(
+        task[0]["q"]), "k": K})
+    print(f"[ddbb_baseline] sonda: domanda intera -> {sonda_intera[:60]!r}"
+          f" | parole di contenuto -> {sonda_parole[:60]!r}", flush=True)
+    conteggio: Dict[str, int] = {}
+    lettore_ddbb = lambda domanda, k: _leggi_ddbb(  # noqa: E731
+        filo, domanda, k, conteggio)
+    campioni = _campioni(fatti, task, tools, lettore_ddbb)
+    print(f"[ddbb_baseline] ddbb-prefill: {conteggio.get('voci', 0)} voci"
+          f" iniettate, {conteggio.get('troncate', 0)} troncate,"
+          f" {conteggio.get('silenzi', 0)} domande senza risultato",
+          flush=True)
+    if conteggio.get("troncate", 0):
+        print("[ddbb_baseline] ATTENZIONE: il braccio ddbb-prefill inietta"
+              " valori tagliati al tetto di 128 byte del modo small: legge"
+              " meno byte degli altri due lettori, e il confronto va letto"
+              " con questa riserva", flush=True)
 
     def _eval(risposta: str, gold: str) -> bool:
         return righello.corretto_con_date(gold, risposta)
@@ -180,6 +282,16 @@ def run_ddbb_baseline(model_name: str, base_url: str, concurrency: int,
         "tool_esposti": [t["function"]["name"] for t in tools],
         "modo": "small",
         "lettori": "banco/lettori.py (bm25 e fts5, gli stessi del banco offline)",
+        "prefill": {
+            "lettore": "ddbb `search` sul filo (modo small), iniettato",
+            "voci": conteggio.get("voci", 0),
+            "troncate": conteggio.get("troncate", 0),
+            "silenzi": conteggio.get("silenzi", 0),
+            "protocollo": "stesso dei lettori classici: una domanda, K note,"
+                          " nessun tool per il modello",
+            "sonda_domanda_intera": sonda_intera[:200],
+            "sonda_parole": sonda_parole[:200],
+        },
     }
     return risultato
 
