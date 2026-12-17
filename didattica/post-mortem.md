@@ -1133,6 +1133,16 @@ confrontato un modello che deve comporre una chiamata con due che non devono —
 e nessun numero, per quanto esatto, avrebbe potuto dire quale delle due cose
 stava misurando.
 
+**La terza corsa, e il conto che torna.** Con lo schema onesto, le stesse 48
+domande, lo stesso seme, lo stesso modello: il braccio `ddbb` passa da **19/48
+a 44/48**, con **25 domande guadagnate e 0 perse** (McNemar esatto, p < 1e-7).
+Sulle 22 che nella corsa precedente avevano bruciato il turno sulla manopola:
+**0/22 -> 21/22**. Il difetto valeva venticinque domande su quarantotto, e non
+era nel motore, ne' nel prompt, ne' nel messaggio d'errore: era una riga di
+schema che offriva un argomento che il profilo non aveva. La morale e' quella
+di `[S9]` con un numero attaccato: *cio' che il catalogo annuncia, il modello
+lo manda; cio' che il profilo non ha, il catalogo non lo deve nominare.*
+
 ---
 
 *Fine del registro fino al 17-12-2026. Le voci nuove entrano in italiano

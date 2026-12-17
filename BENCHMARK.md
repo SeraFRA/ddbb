@@ -292,6 +292,47 @@ footgun, not a knob, and a model did send that `0`. In `small` the budget is the
 layer's decision: a fixed **128-byte ceiling**, always declared (`total_bytes`
 and `truncated` are never omitted).
 
+### The same rule, one argument lower: `with_values`
+
+`[S9]` took `mode` off the small face. `with_values` stayed, and it is the one
+argument that switches the answer **off**. A 0.5B took it from the schema and
+sent it in 22 samples out of 48; in `small` the layer decides now, so the server
+refused it with an error that teaches — and the error taught nothing: all 22
+stayed wrong, and the run made after the repair printed the same numbers to the
+decimal. The defect sat one plan above the refusal: the argument was still
+**announced**, and a model copies what it reads. Once the schema stopped
+offering it — same model, same 48 questions, same corpus, same seed:
+
+| `ddbb` arm, same 48 questions | solved | discordant | exact McNemar p |
+|---|---|---|---|
+| before — the schema offered `with_values` | 19/48 | **25 / 0** | p < 1e−7 |
+| after — the schema offers `query` and `k` | 44/48 | | |
+
+That is the whole difference between "the memory works" and "the memory looks
+broken": a schema line, not a prompt.
+
+With the catalogue honest, five readers answer the same 48 questions over the
+same 100 entries (phase 11, one seed, one model):
+
+| phase 11, 0.5B, 48 tasks, one corpus | accuracy | solved | bytes/task | discordant vs `ddbb-prefill` |
+|---|---|---|---|---|
+| full context (100 notes in the prompt) | 79.2% | 38/48 | 4227 | 4 / 9, p = 0.27 |
+| `ddbb` — two verbs, the model asks | 91.7% | 44/48 | 908 | 4 / 3, p = 1 |
+| `bm25` — Okapi, injected | 83.3% | 40/48 | 198 | 3 / 6, p = 0.51 |
+| `fts5` — SQLite, injected | 83.3% | 40/48 | 198 | 3 / 6, p = 0.51 |
+| **`ddbb-prefill` — the engine injected, no tools** | **89.6%** | **43/48** | **131** | — |
+
+**What this table says, and what it does not.** At 48 tasks nothing separates
+from anything statistically: every paired comparison has p ≥ 0.27, and a run
+that cannot separate its own arms must not be quoted as if it had. The byte
+column is a different kind of number — an exact count over the same questions,
+not an estimate: `ddbb-prefill` puts the truth in front of the model with
+**131 bytes per task** against 198 for both lexical readers and 4227 for the
+full context, and it reaches 89.6% while doing it. That is the sentence this
+phase earned: *at equal protocol, the engine is cheaper than BM25 and FTS5* —
+recall and bytes were already measured offline in section 3, and this is the
+same claim with a model in the loop.
+
 ---
 
 ## 8. The prefetcher, and its noise floor
@@ -374,6 +415,7 @@ make demo_prefetch && ./demo_prefetch
 
 # the on-model numbers: the benches live in strumenti/bench/
 #   kaggle_fase9.py   the pack, 120 tasks, seed 777
+#   kaggle_fase11.py  five arms against BM25 and FTS5, 48 tasks, one seed
 #   consumo.py        bytes per solved task, from the recorded messages
 #   ripunteggia.py    the same runs under a date-aware ruler
 ls strumenti/bench/
@@ -385,7 +427,10 @@ python strumenti/censimento-uso.py --aiuto
 The per-question verdicts of the on-model runs are committed under
 `strumenti/bench/verdetti/faseN.json`: for every phase, every model and every
 task, one bit per arm — right or wrong — which is everything a number in this
-file is made of. `python strumenti/bench/verdetti.py controlla` recomputes the
+file is made of (the five-arm table of section 7 also carries its byte counts,
+per question, for the same reason). `python strumenti/bench/verdetti.py
+estrai --fase fase11` rebuilds one extract from the raw run;
+`python strumenti/bench/verdetti.py controlla` recomputes the
 accuracies, the discordant pairs and their exact McNemar p from those bits and
 compares them with this file, and it runs in CI: a number here cannot drift away
 from its data. The raw runs (222 MB, more than ten times the repository) stay

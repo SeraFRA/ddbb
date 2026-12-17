@@ -33,23 +33,62 @@ BENCHMARK = os.path.join(RADICE, "BENCHMARK.md")
 
 # l'ordine dei bracci e' il contratto dei file: non si cambia senza rigenerare
 BRACCI = ["context-full", "ddbb", "ddbb-mini", "prefill", "prefill+tools"]
-FASI = ["fase3", "fase4", "fase5", "fase6", "fase7", "fase8", "fase9"]
+
+#: le fasi con un'altra tavola di bracci (fase 10 e 11: la memoria contro i
+#: lettori classici). Una fase, un ordine: chi ri-punteggia legge qui.
+BRACCI_DI_FASE = {
+    "fase10": ["context-full", "ddbb", "bm25", "fts5"],
+    "fase11": ["context-full", "ddbb", "bm25", "fts5", "ddbb-prefill"],
+}
+FASI = ["fase3", "fase4", "fase5", "fase6", "fase7", "fase8", "fase9",
+        "fase10", "fase11"]
+
+
+def bracci_di(fase):
+    return BRACCI_DI_FASE.get(fase, BRACCI)
+
+
+#: ogni braccio che questo script sa nominare: un nome fuori da qui e' un
+#: raggruppamento che non si sa leggere, e si ferma invece di indovinare
+TUTTI_I_BRACCI = set(BRACCI) | {b for v in BRACCI_DI_FASE.values() for b in v}
 
 
 # ---------------------------------------------------------------- estrazione
 
 def modello_del_file(percorso):
-    """eval_ddbb_memory_Qwen2.5-0.5B-Instruct_remote-endpoint.json -> Qwen2.5-0.5B-Instruct"""
+    """eval_ddbb_memory_<modello>_remote-endpoint.json -> <modello>
+
+    Le fasi 10 e 11 usano un altro plugin (`ddbb_baseline`), quindi un altro
+    nome di file: il modello si legge da entrambi, perche' e' la stessa cosa.
+    """
     nome = os.path.basename(percorso)
-    m = re.match(r"eval_ddbb_memory_(.+)_remote-endpoint\.json$", nome)
+    m = re.match(r"eval_ddbb_(?:memory|baseline)_(.+)_remote-endpoint\.json$",
+                 nome)
     return m.group(1) if m else None
 
 
-def estrai_modello(percorso):
-    """Ritorna (bracci, domande) con domande[i] = lista di 1/0 nell'ordine dei bracci.
+def byte_di_traccia(traccia):
+    """Quanti byte ha LETTO il modello in un campione: il prompt dell'utente
+    piu' i payload dei tool. E' la misura dei banchi (`strumenti/bench/
+    consumo.py` fa lo stesso conto sui run vecchi), e serve al confronto a
+    byte pari: un braccio che risolve di piu' leggendo meno e' un'altra cosa
+    da un braccio che risolve di piu' leggendo tutto."""
+    byte = 0
+    for m in (traccia.get("tool_loop_transcript") or []):
+        if isinstance(m, dict) and m.get("role") == "tool":
+            byte += len(str(m.get("content") or "").encode("utf-8"))
+    for m in (traccia.get("messages") or []):
+        if isinstance(m, dict) and m.get("role") == "user":
+            byte += len(str(m.get("content") or "").encode("utf-8"))
+    return byte
+
+
+def estrai_modello(percorso, bracci):
+    """Ritorna (bracci, domande, byte) con domande[i] = lista di 1/0
+    nell'ordine dei bracci, e byte[i] = la stessa lista di byte letti.
 
     Fallisce ad alta voce se il raggruppamento non regge: i campioni dei run
-    sono 5 per domanda in ordine di braccio (source_sample_idx // n_bracci), e
+    sono N per domanda in ordine di braccio (source_sample_idx // n_bracci), e
     lo si verifica invece di fidarsi — se un giorno il motore dei run mescola
     l'ordine, questo script deve dire di no, non produrre coppie inventate.
     """
@@ -60,8 +99,8 @@ def estrai_modello(percorso):
         raise SystemExit(f"ROSSO: {percorso}: nessun sample_traces")
 
     presenti = {t["category"] for t in tracce}
-    bracci = [b for b in BRACCI if b in presenti]
-    ignoti = presenti - set(BRACCI)
+    bracci = [b for b in bracci if b in presenti]
+    ignoti = presenti - TUTTI_I_BRACCI
     if ignoti:
         raise SystemExit(f"ROSSO: {percorso}: bracci sconosciuti {sorted(ignoti)}")
     n = len(bracci)
@@ -74,6 +113,7 @@ def estrai_modello(percorso):
         per_domanda.setdefault(q, {})[t["category"]] = t
 
     domande = []
+    byte = []
     for q in sorted(per_domanda):
         gruppo = per_domanda[q]
         if set(gruppo) != set(bracci):
@@ -87,14 +127,15 @@ def estrai_modello(percorso):
                 f"ROSSO: {percorso}: la domanda {q} ha risposte d'oro diverse "
                 f"{sorted(ori)} — i bracci non sono la stessa domanda")
         domande.append([1 if gruppo[b]["is_correct"] else 0 for b in bracci])
+        byte.append([byte_di_traccia(gruppo[b]) for b in bracci])
 
     # i buchi nella numerazione non si nascondono
     if len(domande) != len(per_domanda):
         raise SystemExit(f"ROSSO: {percorso}: numerazione delle domande non compatta")
-    return bracci, domande
+    return bracci, domande, byte
 
 
-def estrai():
+def estrai(solo=None):
     if not os.path.isdir(GREZZO):
         raise SystemExit(
             f"ROSSO: manca {GREZZO}: il grezzo dei run non c'e' su questa macchina.\n"
@@ -102,13 +143,13 @@ def estrai():
             "estrarli di nuovo vuole i run di Kaggle.")
     os.makedirs(DESTINAZIONE, exist_ok=True)
     fatto = 0
-    for fase in FASI:
+    for fase in ([solo] if solo else FASI):
         cartella = os.path.join(GREZZO, fase)
         if not os.path.isdir(cartella):
             print(f"[salto] {fase}: nessun run su questa macchina")
             continue
-        file_run = sorted(glob.glob(os.path.join(cartella, "**", "eval_ddbb_memory_*_remote-endpoint.json"),
-                                     recursive=True))
+        file_run = sorted(glob.glob(os.path.join(
+            cartella, "**", "eval_ddbb_*_remote-endpoint.json"), recursive=True))
         if not file_run:
             print(f"[salto] {fase}: nessun eval_*.json")
             continue
@@ -117,14 +158,14 @@ def estrai():
             modello = modello_del_file(percorso)
             if modello is None:
                 raise SystemExit(f"ROSSO: nome di file inatteso: {percorso}")
-            bracci, domande = estrai_modello(percorso)
+            bracci, domande, byte = estrai_modello(percorso, bracci_di(fase))
             if uscita["bracci"] is None:
                 uscita["bracci"] = bracci
             elif uscita["bracci"] != bracci:
                 raise SystemExit(
                     f"ROSSO: {fase}: bracci diversi fra modelli "
                     f"({uscita['bracci']} contro {bracci}): la fase va spezzata")
-            uscita["modelli"][modello] = {"domande": domande}
+            uscita["modelli"][modello] = {"domande": domande, "byte": byte}
         with open(os.path.join(DESTINAZIONE, f"{fase}.json"), "w", encoding="utf-8") as f:
             json.dump(uscita, f, separators=(",", ":"))
             f.write("\n")
@@ -181,6 +222,251 @@ def coppie(domande, bracci, a, b):
 
 def percentuale(giuste, n):
     return round(100.0 * giuste / n, 1)
+
+
+ETICHETTE_11 = {
+    "full context": "context-full",
+    "`ddbb`": "ddbb",
+    "`bm25`": "bm25",
+    "`fts5`": "fts5",
+}
+RIC_PREFILL_11 = re.compile(r"\*\*`ddbb-prefill`")
+
+
+def braccio_da_riga_11(riga):
+    """Dalla prima cella della tavola della fase 11 al nome del braccio."""
+    cella = riga.split("|")[1]
+    if RIC_PREFILL_11.search(cella):
+        return "ddbb-prefill"
+    pulita = cella.strip()
+    for etichetta, braccio in ETICHETTE_11.items():
+        if pulita.startswith(etichetta) or pulita.startswith("**" + etichetta):
+            return braccio
+    return None
+
+
+def controlla_fase11(testo):
+    """La tavola a cinque bracci (fase 11) e il prima/dopo della manopola.
+
+    Ogni cella si ricalcola dai due estratti committati: accuratezza, risolte,
+    byte per task (media dei byte letti per domanda), coppie discordanti
+    contro `ddbb-prefill` e p esatto di McNemar. Il prima/dopo confronta
+    l'estratto della fase 10 con quello della fase 11 sullo stesso braccio
+    `ddbb`: sono le stesse 48 domande, lo stesso modello, lo stesso seme.
+    """
+    problemi = []
+    misure = 0
+    righe = righe_tabella(testo, "phase 11, 0.5B, 48 tasks")
+    if righe is None:
+        return (["BENCHMARK.md: manca la tabella 'phase 11, 0.5B, 48 tasks'"], 0)
+    righe_bd = righe_tabella(testo, "`ddbb` arm, same 48 questions")
+    if righe_bd is None:
+        problemi.append("BENCHMARK.md: manca la tabella del prima/dopo "
+                        "('`ddbb` arm, same 48 questions')")
+
+    verdetto = carica_verdetti("fase11")
+    modelli = [m for m in verdetto["modelli"] if "0.5B" in m]
+    if not modelli:
+        return (problemi + ["verdetti/fase11.json: nessun modello 0.5B"], misure)
+    modello = modelli[0]
+    bracci, domande, n, giuste = conti(verdetto, modello)
+    byte_per_domanda = verdetto["modelli"][modello].get("byte") or []
+    media = {}
+    if len(byte_per_domanda) == n:
+        for i, b in enumerate(bracci):
+            media[b] = round(sum(r[i] for r in byte_per_domanda) / n)
+
+    visti = set()
+    for riga in righe:
+        braccio = braccio_da_riga_11(riga)
+        if braccio is None:
+            problemi.append(f"fase11: riga non riconosciuta: {riga.strip()[:70]}")
+            continue
+        visti.add(braccio)
+        celle = riga.split("|")[2:-1]
+        if len(celle) < 4:
+            problemi.append(f"fase11: riga corta per {braccio}: "
+                            f"{riga.strip()[:70]}")
+            continue
+        atteso = percentuale(giuste[braccio], n)
+        dato = numero(celle[0])
+        misure += 1
+        if not dato or abs(dato[0] - atteso) > 0.05:
+            problemi.append(f"fase11 {braccio}: accuratezza nel testo "
+                            f"{celle[0].strip()!r}, i verdetti dicono "
+                            f"{atto(atteso)}")
+        dato_risolte = numero(celle[1])
+        misure += 1
+        if dato_risolte != (giuste[braccio], n):
+            problemi.append(f"fase11 {braccio}: risolte nel testo "
+                            f"{celle[1].strip()!r}, i verdetti dicono "
+                            f"{giuste[braccio]}/{n}")
+        dato_byte = numero(celle[2])
+        misure += 1
+        if braccio not in media:
+            problemi.append(f"fase11 {braccio}: l'estratto non porta i byte")
+        elif not dato_byte or int(dato_byte[0]) != media[braccio]:
+            problemi.append(f"fase11 {braccio}: byte per task nel testo "
+                            f"{celle[2].strip()!r}, i verdetti dicono "
+                            f"{media[braccio]}")
+        if braccio == "ddbb-prefill":
+            if "—" not in celle[3] and "-" not in celle[3]:
+                problemi.append("fase11 ddbb-prefill: la cella delle coppie "
+                                "dovrebbe essere '—'")
+            continue
+        va, vb = coppie(domande, bracci, braccio, "ddbb-prefill")
+        dato = numero(celle[3].split(",")[0])
+        misure += 1
+        if dato != (va, vb):
+            problemi.append(f"fase11 vs ddbb-prefill ({braccio}): coppie nel "
+                            f"testo {celle[3].strip()!r}, i verdetti dicono "
+                            f"{va} / {vb}")
+        p = mcnemar_esatto(va, vb)
+        letto = p_leggibile(celle[3])
+        misure += 1
+        if letto is None:
+            problemi.append(f"fase11 vs ddbb-prefill ({braccio}): la riga non "
+                            f"porta una p")
+        else:
+            segno, valore = letto
+            if segno == "<" and not p < valore:
+                problemi.append(f"fase11 vs ddbb-prefill ({braccio}): il testo "
+                                f"dice p < {valore}, il conto da' {p:.3g}")
+            elif segno == "=" and abs(p - valore) > max(1e-5, valore * 0.02):
+                problemi.append(f"fase11 vs ddbb-prefill ({braccio}): il testo "
+                                f"dice p = {valore}, il conto da' {p:.3g}")
+    mancanti = set(bracci) - visti
+    if mancanti:
+        problemi.append(f"fase11: bracci senza riga in tabella: {sorted(mancanti)}")
+
+    # --- il prima/dopo: la manopola, sullo stesso braccio e le stesse domande
+    if righe_bd is not None:
+        prima = carica_verdetti("fase10")
+        modello_prima = next((m for m in prima["modelli"] if "0.5B" in m), None)
+        if modello_prima is None:
+            problemi.append("verdetti/fase10.json: nessun modello 0.5B")
+        else:
+            bracci_prima = prima["bracci"]
+            domande_prima = prima["modelli"][modello_prima]["domande"]
+            ia = bracci_prima.index("ddbb")
+            ib = bracci.index("ddbb")
+            if len(domande_prima) != n:
+                problemi.append("fase10 vs fase11: numero di domande diverso "
+                                f"({len(domande_prima)} contro {n})")
+            else:
+                gain = sum(1 for x, y in zip(domande_prima, domande)
+                           if not x[ia] and y[ib])
+                loss = sum(1 for x, y in zip(domande_prima, domande)
+                           if x[ia] and not y[ib])
+                p = mcnemar_esatto(gain, loss)
+                portate = 0
+                atteso_prima = (sum(r[ia] for r in domande_prima), n)
+                atteso_dopo = (giuste["ddbb"], n)
+                for riga in righe_bd:
+                    cella = riga.split("|")[1].strip().lower()
+                    celle = riga.split("|")[2:-1]
+                    if len(celle) < 3:
+                        problemi.append(f"fase11 prima/dopo: riga corta: "
+                                        f"{riga.strip()[:70]}")
+                        continue
+                    atteso_qui = (atteso_prima if cella.startswith("before")
+                                  else atteso_dopo)
+                    dato = numero(celle[0])
+                    misure += 1
+                    if dato != atteso_qui:
+                        problemi.append(f"fase11 prima/dopo ({cella[:20]}): "
+                                        f"risolte nel testo {celle[0].strip()!r},"
+                                        f" i verdetti dicono "
+                                        f"{atteso_qui[0]}/{atteso_qui[1]}")
+                    # le coppie vivono sulla riga del PRIMA: e' il confronto
+                    # fra le due righe, e una cella vuota dice proprio questo
+                    if not celle[1].strip() and not celle[2].strip():
+                        continue
+                    portate += 1
+                    dato_coppie = numero(celle[1])
+                    misure += 1
+                    if dato_coppie != (gain, loss):
+                        problemi.append(f"fase11 prima/dopo ({cella[:20]}): "
+                                        f"coppie nel testo "
+                                        f"{celle[1].strip()!r}, i verdetti "
+                                        f"dicono {gain} / {loss}")
+                    letto = p_leggibile(celle[2])
+                    misure += 1
+                    if letto is None:
+                        problemi.append(f"fase11 prima/dopo ({cella[:20]}): la "
+                                        f"riga non porta una p")
+                    else:
+                        segno, valore = letto
+                        if segno == "<" and not p < valore:
+                            problemi.append(f"fase11 prima/dopo: il testo dice "
+                                            f"p < {valore}, il conto da' "
+                                            f"{p:.3g}")
+                        elif segno == "=" and abs(p - valore) > max(1e-5,
+                                                                    valore * 0.02):
+                            problemi.append(f"fase11 prima/dopo: il testo dice "
+                                            f"p = {valore}, il conto da' "
+                                            f"{p:.3g}")
+                if portate != 1:
+                    problemi.append("fase11 prima/dopo: le coppie discordanti "
+                                    f"devono stare su UNA riga, ne ho trovate "
+                                    f"{portate}")
+
+    # --- e la riga della faccia, che porta gli stessi numeri ---
+    percorso_readme = os.path.join(RADICE, "README.md")
+    if not os.path.isfile(percorso_readme):
+        problemi.append("manca README.md")
+    else:
+        with open(percorso_readme, encoding="utf-8") as f:
+            righe_readme = f.read().splitlines()
+        voce = None
+        for i, riga in enumerate(righe_readme):
+            if riga.startswith("- **Injected by the harness"):
+                voce = riga
+                for successiva in righe_readme[i + 1:]:
+                    if successiva.startswith("- **") or not successiva.strip():
+                        break
+                    voce += " " + successiva.strip()
+                break
+        if voce is None:
+            problemi.append("README.md: manca la riga '- **Injected by the "
+                            "harness ...")
+        else:
+            mancanti_bracci = {"ddbb-prefill", "bm25"} - set(bracci)
+            if mancanti_bracci:
+                problemi.append("fase11: l'estratto non ha i bracci attesi: "
+                                f"{sorted(mancanti_bracci)}")
+            else:
+                prima11 = carica_verdetti("fase10")
+                m_prima = next((m for m in prima11["modelli"] if "0.5B" in m),
+                               None)
+                b_prima = prima11["bracci"]
+                d_prima = (prima11["modelli"][m_prima]["domande"]
+                           if m_prima else [])
+                prima_giuste = (sum(r[b_prima.index("ddbb")] for r in d_prima)
+                                if d_prima else None)
+                va, vb = coppie(domande, bracci, "ddbb-prefill", "bm25")
+                richiesti = {
+                    f"solves **{giuste['ddbb-prefill']}**": "risolte da "
+                            "ddbb-prefill",
+                    f"at **{media.get('ddbb-prefill')}**": "byte di "
+                            "ddbb-prefill",
+                    f"**{giuste['bm25']}**": "risolte da bm25",
+                    f"**{media.get('bm25')}**": "byte di bm25",
+                    f"p = {mcnemar_esatto(va, vb):.2f}".rstrip("0").rstrip(".")
+                    if mcnemar_esatto(va, vb) >= 0.01 else "p < 0.01":
+                        "p di ddbb-prefill contro bm25",
+                }
+                if prima_giuste is not None:
+                    chiave = (f"from **{prima_giuste}** solved to "
+                              f"**{giuste['ddbb']}**")
+                    richiesti[chiave] = "il prima/dopo del braccio ddbb"
+                for frammento, cosa in richiesti.items():
+                    misure += 1
+                    if frammento not in voce:
+                        problemi.append(f"README: la riga dice {cosa} in un "
+                                        f"modo che non torna: manca "
+                                        f"{frammento!r}")
+    return problemi, misure
 
 
 ETICHETTE = {
@@ -501,6 +787,11 @@ def controlla():
     problemi.extend(altri)
     misure += contate
 
+    # --- la tavola a cinque bracci, e il prima/dopo della manopola (fase 11)
+    altri, contate = controlla_fase11(testo)
+    problemi.extend(altri)
+    misure += contate
+
     # --- e la riga della faccia, che porta lo stesso numero ---
     with open(os.path.join(DESTINAZIONE, "baseline.json"), encoding="utf-8") as f:
         estratto_baseline = json.load(f)
@@ -530,11 +821,19 @@ def main(argv):
     for flusso in (sys.stdout, sys.stderr):
         if hasattr(flusso, "reconfigure"):
             flusso.reconfigure(encoding="utf-8", errors="replace")
-    if len(argv) != 2 or argv[1] not in ("estrai", "controlla"):
+    if len(argv) < 2 or argv[1] not in ("estrai", "controlla"):
         print(__doc__)
-        print("uso: verdetti.py estrai | controlla")
+        print("uso: verdetti.py estrai [--fase fase11] | controlla")
         return 2
-    return estrai() if argv[1] == "estrai" else controlla()
+    if argv[1] == "controlla":
+        return controlla()
+    solo = None
+    if len(argv) == 4 and argv[2] == "--fase":
+        solo = argv[3]
+    elif len(argv) != 2:
+        print("uso: verdetti.py estrai [--fase fase11] | controlla")
+        return 2
+    return estrai(solo)
 
 
 if __name__ == "__main__":

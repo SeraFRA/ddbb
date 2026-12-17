@@ -23,6 +23,13 @@ Four falsifiable statements, each with its paired measurement:
   task, `ddbb` at 45 with one entry where they need 2.6. That is retrieval
   recall, not model accuracy — and the engine is that cheap only when the query
   arrives as content words: hand it the raw question and it delivers 16/48.
+- **Injected by the harness, the memory costs fewer bytes and loses nothing.**
+  Same 48 tasks, same 100 notes, 0.5B: `ddbb-prefill` solves **43** at **131**
+  bytes per task, BM25 and SQLite FTS5 solve **40** at **198** each — the
+  accuracy gap is inside the noise at n = 48 (p = 0.51), the byte count is
+  exact. And the same run, before and after one schema line, went from **19**
+  solved to **44**: the argument a profile does not have must not be in its
+  catalogue.
 - **A 3.5 KB value never lands in a 4 KB window by accident.** A `pre_agent`
   hook reads the agent's reasoning trace, predicts the keys it will need, and
   what enters the prompt is a bounded preview with its exact size and a declared
