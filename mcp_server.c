@@ -3488,9 +3488,14 @@ static int tool_apri(mcp_t *s, const jval_t *arg, jbuf_t *out)
     /* [S2] il click implicito: la chiave aperta era fra i risultati
      * dell'ultima cerca? Allora quella query ha portato a un colpo */
     ricerca_click(s, chiave_vera, chiave_vera_len);
-    /* leggere e' leggere: il colpo del prefetcher [P7] si conta qui */
+    /* leggere e' leggere: il colpo del prefetcher [P7] si conta qui — ma
+     * sulla chiave RISOLTA. `prefetch_tocca` confronta i byte esatti,
+     * quindi passando `chiave` il parcheggio (che contiene la chiave piena,
+     * predetta dall'arena) non combaciava mai e il colpo speculativo
+     * spariva dal conto: il dato era giusto, mentiva la misura — e sono
+     * proprio hit, hit_induced e saved_bytes a dire se il gateway vale. */
     if (s->pf)
-        prefetch_tocca(s->pf, chiave, kl, s->richieste);
+        prefetch_tocca(s->pf, chiave_vera, chiave_vera_len, s->richieste);
     size_t mostra = 0;
     int troncato = 0;
     taglia(vl, (size_t)bd, &mostra, &troncato);
