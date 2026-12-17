@@ -63,59 +63,24 @@ from __future__ import annotations
 import argparse
 import glob
 import json
-import math
 import os
-import re
-import sqlite3
 import sys
 import tempfile
 
 RADICE = os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(RADICE, "python"))
+sys.path.insert(0, os.path.join(RADICE, "banco"))
+
+# i due lettori classici e la resa delle entry: UNA fonte, condivisa con
+# il plugin della fase 10 (banco/ddbb_baseline.py).
+from lettori import (  # noqa: E402
+    byte_di, byte_entry, bm25_topk, fts5_topk, riga_entry, rendi,
+    termini_di,
+)
 
 DEFAULT_RISULTATI = os.path.join(RADICE, "gbench-study", "colab-risultati",
                                  "fase5", "results-fase5")
-
-#: le parole che non portano segnale in una domanda inglese di questo banco.
-#: Nessuna pretesa di essere uno stopword set completo: si dichiara corto.
-STOPWORD = {
-    "a", "an", "the", "of", "for", "to", "in", "on", "at", "is", "are", "was",
-    "what", "which", "who", "whom", "whose", "my", "me", "i", "you", "your",
-    "it", "its", "and", "or", "do", "does", "did", "be", "been", "with",
-    "from", "by", "that", "this", "these", "those", "s", "please", "tell",
-    "give", "there", "any", "have", "has", "had",
-}
-
-
-def byte_di(testo: str) -> int:
-    return len(str(testo or "").encode("utf-8"))
-
-
-def gettoni(testo: str) -> list[str]:
-    """I termini di una stringa: minuscole, alfanumerici.
-
-    Si spacca anche su `-`, `/`, `.` e `@` — che sono i separatori delle chiavi
-    di questo banco (`secrets/password-aws`). Non e' un dettaglio: e' la stessa
-    tokenizzazione che FTS5 fa da sola, e senza di essa BM25 non trova niente
-    (misurato: 0/48 con i token interi, prima di questa riga).
-    """
-    return re.findall(r"[a-z0-9]+", str(testo or "").lower())
-
-
-def termini_di(testo: str) -> list[str]:
-    """I termini che portano segnale: i gettoni senza le stopword."""
-    return [g for g in gettoni(testo) if g not in STOPWORD]
-
-
-def riga_entry(chiave: str, valore: str) -> str:
-    """La forma in cui una entry finisce nel prompt. Una, per tutti i bracci."""
-    return f"{chiave}: {valore}\n"
-
-
-def byte_entry(chiave: str, valore: str) -> int:
-    return byte_di(riga_entry(chiave, valore))
-
 
 # ----------------------------------------------------------------- il corpus
 
@@ -173,68 +138,15 @@ def braccio_dump(entrate, domande, k):
 
 
 def braccio_bm25(entrate, domande, k):
-    """Okapi BM25 scritto a mano: e' il RAG classico, senza dipendenze."""
-    documenti = [gettoni(f"{c} {v}") for c, v in entrate]
-    lunghezze = [len(d) for d in documenti]
-    media = sum(lunghezze) / len(lunghezze)
-    df: dict[str, int] = {}
-    for d in documenti:
-        for termine in set(d):
-            df[termine] = df.get(termine, 0) + 1
-    n = len(documenti)
-    k1, b = 1.2, 0.75
-
-    def idf(termine):
-        frequenza = df.get(termine, 0)
-        return math.log(1 + (n - frequenza + 0.5) / (frequenza + 0.5))
-
-    risultati, byte = [], []
-    for domanda in domande:
-        termini = [t for t in set(termini_di(domanda))]
-        punteggi = []
-        for i, d in enumerate(documenti):
-            conta: dict[str, int] = {}
-            for termine in d:
-                if termine in termini:
-                    conta[termine] = conta.get(termine, 0) + 1
-            if not conta:
-                punteggi.append((0.0, i))
-                continue
-            somma = 0.0
-            for termine, frequenza in conta.items():
-                somma += idf(termine) * (
-                    frequenza * (k1 + 1) /
-                    (frequenza + k1 * (1 - b + b * lunghezze[i] / media)))
-            punteggi.append((somma, i))
-        punteggi.sort(key=lambda p: (-p[0], p[1]))
-        scelte = [entrate[i] for punteggio, i in punteggi[:k] if punteggio > 0]
-        risultati.append(scelte)
-        byte.append(sum(byte_entry(c, v) for c, v in scelte))
-    return risultati, byte
+    """Okapi BM25: il lettore classico, quello che chiunque scriverebbe."""
+    risultati = [bm25_topk(entrate, domanda, k) for domanda in domande]
+    return risultati, [byte_di(rendi(r)) for r in risultati]
 
 
 def braccio_fts5(entrate, domande, k):
     """SQLite FTS5: l'indice lessicale di un database che c'e' gia' ovunque."""
-    con = sqlite3.connect(":memory:")
-    con.execute("CREATE VIRTUAL TABLE note USING fts5(chiave, valore)")
-    con.executemany("INSERT INTO note(chiave, valore) VALUES (?, ?)", entrate)
-    risultati, byte = [], []
-    for domanda in domande:
-        termini = [t.replace('"', " ") for t in termini_di(domanda)]
-        # FTS5 vuole una espressione: si mettono i termini in OR e si lascia
-        # che sia il suo rank (bm25) a ordinarli.
-        espressione = " OR ".join(f'"{t}"' for t in termini) or '""'
-        try:
-            righe = con.execute(
-                "SELECT chiave, valore FROM note WHERE note MATCH ? "
-                "ORDER BY rank LIMIT ?", (espressione, k)).fetchall()
-        except sqlite3.OperationalError:
-            righe = []
-        scelte = [(c, v) for c, v in righe]
-        risultati.append(scelte)
-        byte.append(sum(byte_entry(c, v) for c, v in scelte))
-    con.close()
-    return risultati, byte
+    risultati = [fts5_topk(entrate, domanda, k) for domanda in domande]
+    return risultati, [byte_di(rendi(r)) for r in risultati]
 
 
 def _binario() -> str:
