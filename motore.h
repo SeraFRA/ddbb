@@ -116,6 +116,24 @@ motore_t *motore_apri_da(const char *nome, uint32_t adesso,
  * tick chiesto e questo. */
 uint32_t motore_tick_salvato(const motore_t *m);
 
+/* --------------------------------------------------- [I14] calore e tetto
+ *
+ * IL MURO DELL'ARENA E' UNA POLITICA, NON UN ERRORE. Ogni voce porta un
+ * calore (tocchi in lettura/scrittura, tick dell'ultimo tocco) che vive
+ * nella tabella derivata e NON su disco: un riavvio riparte freddo, e la
+ * scelta ricade sull'eta' (`nato`, che il disco ce l'ha) — dichiarato,
+ * non nascosto. Quando una put non trova spazio, il motore prima
+ * compatta la spazzatura, poi sacrifica le voci EFFIMERE (ttl > 0) piu'
+ * fredde, e solo se non ce ne sono torna MOTORE_ERR_PIENO. Le immortali
+ * (ttl 0) non si toccano mai in silenzio: sono il registro durevole. */
+int      motore_tetto(motore_t *m, size_t byte);   /* < CAPACITA_MIN: rifiutato */
+uint64_t motore_evitte(const motore_t *m);         /* quante ne ha sacrificate  */
+
+/* il calore di una chiave viva: 1 = c'e' (e scrive tocchi/ultimo, se non
+ * NULL), 0 = assente o morta. Una fonte sola: si legge dove vive. */
+uint32_t motore_calore(motore_t *m, const char *chiave, size_t klen,
+                       uint32_t *tocchi, uint32_t *ultimo);
+
 /* la domanda probabile: esatta -> 1 risposta a confidenza 1.0;
  * miss -> top-k semantico, ognuno col SUO valore [I6] */
 size_t motore_chiedi(motore_t *m, const char *query, size_t qlen,

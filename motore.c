@@ -151,6 +151,9 @@
 #define N_RIGHE        4
 #define N_BUCKET_BN    17
 #define MAX_CANDIDATI  8192
+#define CAMPIONE_FAME  16      /* [I14] quante voci si guardano per
+                                * decidere chi sacrificare: campione,
+                                * non censimento */
 #define MAX_GRAMMI     66
 #define TOPLIM         8
 #define VOCI_INIZIALI  256
@@ -179,6 +182,12 @@ typedef struct {
 typedef struct {
     uint32_t off1;    /* entry corrente + 1; 0 = morta [I3]        */
     uint32_t gram_off, gram_cnt;
+    /* [I14] IL CALORE: tocchi (letture + scritture) e tick dell'ultimo
+     * tocco. Vive qui, nella tabella derivata, e non nell'entry: e' un
+     * fatto sull'USO, non sulla chiave, e il formato su disco non lo
+     * porta — un riavvio riparte freddo, e la politica ricade sull'eta'
+     * (`nato`, che il disco ce l'ha). Dichiarato, non nascosto. */
+    uint32_t tocchi, ultimo;
 } voce_t;
 
 typedef struct { uint32_t id, prox; } ruota_nodo_t;
@@ -225,6 +234,14 @@ struct motore {
      * invalida marca nello stesso istante; chi risponde paga un
      * controllo solo; e il motore GUARISCE da solo, perche' ogni
      * derivato si ricostruisce dall'unica fonte. */
+    /* il tetto dell'arena e chi e' stato sacrificato per farci stare
+     * una chiave nuova [I14]. Il tetto e' un numero del chiamante: il
+     * default e' CAPACITA_MAX, e motore_tetto() lo abbassa (il banco
+     * prova il muro senza allocare 256 MB). */
+    size_t   tetto;
+    uint64_t evitte;
+    size_t   cursore_fame;   /* [I14] dove riparte il campione: gira, cosi'
+                              * nessuna zona dell'arena e' esente */
     uint32_t guasto;
 };
 
@@ -557,8 +574,10 @@ static int assicura_spazio(motore_t *m, size_t dim)
     if (dim <= m->capacita - m->usato)
         return MOTORE_OK;
     size_t nuova = m->capacita;
-    while (dim > nuova - m->usato && nuova < CAPACITA_MAX)
+    while (dim > nuova - m->usato && nuova < m->tetto)
         nuova *= 2;
+    if (nuova > m->tetto)
+        nuova = m->tetto;
     if (dim > nuova - m->usato)
         return MOTORE_ERR_PIENO;
     uint8_t *p = realloc(m->data, nuova);
@@ -567,6 +586,133 @@ static int assicura_spazio(motore_t *m, size_t dim)
     m->data = p;
     m->capacita = nuova;
     return MOTORE_OK;
+}
+
+/* --------------------------------------------- [I14] il calore, e la fame */
+
+/* il tocco: UN punto solo, come la morte [I3] ma al contrario. Chi legge
+ * paga due contatori e nient'altro; il calore non e' una seconda verita'
+ * sulla chiave (il valore e la sua scadenza stanno nell'entry), e' la
+ * memoria di quanto e' servita. */
+static void tocca(motore_t *m, size_t id)
+{
+    if (id >= m->n_voci)
+        return;
+    m->voci[id].tocchi++;
+    m->voci[id].ultimo = m->adesso;
+}
+
+/* quanto vale sacrificare questa voce: piu' basso = piu' sacrificabile.
+ * Fredde prima (meno tocchi), poi vecchie di ultimo tocco, poi antiche di
+ * nascita — l'eta' e' l'unica cosa che sopravvive al riavvio, quindi e'
+ * anche il criterio di ricaduta quando il calore e' tutto a zero. */
+static int piu_fredda(const motore_t *m, size_t a, size_t b)
+{
+    const voce_t *va = &m->voci[a], *vb = &m->voci[b];
+    if (va->tocchi != vb->tocchi)
+        return va->tocchi < vb->tocchi;
+    if (va->ultimo != vb->ultimo)
+        return va->ultimo < vb->ultimo;
+    uint32_t na = leggi_u32(m->data + va->off1 - 1 + 16) & ~MORTA_BIT;
+    uint32_t nb = leggi_u32(m->data + vb->off1 - 1 + 16) & ~MORTA_BIT;
+    return (uint32_t)(m->adesso - na) > (uint32_t)(m->adesso - nb);
+}
+
+/* una voce e' sacrificabile solo se e' EFFIMERA (ttl > 0). Le immortali
+ * (ttl 0) sono il registro durevole: non si toccano senza avviso, e
+ * l'avviso e' MOTORE_ERR_PIENO che resta. */
+static int sacrificabile(const motore_t *m, size_t id)
+{
+    if (m->voci[id].off1 == VOCE_MORTA || m->voci[id].off1 == 0)
+        return 0;
+    return leggi_u32(m->data + m->voci[id].off1 - 1 + 12) != 0;
+}
+
+static int evingi_fredde(motore_t *m, size_t serve, size_t *n_evitte)
+{
+    *n_evitte = 0;
+    while (m->spazzatura < serve) {
+        /* il campione, non il censimento: si guardano al massimo
+         * CAMPIONE_FAME voci a partire dal cursore, che gira — cosi'
+         * nessuna zona dell'arena e' esente e la put al muro resta
+         * O(1) invece di O(chi c'e'). E' un'approssimazione
+         * DICHIARATA: e' la stessa scelta di Redis (campionare il
+         * freddo), e come la' si paga in precisione, non in latenza. */
+        size_t vittima = (size_t)-1;
+        size_t viste = 0;
+        for (size_t passo = 0; passo < m->n_voci && viste < CAMPIONE_FAME; passo++) {
+            size_t id = (m->cursore_fame + passo) % m->n_voci;
+            if (!sacrificabile(m, id))
+                continue;
+            viste++;
+            if (vittima == (size_t)-1 || piu_fredda(m, id, vittima))
+                vittima = id;
+        }
+        m->cursore_fame = (vittima != (size_t)-1)
+                        ? vittima + 1 : m->cursore_fame + 1;
+        if (vittima == (size_t)-1)
+            return 0;                 /* niente da sacrificare: il muro resta */
+        muore(m, vittima);
+        m->evitte++;
+        (*n_evitte)++;
+    }
+    return 1;
+}
+
+/* far posto per `dim` byte: prima la crescita (che e' un realloc, non un
+ * lavoro), poi — e solo al tetto vero — la compattazione, poi le effimere
+ * piu' fredde. Cosi' il tetto dell'arena smette di essere un errore e
+ * diventa una politica dichiarata [I14], e il cammino normale resta
+ * quello di prima: senza questo ordine ogni raddoppio dell'arena
+ * ricompattava, e il banco e' passato da 6 a 119 secondi (misurato; la
+ * storia intera sta in didattica/post-mortem.md, "Le effimere si
+ * sacrificano DOPO la crescita"). */
+static int fai_posto(motore_t *m, size_t dim)
+{
+    if (dim <= m->capacita - m->usato)
+        return MOTORE_OK;
+    int r = assicura_spazio(m, dim);
+    if (r == MOTORE_OK)
+        return r;
+    if (r != MOTORE_ERR_PIENO)
+        return r;               /* memoria: non e' il muro, non si saccheggia */
+
+    if (m->spazzatura > 0 && motore_compatta(m) == MOTORE_OK &&
+        dim <= m->capacita - m->usato)
+        return MOTORE_OK;
+
+    size_t serve = dim - (m->capacita > m->usato ? m->capacita - m->usato : 0);
+    size_t n_evitte = 0;
+    if (!evingi_fredde(m, serve, &n_evitte) || n_evitte == 0)
+        return MOTORE_ERR_PIENO;    /* niente da sacrificare: il muro resta */
+    if (motore_compatta(m) != MOTORE_OK)
+        return MOTORE_ERR_MEMORIA;
+    return assicura_spazio(m, dim);
+}
+
+int motore_tetto(motore_t *m, size_t byte)
+{
+    if (!m || byte < CAPACITA_MIN)
+        return MOTORE_ERR_PIENO;
+    m->tetto = byte;
+    return MOTORE_OK;
+}
+
+uint64_t motore_evitte(const motore_t *m) { return m ? m->evitte : 0; }
+
+uint32_t motore_calore(motore_t *m, const char *chiave, size_t klen,
+                       uint32_t *tocchi, uint32_t *ultimo)
+{
+    int trovata;
+    size_t idx = trova_slot(m, calcolo_hash(chiave, klen), chiave, klen, &trovata);
+    if (!trovata || m->voci[m->slot[idx].id1 - 1].off1 == VOCE_MORTA)
+        return 0;
+    size_t id = (size_t)m->slot[idx].id1 - 1;
+    if (tocchi)
+        *tocchi = m->voci[id].tocchi;
+    if (ultimo)
+        *ultimo = m->voci[id].ultimo;
+    return 1;
 }
 
 static int assicura_voci(motore_t *m)
@@ -652,6 +798,8 @@ static int derivo(motore_t *m, size_t off, int aggiorna)
             segna_morta(m->data, vecchio - 1);   /* [T9]               */
             m->spazzatura += entry_dim(m->data + vecchio - 1);
             m->voci[id].off1 = (uint32_t)(off + 1);
+            tocca(m, id);                        /* [I14] riscrivere e'
+                                                  * usare una chiave  */
         } else {
             segna_morta(m->data, off);           /* ombra [T7]         */
             m->spazzatura += entry_dim(m->data + off);
@@ -684,6 +832,9 @@ static int derivo(motore_t *m, size_t off, int aggiorna)
     m->voci[id].off1     = (uint32_t)(off + 1);
     m->voci[id].gram_off = (uint32_t)(m->gram_usati - ng);
     m->voci[id].gram_cnt = ng;
+    /* [I14] nasce calda di un tocco: l'ha appena scritta qualcuno */
+    m->voci[id].tocchi   = 1;
+    m->voci[id].ultimo   = m->adesso;
     for (uint32_t b = 0; b < N_BANKS; b++) {
         size_t bh = m->firma[id * N_BANKS + b] & (((size_t)1 << N_BUCKET_BN) - 1);
         m->prossimo[b][id] = m->testa[b][bh];
@@ -844,6 +995,9 @@ static motore_t *alloca_motore(size_t stima_voci)
         goto memoria;
 
     m->adesso = 0;
+    m->tetto  = CAPACITA_MAX;      /* [I14] il muro, abbassabile dal banco */
+    m->evitte = 0;
+    m->cursore_fame = 0;
     return m;
 
 memoria:
@@ -895,7 +1049,10 @@ int motore_put(motore_t *m, const char *chiave, size_t klen,
         return MOTORE_ERR_TTL;           /* finestra dell'anello [I8] */
 
     size_t dim = DIM_HEADER + klen + vlen;
-    int r = assicura_spazio(m, dim);
+    /* [I14] il tetto dell'arena non e' piu' un muro: prima la
+     * compattazione, poi le effimere piu' fredde, e solo se non c'e'
+     * niente da sacrificare torna MOTORE_ERR_PIENO (dichiarato) */
+    int r = fai_posto(m, dim);
     if (r != MOTORE_OK)
         return r;
 
@@ -948,6 +1105,7 @@ const uint8_t *motore_get(motore_t *m, const char *chiave, size_t klen,
     }
     if (valore_len)
         *valore_len = leggi_u32(e + 8);
+    tocca(m, id);                        /* [I14] leggere e' usare    */
     return e + DIM_HEADER + klen;
 }
 
@@ -1500,6 +1658,7 @@ size_t motore_chiedi(motore_t *m, const char *query, size_t qlen,
             out[0].valore     = e + DIM_HEADER + out[0].chiave_len;
             out[0].valore_len = leggi_u32(e + 8);
             out[0].confidenza = 1.0;
+            tocca(m, id);             /* [I14] anche la domanda esatta */
             return 1;
         }
     }

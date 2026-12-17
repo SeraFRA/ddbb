@@ -583,7 +583,7 @@
  * wire") prima che lo scoprisse un lettore. Ora `ci.yml` confronta questa
  * riga con VERSION a ogni push: un derivato senza gate e' un derivato che
  * invecchia — di nuovo. */
-#define SERVER_VERSIONE "0.1.3"
+#define SERVER_VERSIONE "0.2.0"
 
 #define CHIEDI_K_MAX        8   /* il TOPLIM del motore: dichiarato   */
 #define INTERVALLO_K_MAX   64  /* il cap del batch: token, non RAM   */
@@ -1843,9 +1843,14 @@ static int tool_audit(mcp_t *s, const jval_t *arg, jbuf_t *out)
     jbuf_num(out, (double)dichiarate);
     JBUF_LIT(out, ",\"" FILO_K_COHERENT "\":");
     if (vive == dichiarate)
-        JBUF_LIT(out, "true}");
+        JBUF_LIT(out, "true");
     else
-        JBUF_LIT(out, "false}");
+        JBUF_LIT(out, "false");
+    /* [I14] quante voci effimere questa put ha sacrificato finora: il
+     * muro dell'arena e' una politica, e una politica si conta */
+    JBUF_LIT(out, ",\"" FILO_K_EVICTED "\":");
+    jbuf_num(out, (double)motore_evitte(s->mo));
+    JBUF_LIT(out, "}");
     return 0;
 }
 
@@ -2037,6 +2042,18 @@ static int tool_come_vive(mcp_t *s, const jval_t *arg, jbuf_t *out)
     jbuf_num(out, (double)c.ttl);
     JBUF_LIT(out, ",\"expires\":");
     jbuf_num(out, (double)c.scadenza);
+    /* [I14] il calore: e' la carta di come una chiave VIVE, e quanto e'
+     * servita e' parte della risposta. Zero significa "mai toccata da
+     * quando questo processo e' vivo" — il calore non va su disco. */
+    {
+        uint32_t tocchi = 0, ultimo = 0;
+        if (motore_calore(s->mo, chiave, kl, &tocchi, &ultimo)) {
+            JBUF_LIT(out, ",\"" FILO_K_TOUCHES "\":");
+            jbuf_num(out, (double)tocchi);
+            JBUF_LIT(out, ",\"" FILO_K_LAST "\":");
+            jbuf_num(out, (double)ultimo);
+        }
+    }
     JBUF_LIT(out, ",\"signature\":");
     if (c.firma)
         JBUF_LIT(out, "true");

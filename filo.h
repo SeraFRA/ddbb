@@ -114,6 +114,11 @@
 #define FILO_K_ARENA_PER_MILLE "arena_per_mille"
 #define FILO_K_NOTE         "note"
 #define FILO_K_BLOOM        "bloom"
+/* [I14] il calore: quante volte una chiave e' stata toccata e a che tick
+ * l'ultima volta. Vive nella tabella derivata, non su disco. */
+#define FILO_K_TOUCHES      "touches"
+#define FILO_K_LAST         "last"
+#define FILO_K_EVICTED      "evicted"
 
 /* l'arena, per chi guarda da fuori [M19] */
 #define FILO_K_ARENA        "arena"

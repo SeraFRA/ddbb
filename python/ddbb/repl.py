@@ -112,6 +112,9 @@ def render_carta(carta: dict) -> str:
     righe.append("  bloom      " + ("would say present"
                                     if carta.get(filo.K_BLOOM)
                                     else "would say absent"))
+    if carta.get(filo.K_TOUCHES) is not None:
+        righe.append(f"  heat       {_n(carta.get(filo.K_TOUCHES))} touches,"
+                     f" last at tick {_n(carta.get(filo.K_LAST))}")
     if carta.get(filo.K_NOTE):
         righe.append(f"  note       {carta[filo.K_NOTE]}")
     return "\n".join(righe)

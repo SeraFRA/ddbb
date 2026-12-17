@@ -940,7 +940,39 @@ Lezione: quando si ripara un difetto, **la prima cosa da rileggere sono i gate
 che lo attraversavano**. Un gate nuovo puo' nascere rosso per il motivo giusto
 e uno vecchio verde per il motivo sbagliato; il rosso e' il regalo.
 
+**Le effimere si sacrificano DOPO la crescita, non prima** — trovato mentre si
+scriveva l'evizione [I14] (0.2.0), commit `feat: at the ceiling the coldest
+ephemeral keys go first`, dove sta anche il commento nel punto esatto
+(`fai_posto`, `motore.c`). La prima stesura metteva le tre mosse nell'ordine
+che sembra ovvio a chi pensa al muro: *compatta, sacrifica, e se non basta
+cresci*. Sembra giusto perche' il muro e' l'ultima spiaggia, e si vuole
+sacrificare il meno possibile. Ma quella funzione non si chiama solo al muro:
+`motore_put` la chiama a **ogni** scrittura, e la crescita dell'arena e' la
+mossa **normale**, quella che capita migliaia di volte in un banco. Con
+l'ordine sbagliato ogni singola put che non entrava compattava l'arena intera
+(con `spazzatura > 0` c'era sempre qualcosa da compattare) e ricostruiva ogni
+derivato — indice, filtro, ruota, firme, regione ordinata — prima di accorgersi
+che bastava un `realloc`.
+
+La misura, ed e' l'unica cosa che ha deciso la questione: `motore_demo` e'
+passato da **6 a 119 secondi** (circa venti volte), senza un gate rosso.
+Nessuna asserzione si e' accorta di niente, perche' tutte le asserzioni
+parlano di *cosa* il motore risponde e nessuna parla di *quanto* ci mette. Il
+verde era vero e inutile: il banco raccontava che il contratto teneva, mentre
+il prodotto era diventato venti volte piu' lento. E' la lezione del `3 / 53`
+sotto un'altra veste — **un numero che nessuno misura non e' un numero
+misurato** — e per questo il tempo di `motore_demo` e' diventato parte
+dell'occhio che guarda il banco, non del banco.
+
+Il rimedio e' l'ordine invertito: prima la crescita (un `realloc`, nessun
+lavoro), poi la compattazione solo al tetto vero, poi il sacrificio. E' anche
+l'ordine giusto **concettualmente**, non solo per velocita': la compattazione
+e' l'unica routine che riorganizza la memoria, e la si paga quando il muro e'
+davvero li'. Il rilievo morale e' che questa regressione non e' stata trovata
+da un gate ma da un orologio: chi scrive una politica che vive sulla strada
+calda deve guardare il cronometro prima del verdetto.
+
 ---
 
-*Fine del registro fino al 10-12-2026. Le voci nuove entrano in italiano
+*Fine del registro fino al 17-12-2026. Le voci nuove entrano in italiano
 qua; il commit che ripara il bug lo dichiara in inglese in una riga.*

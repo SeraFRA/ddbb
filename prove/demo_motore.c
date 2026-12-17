@@ -1267,6 +1267,108 @@ static int autotest(void)
         }
     }
 
+    /* N: [I14] il muro e' una politica. Tetto piccolo (il minimo), il
+     * registro durevole pieno di immortali, cinque effimere di cui UNA
+     * calda (letta cinquanta volte). Si spinge finche' non si arriva al
+     * muro: le effimere fredde si sacrificano, la calda per ultima, le
+     * immortali mai — e quando non resta niente da sacrificare il muro
+     * torna a dire MOTORE_ERR_PIENO, dichiarato.
+     *
+     * Le effimere sono CINQUE, sotto il campione di sedici: qui la
+     * scelta e' esatta, non approssimata, quindi l'asserzione «una
+     * fredda non sopravvive alla calda» puo' essere categorica. In
+     * un'arena piena la politica campiona, e lo dichiara [I14]. */
+    {
+        motore_t *e = motore_apri();
+        if (!e) {
+            printf("autotest FALLITO [N]: apri\n");
+            errori++;
+        } else {
+            if (motore_tetto(e, (size_t)1 << 16) != MOTORE_OK) {
+                printf("autotest FALLITO [N]: il tetto minimo e' rifiutato\n");
+                errori++;
+            }
+            char k[40], v[80];
+            motore_put(e, "fame/immortale", 14, "sempre", 6, 0);
+            for (unsigned i = 0; i < 5; i++) {
+                snprintf(k, sizeof k, "fame/eff-%u", i);
+                snprintf(v, sizeof v, "vive poco %u", i);
+                motore_put(e, k, strlen(k), v, strlen(v), 4000);
+            }
+            for (int i = 0; i < 50; i++) {          /* la calda: 50 tocchi */
+                uint32_t dl = 0;
+                motore_get(e, "fame/eff-0", 10, &dl);
+            }
+            uint32_t t_hot = 0, u_hot = 0;
+            if (!motore_calore(e, "fame/eff-0", 10, &t_hot, &u_hot)
+                    || t_hot < 51) {
+                printf("autotest FALLITO [N]: il calore della calda e' %u "
+                       "(attesi >= 51: 1 put + 50 get)\n", t_hot);
+                errori++;
+            }
+
+            /* il riempimento: immortali finche' il muro non dice basta */
+            int finito_con_pieno = 0;
+            for (unsigned i = 1; i <= 4000 && !finito_con_pieno; i++) {
+                snprintf(k, sizeof k, "fame/peso-%04u", i);
+                memset(v, 'x', sizeof v);
+                if (motore_put(e, k, strlen(k), v, sizeof v, 0) != MOTORE_OK) {
+                    finito_con_pieno = 1;
+                    break;
+                }
+                /* la politica, guardata ad ogni spinta: una fredda non
+                 * puo' sopravvivere alla calda — se una fredda e' ancora
+                 * viva, la calda deve esserlo */
+                uint32_t dl = 0;
+                int calda_viva = motore_get(e, "fame/eff-0", 10, &dl) != NULL;
+                if (!calda_viva) {
+                    for (unsigned j = 1; j < 5; j++) {
+                        snprintf(k, sizeof k, "fame/eff-%u", j);
+                        if (motore_get(e, k, strlen(k), &dl)) {
+                            printf("autotest FALLITO [N]: la fredda %s e' "
+                                   "viva mentre la calda e' stata "
+                                   "sacrificata\n", k);
+                            errori++;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            uint32_t dl2 = 0;
+            int immortale_viva = motore_get(e, "fame/immortale", 14, &dl2) != NULL;
+            int calda_viva = motore_get(e, "fame/eff-0", 10, &dl2) != NULL;
+            uint64_t evitte = motore_evitte(e);
+
+            if (!immortale_viva) {
+                printf("autotest FALLITO [N]: la put ha sacrificato "
+                       "un'immortale\n");
+                errori++;
+            }
+            if (calda_viva) {
+                printf("autotest FALLITO [N]: la calda e' sopravvissuta a "
+                       "tutte le fredde e al muro\n");
+                errori++;
+            }
+            if (evitte < 5) {
+                printf("autotest FALLITO [N]: sacrificate %llu effimere, "
+                       "attese almeno 5\n", (unsigned long long)evitte);
+                errori++;
+            }
+            if (!finito_con_pieno) {
+                printf("autotest FALLITO [N]: il muro non ha mai detto "
+                       "PIENO su un tetto da 64 KB\n");
+                errori++;
+            }
+            if (!errori)
+                printf("autotest [N]: muro=politica, %llu effimere "
+                       "sacrificate (la calda per ultima), immortale viva, "
+                       "e senza candidate il muro torna PIENO: OK\n",
+                       (unsigned long long)evitte);
+            motore_chiudi(e);
+        }
+    }
+
     if (errori)
         return errori;
     remove("prova_m.db");
