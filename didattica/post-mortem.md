@@ -974,5 +974,71 @@ calda deve guardare il cronometro prima del verdetto.
 
 ---
 
+**Il limite superiore dell'intervallo era scritto in LETTERE** — trovato il
+17-12 da una revisione esterna, riparato in `mcp_server.c` (`tool_cerca`,
+`tool_apri`) e `prefetch.c` (`prefetch_predici_relativo`), commit `74fc0bf` (*fix: the range ceiling is four bytes, not four
+letters*). Il limite alto di un range
+completo si scrive con quattro byte `0xFF`. In due punti del prodotto era
+scritto con quattro **lettere** `U+00FF`, che in UTF-8 sono otto byte, e
+passato con lunghezza 4: il limite vero diventava `0xC3 0xBF 0xC3 0xBF`, e
+ogni chiave il cui **primo byte** sta sopra `0xC4` — greco, cirillico, CJK,
+emoji — restava fuori dall'intervallo per sempre.
+
+Perche' nessuno se n'era accorto: non era un errore, era una **cecita'**. Il
+`get` esatto la chiave la trovava, quindi i banchi — che provano chiavi ASCII
+`secrets/password-aws` — erano tutti verdi. A sparire erano `search`, la
+risoluzione del namespace in `open` e il `prefill`: `[]` e `null`, senza una
+riga di log. L'idioma giusto era gia' in casa in tre punti (`ui.c`,
+`prefetch.c`, `prefetch_cliente.c`): questa era una **copia sbagliata di un
+idioma giusto**, che e' la classe di errore che il repo paga piu' spesso.
+
+Il gate che adesso lo tiene fermo sta in `demo_mcp` (`[M16]`, punto 5): due
+chiavi che cominciano con una lettera greca, scritte con le escape universali
+C11 (`\u03A9`) cosi' il sorgente resta ASCII, e tre pretese — `search` le
+trova, `open` le risolve col namespace omesso, e senza la riparazione il gate
+e' **rosso** (provato rimettendo il bug: `GATE [M16] ROTTO: una chiave che
+comincia sopra U+00FF non torna da search`).
+
+**Il pool da 4 MiB morto ammazzava l'hook** — `prefetch_cliente.c`, commit `96005f9` (*fix: the hook's two allocations
+need two guards*). `voci` (≈2,6 MiB) e `pool`
+(4 MiB) si allocavano separatamente e il ciclo controllava solo `if (voci)`.
+Se `pool` falliva mentre `voci` riusciva, dentro `pagina()` il controllo di
+capienza non scattava (0 + klen < 4 MiB e' falso il contrario) e si finiva in
+un `memcpy` su NULL: **segmentation fault** riprodotto con una chiamata di
+`pagina(..., NULL, POOL_BYTE_MAX, ...)`. Il contratto dell'hook e' fail-open
+[P3] — senza predizioni si tace — ma un crash non e' un silenzio: la guardia
+ora e' su entrambi gli indirizzi.
+
+**Il colpo speculativo contato sulla chiave sbagliata** — `mcp_server.c`,
+commit `d682142` (*fix: the prefetch hit is counted on the resolved key*). In `open`, dopo
+la risoluzione del namespace ([S8]: `asana-renewal` →
+`subscriptions/asana-renewal`), `ricerca_click` riceveva la chiave risolta e
+`prefetch_tocca` riceveva ancora quella **chiesta**. `prefetch_tocca`
+confronta i byte esatti, quindi il parcheggio — che contiene la chiave piena,
+predetta dall'arena — non combaciava **mai**, e in modo small ogni colpo
+speculativo spariva dal conto. Il dato era giusto; mentiva la misura, e sono
+proprio `hit`, `hit_induced` e `saved_bytes` in `prefetch_stat` a dire se il
+gateway vale un mese [P8]. Gemello del "numero scritto a mano": una misura
+alimentata dalla chiave sbagliata e' un derivato senza gate.
+
+**Su Windows il file `<db>.porta` non si aggiornava mai** — `mcp_gateway.c`,
+commit `ab14212` (*fix: the port file is replaced the way the snapshot
+is*). Il file che
+dice agli altri processi su quale porta sta il custode si scriveva con
+`rename()`. Su Windows `rename()` **non sostituisce** un bersaglio che esiste
+(`errno 17`), e il caso e' esattamente quello che capita: un gateway crashato
+lascia il `.porta` orfano, e al riavvio il file resta quello vecchio. Da li'
+in poi l'hook e il visualizzatore bussano a una porta morta e — per il
+contratto fail-open — **tacciono**: prefetch e visualizzatore spenti per
+sempre, senza un errore. Il rimedio viveva gia' in `motore.c`
+(`MoveFileExA` + `MOVEFILE_REPLACE_EXISTING` per lo snapshot) ma in un'altra
+unita' di compilazione, quindi non raggiungibile: e' la stessa lezione della
+`[I12]` un piano piu' in su — *il rimedio che vive in un file solo vale per
+quel file solo*. La prova al negativo e' stata fatta con lo stesso toolchain
+del rilascio: la versione di HEAD lascia `STALE-1111`, la riparata scrive la
+porta vera.
+
+---
+
 *Fine del registro fino al 17-12-2026. Le voci nuove entrano in italiano
-qua; il commit che ripara il bug lo dichiara in inglese in una riga.*
+qua; il commit che ripara il bug lo dichiara in inglese in una riga, col suo sha nel registro.*

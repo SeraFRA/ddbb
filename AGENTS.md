@@ -94,6 +94,15 @@ Per l'AI che ci lavora e per l'umano che la guida. Nasce da dieci capitoli
 - **Morte atomica**: ogni cammino che invalida uno stato lo marca e lo
   conta nello stesso istante, in una sola funzione. Chi risponde paga
   un controllo solo.
+- **Un idioma che vive in casa si cita, non si ricorda.** Il limite
+  superiore di un intervallo a pieno range è **quattro byte** `\xff`, e
+  l'idioma sta in `ui.c`, `prefetch.c` e `prefetch_cliente.c`. Scritto come
+  quattro *lettere* `U+00FF` e passato con lunghezza 4, il limite diventa
+  `0xC3 0xBF 0xC3 0xBF` e ogni chiave che comincia sopra U+00FF (greco,
+  cirillico, CJK, emoji) sparisce da `search` e da `open` **senza un errore**:
+  `[]` e `null`, col `get` esatto che la trova. Successo il 17-12 (post
+  mortem): il gate in `demo_mcp` `[M16]` punto 5 lo tiene fermo con due chiavi
+  greche scritte in escape C11.
 - L'orologio è del chiamante: niente tempo da muro dentro le decisioni.
 - Il formato su disco è un contratto: si cambia solo con un loader che
   legge entrambe le versioni.
