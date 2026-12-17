@@ -66,6 +66,19 @@ Per l'AI che ci lavora e per l'umano che la guida. Nasce da dieci capitoli
   braccio) e un gate le ricalcola confrontandole col testo: la
   tracciabilità o si committa o non si promette. In questo repo un `3 / 53`
   sbagliato è sopravvissuto per giorni perché nessuno lo ricalcolava.
+- **Un'accusa si paga con un gate, e il gate si guarda mordere.** La lista
+  dei bug di un audit esterno (o di un altro modello) è una lista di
+  **ipotesi**: si verifica riga per riga sul codice di oggi, e quando
+  l'accusa è "questo letterale non c'è" la risposta non è un'occhiata ma un
+  test che lo prova — e che si è visto **rosso** iniettando il difetto in una
+  copia dei sorgenti fuori dall'albero. Il 17-12 un audit ha dichiarato che
+  `search`/`prefill`/`open` avrebbero escluso le chiavi col primo byte oltre
+  `0xC3` (limite alto scritto `"ÿÿÿÿ"` invece di `"\xff\xff\xff\xff"`): il
+  letterale non c'era, ma nessun gate apriva un db con chiavi non ASCII,
+  quindi la smentita era un'opinione fino a `strumenti/prova-utf8.py` — che
+  sul mutante è sceso a 2/5 su `search` e 2/5 su `prefill`, esattamente sulle
+  chiavi `Ω`, U+4E2D, U+1F701. Un rosso che non si è mai visto non è un gate; un
+  verde che non si è mai visto rosso nemmeno.
 
 ## Il codice
 

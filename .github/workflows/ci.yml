@@ -107,6 +107,16 @@ jobs:
       - name: il vocabolario del filo (costanti contro il server vero)
         run: DDBB_BIN=./mcp_server python strumenti/prova-filo.py
 
+      # Una chiave non ASCII e' una chiave come le altre, e nessun gate la
+      # scriveva. Un audit esterno ha dichiarato che il limite superiore
+      # dell'intervallo (i 4 byte C3 BF C3 BF al posto di FF FF FF FF)
+      # renderebbe invisibili a search/open/prefill le chiavi col primo byte
+      # oltre 0xC3: nel codice il letterale non c'e', e questo gate lo prova
+      # invece di dichiararlo. E' stato visto rosso: iniettando quel letterale
+      # in una copia dei sorgenti, search e prefill scendono a 2/5.
+      - name: le chiavi con byte alti sono raggiungibili (5 chiavi, 6 verbi)
+        run: DDBB_BIN=./mcp_server python strumenti/prova-utf8.py
+
       # Un segreto committato una volta e' pubblico per sempre: il gate guarda i
       # file tracciati E ogni blob della history, e non deve crescere il conto
       # dei commit firmati con un indirizzo personale.
