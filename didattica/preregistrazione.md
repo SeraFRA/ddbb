@@ -471,3 +471,52 @@ db riaperto non ricorda chi era caldo, quindi ri-guadagna le promozioni **una
 volta sola** per voce (le gia' promosse restano durevoli, perche' il loro `ttl`
 0 viaggia col file). Chi vuole il calore persistente sta chiedendo un'altra
 feature, con il suo costo in byte per voce e il suo formato — non questa.
+
+---
+
+## Il contratto [P13] — l'associazione, scritto prima della misura
+
+17 dicembre 2026, dopo la promozione [I15]. Le due trappole erano scritte
+nell'idea del 16-12 e sono qui in forma di numero: **il prefill semantico non
+deve allargare il rumore**, e **il confronto e' a byte pari**.
+
+### Cosa promette, in una riga
+
+[P12] decide i SEMI come sempre; l'associazione porta i COMPAGNI, con
+`confidenza = confidenza_del_seme x forza_del_legame` (forza <= 1). Senza semi
+non c'e' pacco, quindi un grafo pieno non puo' far parlare un turno estraneo.
+
+### Le tre previsioni, con la soglia attaccata
+
+**P13a — il pacco cresce dove serve e non dove non serve.** Su una sessione
+scriptata in cui ogni turno bersaglio e' preceduto da un turno che tocca la
+chiave giusta insieme a un'altra: con il grafo, il pacco trova la chiave
+bersaglio in **almeno 6 turni su 8** (soglia: 75%); senza grafo, in **0 su 8**.
+Sui turni estranei il pacco resta **0 byte**, con e senza grafo (oggi 20/20 e
+held-out 10/10 sui banchi: la soglia non si abbassa).
+
+**P13b — a byte pari non si peggiora.** A parita' di budget di byte iniettati,
+l'accuratezza del braccio prefill con associazioni **non scende di piu' di 2
+punti** rispetto al sintattico sulle stesse domande. Il compagno e' l'ultimo a
+entrare e il primo a cadere: se il budget e' stretto deve sparire lui, non il
+seme (verificato dal gate `[P13]` con `max_pred = 1`).
+
+**P13c — il decadimento e' reale.** Dopo venti emivite (10 240 tick) senza
+rinforzo, il legame non accende piu' niente: pacco identico a quello senza
+grafo. Un grafo che ricorda per sempre il primo giorno non e' una memoria, e'
+un archivio.
+
+### Cosa ci farebbe dire che la feature e' sbagliata
+
+- un turno estraneo che riceve byte (C3 rotto): si spegne la feature, non si
+  alza la soglia;
+- il pacco associativo che perde piu' di 2 punti a byte pari (P13b);
+- il compagno che scavalca il seme: la confidenza dichiarata mentirebbe, e una
+  confidenza che mente e' peggio di un silenzio.
+
+### Il confronto che rende onesto il claim (ancora da fare)
+
+La baseline con embedding vive **nel banco**, fuori dal prodotto: e' l'unico
+modo di sapere quanto si perde a non avere dipendenze. Quel numero va misurato e
+pubblicato accanto a questo, anche se dice che perdiamo: senza, il claim
+"l'associazione appresa dall'uso basta" e' un'opinione.

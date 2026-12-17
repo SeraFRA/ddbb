@@ -183,11 +183,19 @@ size_t prefetch_predici(motore_t *m, const char *traccia, size_t tlen,
     return n;
 }
 
+/* [P13] gli accompagnatori: definita in fondo, dichiarata qui perche' il
+ * cuore la chiama prima (una dichiarazione, non una seconda verita') */
+static void associa_vicini(const motore_risposta_t chiavi[], size_t n_chiavi,
+                           prefetch_predizione_t cand[], size_t *n_cand,
+                           const prefetch_assoc_t *a, uint32_t adesso,
+                           const char *traccia, size_t tlen);
+
 static size_t predici_core(const motore_risposta_t chiavi[],
                            size_t n_chiavi, const char *traccia,
                            size_t tlen, prefetch_predizione_t pred[],
                            size_t max_pred, double soglia, int pesa,
-                           int relativo);
+                           int relativo,
+                           const prefetch_assoc_t *assoc, uint32_t adesso);
 
 /* [P12] la porta del PREFILL: stesso cuore, decisione relativa al turno.
  * Il parcheggio [P5] resta alla soglia assoluta: la' una handle che non
@@ -199,7 +207,7 @@ size_t prefetch_predici_relativo_da_chiavi(const motore_risposta_t chiavi[],
                                            size_t max_pred)
 {
     return predici_core(chiavi, n_chiavi, traccia, tlen,
-                        pred, max_pred, PREFETCH_SOGLIA_PREFILL, 1, 1);
+                        pred, max_pred, PREFETCH_SOGLIA_PREFILL, 1, 1, NULL, 0);
 }
 
 size_t prefetch_predici_relativo(motore_t *m, const char *traccia,
@@ -376,7 +384,8 @@ static size_t predici_core(const motore_risposta_t chiavi[],
                            const char *traccia, size_t tlen,
                            prefetch_predizione_t pred[], size_t max_pred,
                            double soglia,
-                           int pesa, int relativo);
+                           int pesa, int relativo,
+                           const prefetch_assoc_t *assoc, uint32_t adesso);
 
 size_t prefetch_predici_da_chiavi(const motore_risposta_t chiavi[],
                                   size_t n_chiavi,
@@ -385,7 +394,7 @@ size_t prefetch_predici_da_chiavi(const motore_risposta_t chiavi[],
                                   size_t max_pred)
 {
     return predici_core(chiavi, n_chiavi, traccia, tlen,
-                        pred, max_pred, PREFETCH_SOGLIA, 1, 0);
+                        pred, max_pred, PREFETCH_SOGLIA, 1, 0, NULL, 0);
 }
 
 size_t prefetch_predici_da_chiavi_soglia(const motore_risposta_t chiavi[],
@@ -396,7 +405,7 @@ size_t prefetch_predici_da_chiavi_soglia(const motore_risposta_t chiavi[],
                                          double soglia)
 {
     return predici_core(chiavi, n_chiavi, traccia, tlen,
-                        pred, max_pred, soglia, 1, 0);
+                        pred, max_pred, soglia, 1, 0, NULL, 0);
 }
 
 size_t prefetch_predici_nudo(const motore_risposta_t chiavi[],
@@ -406,7 +415,7 @@ size_t prefetch_predici_nudo(const motore_risposta_t chiavi[],
                              size_t max_pred)
 {
     return predici_core(chiavi, n_chiavi, traccia, tlen,
-                        pred, max_pred, PREFETCH_SOGLIA, 0, 0);
+                        pred, max_pred, PREFETCH_SOGLIA, 0, 0, NULL, 0);
 }
 
 /* il cuore [P10]: UNA sola similarita' — il flag `pesa` decide se i
@@ -416,7 +425,8 @@ static size_t predici_core(const motore_risposta_t chiavi[],
                            const char *traccia, size_t tlen,
                            prefetch_predizione_t pred[],
                            size_t max_pred,
-                           double soglia, int pesa, int relativo)
+                           double soglia, int pesa, int relativo,
+                           const prefetch_assoc_t *assoc, uint32_t adesso)
 {
     if (!chiavi || n_chiavi == 0 || !traccia || !pred || max_pred == 0)
         return 0;
@@ -577,15 +587,19 @@ static size_t predici_core(const motore_risposta_t chiavi[],
                      + PREFETCH_PESO_COPERTURA * cop
                      + PREFETCH_PESO_SERVIZIO * serv;
         punti[c] = punto;
-        if (punto > massimo) {
-            secondo = massimo;
-            massimo = punto;
-        } else if (punto > secondo) {
-            secondo = punto;
-        }
     }
 
     if (relativo) {
+        /* massimo e secondo si leggono DOPO l'attivazione: e' il punteggio
+         * finale a decidere chi stacca chi [P12] */
+        for (size_t c = 0; c < n_chiavi; c++) {
+            if (punti[c] > massimo) {
+                secondo = massimo;
+                massimo = punti[c];
+            } else if (punti[c] > secondo) {
+                secondo = punti[c];
+            }
+        }
         /* [P12] il turno deve STACCARE la prima. Il margine viene prima
          * della probabilita': e' il test che NON dipende da quante chiavi
          * ha la memoria (con tre chiavi la quota uniforme e' 0,33 e una
@@ -623,6 +637,27 @@ static size_t predici_core(const motore_risposta_t chiavi[],
     free(tin);
     free(tfi);
     free(pesi);
+
+    /* [P13] I COMPAGNI: il turno ha gia' deciso i semi [P12], e chi e'
+     * stato usato insieme a un seme viene servito con lui. Si aggiungono
+     * DOPO la decisione, quindi non possono spegnere il turno ne'
+     * scavalcare chi li ha accesi (la confidenza e' quella del seme per la
+     * forza del legame); e senza semi non c'e' pacco, quindi nessun
+     * allagamento dei turni estranei. */
+    if (assoc && n_cand > 0) {
+        /* prima l'ordine: i semi sono i primi, e sono quelli che accendono */
+        for (size_t i = 1; i < n_cand; i++) {
+            prefetch_predizione_t t = cand[i];
+            size_t b = i;
+            while (b > 0 && cand[b - 1].confidenza < t.confidenza) {
+                cand[b] = cand[b - 1];
+                b--;
+            }
+            cand[b] = t;
+        }
+        associa_vicini(chiavi, n_chiavi, cand, &n_cand, assoc, adesso,
+                       traccia, tlen);
+    }
 
     /* ordina per confidenza discendente e taglia: le handle sono
      * poche e one-liner [P5] */
@@ -1244,4 +1279,309 @@ void prefetch_stat(const prefetch_parcheggio_t *p, uint64_t giro,
 double prefetch_soglia_corrente(const prefetch_parcheggio_t *p)
 {
     return p ? p->soglia : PREFETCH_SOGLIA;
+}
+
+/* ------------------------------------------- [P13] il grafo appreso dall'uso
+ *
+ * Il contratto sta in prefetch.h, in testa al blocco [P13]: qui la
+ * meccanica. Tre operazioni e nient'altro — imparare un turno, decadere
+ * con l'eta', accendere i vicini di un seme — perche' un grafo che fa
+ * altro e' un motore nuovo, e questo e' un segnale in piu'.
+ */
+
+typedef struct {
+    char     chiave[PREFETCH_ASSOC_CHIAVE];
+    size_t   klen;
+    prefetch_vicino_t vicino[PREFETCH_ASSOC_GRADO];
+    int      usato;
+} assoc_nodo_t;
+
+struct prefetch_assoc {
+    assoc_nodo_t *nodo;
+    size_t        capacita;   /* potenza di due: maschera, non modulo   */
+    size_t        usati;
+};
+
+static uint32_t assoc_hash(const char *k, size_t n)
+{
+    uint32_t h = 2166136261u;
+    for (size_t i = 0; i < n; i++) {
+        h ^= (uint32_t)(unsigned char)k[i];
+        h *= 16777619u;
+    }
+    return h;
+}
+
+/* IL PESO CHE VALE ADESSO. Dimezza a ogni PREFETCH_ASSOC_EMIVITA di eta':
+ * intero, deterministico, e l'eta' e' quella del CHIAMANTE [I8]. Un
+ * contatore che non decade e' un grafo che ricorda per sempre il primo
+ * giorno — e in una memoria di lavoro il primo giorno e' il meno utile.
+ * L'eta' "negativa" (orfano, file riavvolto) non decade: si crede al
+ * chiamante invece di inventare un decadimento. */
+static uint16_t assoc_peso_eff(uint16_t peso, uint32_t ultimo, uint32_t adesso)
+{
+    if ((int32_t)(adesso - ultimo) <= 0)
+        return peso;
+    uint32_t eta = (adesso - ultimo) / PREFETCH_ASSOC_EMIVITA;
+    if (eta >= 16)
+        return 0;                     /* sotto 1/65536: spenta           */
+    return (uint16_t)(peso >> eta);
+}
+
+/* l'indirizzamento e' aperto, lineare, e NON cancella: un nodo si scrive
+ * solo in uno slot vuoto, quindi la catena di ricerca non si spezza mai.
+ * Per questo, a tabella piena, il grafo SMETTE di imparare chiavi nuove
+ * (dichiarato in prefetch.h) invece di riciclare uno slot: riciclare
+ * romperebbe le catene in silenzio, e un grafo che perde vicini senza
+ * dirlo e' peggio di un grafo fermo. */
+static assoc_nodo_t *assoc_cerca(const prefetch_assoc_t *a,
+                                 const char *k, size_t n)
+{
+    if (!a || !a->capacita || !k || n == 0)
+        return NULL;
+    size_t i = assoc_hash(k, n) & (a->capacita - 1);
+    for (size_t passo = 0; passo < a->capacita; passo++) {
+        assoc_nodo_t *nd = &a->nodo[i];
+        if (!nd->usato)
+            return NULL;
+        if (nd->klen == n && memcmp(nd->chiave, k, n) == 0)
+            return nd;
+        i = (i + 1) & (a->capacita - 1);
+    }
+    return NULL;
+}
+
+static assoc_nodo_t *assoc_nodo(prefetch_assoc_t *a, const char *k, size_t n)
+{
+    assoc_nodo_t *nd = assoc_cerca(a, k, n);
+    if (nd)
+        return nd;
+    if (a->usati >= a->capacita)
+        return NULL;                  /* il grafo e' fermo, e lo dice    */
+    size_t i = assoc_hash(k, n) & (a->capacita - 1);
+    while (a->nodo[i].usato)
+        i = (i + 1) & (a->capacita - 1);
+    nd = &a->nodo[i];
+    memcpy(nd->chiave, k, n);
+    nd->chiave[n] = 0;
+    nd->klen = n;
+    nd->usato = 1;
+    a->usati++;
+    return nd;
+}
+
+/* il legame da->a_chiave: satura, si rinfresca, e se i vicini sono tutti
+ * presi cede il posto a quello PIU' SPENTO adesso (non al primo). */
+static void assoc_rinforza(prefetch_assoc_t *a, const char *da, size_t dl,
+                           const char *con, size_t cl, uint32_t adesso)
+{
+    assoc_nodo_t *nd = assoc_nodo(a, da, dl);
+    if (!nd)
+        return;
+    int libero = -1, peggiore = -1;
+    uint16_t minimo = 0xFFFF;
+    for (size_t v = 0; v < PREFETCH_ASSOC_GRADO; v++) {
+        prefetch_vicino_t *vc = &nd->vicino[v];
+        if (vc->chiave[0] == 0) {
+            if (libero < 0)
+                libero = (int)v;
+            continue;
+        }
+        size_t vl = strlen(vc->chiave);
+        if (vl == cl && memcmp(vc->chiave, con, cl) == 0) {
+            if (vc->peso < PREFETCH_ASSOC_PESO_MAX)
+                vc->peso++;
+            vc->ultimo = adesso;
+            return;
+        }
+        uint16_t p = assoc_peso_eff(vc->peso, vc->ultimo, adesso);
+        if (p <= minimo) {
+            minimo = p;
+            peggiore = (int)v;
+        }
+    }
+    if (libero < 0)
+        libero = peggiore;
+    if (libero < 0)
+        return;
+    memcpy(nd->vicino[libero].chiave, con, cl);
+    nd->vicino[libero].chiave[cl] = 0;
+    nd->vicino[libero].peso = 1;
+    nd->vicino[libero].ultimo = adesso;
+}
+
+prefetch_assoc_t *prefetch_assoc_apri(void)
+{
+    prefetch_assoc_t *a = calloc(1, sizeof *a);
+    if (!a)
+        return NULL;
+    a->capacita = PREFETCH_ASSOC_NODI;
+    a->nodo = calloc(a->capacita, sizeof *a->nodo);
+    if (!a->nodo) {
+        free(a);
+        return NULL;
+    }
+    return a;
+}
+
+void prefetch_assoc_chiudi(prefetch_assoc_t *a)
+{
+    if (!a)
+        return;
+    free(a->nodo);
+    free(a);
+}
+
+size_t prefetch_assoc_impara(prefetch_assoc_t *a,
+                             const char *const chiavi[], size_t n,
+                             uint32_t adesso)
+{
+    if (!a || !chiavi || n < 2)
+        return 0;
+    if (n > PREFETCH_ASSOC_TURNO_MAX)
+        n = PREFETCH_ASSOC_TURNO_MAX;  /* il turno che si lega e' corto:
+                                        * un turno da venti chiavi legherebbe
+                                        * tutto con tutto, che e' rumore */
+    size_t legami = 0;
+    for (size_t i = 0; i < n; i++) {
+        size_t dl = chiavi[i] ? strlen(chiavi[i]) : 0;
+        if (dl == 0 || dl >= PREFETCH_ASSOC_CHIAVE)
+            continue;
+        for (size_t j = 0; j < n; j++) {
+            if (i == j)
+                continue;
+            size_t cl = chiavi[j] ? strlen(chiavi[j]) : 0;
+            if (cl == 0 || cl >= PREFETCH_ASSOC_CHIAVE)
+                continue;
+            assoc_rinforza(a, chiavi[i], dl, chiavi[j], cl, adesso);
+            legami++;
+        }
+    }
+    return legami;
+}
+
+size_t prefetch_assoc_vicini(const prefetch_assoc_t *a,
+                             const char *chiave, size_t klen,
+                             uint32_t adesso,
+                             prefetch_vicino_t out[], size_t max)
+{
+    if (!a || !chiave || !out || max == 0)
+        return 0;
+    const assoc_nodo_t *nd = assoc_cerca(a, chiave, klen);
+    if (!nd)
+        return 0;
+    size_t n = 0;
+    for (size_t v = 0; v < PREFETCH_ASSOC_GRADO && n < max; v++) {
+        if (nd->vicino[v].chiave[0] == 0)
+            continue;
+        uint16_t p = assoc_peso_eff(nd->vicino[v].peso,
+                                    nd->vicino[v].ultimo, adesso);
+        if (p == 0)
+            continue;                 /* spenta: non si accende niente   */
+        out[n] = nd->vicino[v];
+        out[n].peso = p;
+        n++;
+    }
+    return n;
+}
+
+size_t prefetch_assoc_nodi(const prefetch_assoc_t *a)
+{
+    return a ? a->usati : 0;
+}
+
+/* ------------------------------------------------- [P13] i compagni accesi
+ *
+ * IL GESTO, IN DUE RIGHE. [P12] ha gia' deciso: il turno ha staccato un
+ * seme, altrimenti non saremmo qui. Il seme e' una chiave che ASSOMIGLIA
+ * alla domanda; l'associazione porta la chiave che la domanda non puo'
+ * nominare — quella che l'utente ha sempre usato insieme a questa, e che
+ * nessun confronto di stringhe trovera' mai.
+ *
+ * LE TRE REGOLE, e perche' ognuna e' un guardiano.
+ *  1. Senza semi non si accende niente. E' la ragione per cui il prefill
+ *     semantico non puo' allagare i turni estranei: la porta [P12] resta
+ *     l'unica porta, e un turno che non stacca nessuno resta muto [C3].
+ *  2. Il compagno non scavalca chi l'ha acceso: confidenza = seme * forza,
+ *     con forza <= 1. Una voce associata e' un "forse" DICHIARATO, e la
+ *     sua confidenza e' confrontabile con le altre perche' viene dalle
+ *     stesse due cose (il seme e il legame), non da una scala nuova.
+ *  3. Il dedup [P4] e il db restano sovrani: il compagno deve essere una
+ *     chiave VIVA adesso (il grafo non e' una seconda verita' [I1]) e non
+ *     deve essere gia' nella traccia. Se il budget di byte e' stretto, il
+ *     compagno e' il primo a cadere — il seme viene prima per costruzione.
+ */
+#define PREFETCH_ASSOC_SEMI 4        /* quanti semi accendono, al massimo  */
+
+static void associa_vicini(const motore_risposta_t chiavi[], size_t n_chiavi,
+                           prefetch_predizione_t cand[], size_t *n_cand,
+                           const prefetch_assoc_t *a, uint32_t adesso,
+                           const char *traccia, size_t tlen)
+{
+    size_t semi = *n_cand < PREFETCH_ASSOC_SEMI ? *n_cand : PREFETCH_ASSOC_SEMI;
+    for (size_t s = 0; s < semi; s++) {
+        size_t kl = cand[s].chiave_len;
+        if (kl == 0 || kl >= PREFETCH_ASSOC_CHIAVE)
+            continue;
+        prefetch_vicino_t vic[PREFETCH_ASSOC_GRADO];
+        size_t nv = prefetch_assoc_vicini(a, cand[s].chiave, kl, adesso,
+                                          vic, PREFETCH_ASSOC_GRADO);
+        for (size_t v = 0; v < nv; v++) {
+            size_t vl = strlen(vic[v].chiave);
+            if (vl == 0 || vl >= PREFETCH_CHIAVE_MAX)
+                continue;
+            if (memmem_traccia(traccia, tlen, vic[v].chiave, vl))
+                continue;                     /* [P4] gia' in vista       */
+            int gia = 0;
+            for (size_t i = 0; i < *n_cand && !gia; i++)
+                if (cand[i].chiave_len == vl
+                    && memcmp(cand[i].chiave, vic[v].chiave, vl) == 0)
+                    gia = 1;
+            if (gia)
+                continue;
+            /* la chiave deve essere VIVA: si cerca fra quelle che il
+             * motore ha appena elencato, e si prende il suo costo vero */
+            for (size_t c = 0; c < n_chiavi; c++) {
+                if (chiavi[c].chiave_len != vl)
+                    continue;
+                if (memcmp(chiavi[c].chiave, vic[v].chiave, vl) != 0)
+                    continue;
+                double forza = (double)vic[v].peso
+                             / (double)PREFETCH_ASSOC_PESO_PIENO;
+                if (forza > 1.0)
+                    forza = 1.0;
+                inserisci_candidato(cand, n_cand, vic[v].chiave, vl,
+                                    cand[s].confidenza * forza,
+                                    43 + (uint64_t)vl
+                                    + (uint64_t)chiavi[c].valore_len);
+                break;
+            }
+        }
+    }
+}
+
+size_t prefetch_predici_associativo(motore_t *m, const prefetch_assoc_t *a,
+                                    uint32_t adesso,
+                                    const char *traccia, size_t tlen,
+                                    prefetch_predizione_t pred[],
+                                    size_t max_pred)
+{
+    if (!m)
+        return 0;
+    size_t totali = 0;
+    motore_intervallo(m, "", 0, "\xff\xff\xff\xff", 4, 0, NULL,
+                      &totali, NULL);
+    if (totali == 0)
+        return 0;
+    if (totali > PREFETCH_CHIAVI_MAX)
+        totali = PREFETCH_CHIAVI_MAX;
+    motore_risposta_t *chiavi = malloc(totali * sizeof *chiavi);
+    if (!chiavi)
+        return 0;
+    size_t n_chiavi = motore_intervallo(m, "", 0, "\xff\xff\xff\xff",
+                                        4, totali, chiavi, NULL, NULL);
+    size_t n = predici_core(chiavi, n_chiavi, traccia, tlen, pred, max_pred,
+                            PREFETCH_SOGLIA_PREFILL, 1, 1, a, adesso);
+    free(chiavi);
+    return n;
 }

@@ -122,6 +122,10 @@
 /* [I15] quante effimere sono salite al registro durevole: una
  * politica si conta, e `advance` e` il momento in cui decide. */
 #define FILO_K_PROMOTED     "promoted"
+/* [P13] il grafo appreso dall'uso: nodi imparati e chiavi del turno
+ * aperto, in . */
+#define FILO_K_ASSOC        "assoc"
+#define FILO_K_TURN         "turn"
 
 /* l'arena, per chi guarda da fuori [M19] */
 #define FILO_K_ARENA        "arena"

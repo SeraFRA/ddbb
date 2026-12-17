@@ -634,6 +634,16 @@ struct mcp {
     motore_t *mo;
     uint64_t  richieste;
     uint64_t  byte_payload;
+    /* [P13] IL GRAFO APPRESO DALL'USO: chi e' stato toccato con chi. Vive
+     * in RAM, come il calore [I14], e si riapprende al riavvio — dichiarato
+     * in prefetch.h. `turno` e' la finestra fra due `prefill`: le chiavi
+     * toccate da allora, al massimo PREFETCH_ASSOC_TURNO_MAX. Il turno lo
+     * delimita il CHIAMANTE (un prefill = un turno nuovo), perche' il
+     * server non sa quando un pensiero finisce e non lo deve indovinare. */
+    prefetch_assoc_t *assoc;
+    char              turno[PREFETCH_ASSOC_TURNO_MAX][PREFETCH_ASSOC_CHIAVE];
+    size_t            n_turno;
+
     /* il parcheggio del prefetcher (capitolo 12): vive dove vive
      * il motore, consuma lo staging derivato dal db [P3][P6] */
     prefetch_parcheggio_t *pf;
@@ -1062,6 +1072,14 @@ mcp_t *mcp_apri(const char *percorso_db, uint32_t adesso, size_t *scartate)
         }
         motore_avanza(s->mo, adesso);
     }
+    /* [P13] il grafo, in RAM e per processo (il calore insegna: i derivati
+     * dal vivo non vanno su disco). Se la memoria manca, il segnale tace e
+     * lo si dice: fail-open dichiarato, come il parcheggio. */
+    s->assoc = prefetch_assoc_apri();
+    if (!s->assoc)
+        fprintf(stderr, "[mcp] grafo delle associazioni assente (memoria?):"
+                        " il prefill resta sintattico — dichiarato, non"
+                        " taciuto" "\n");
     return s;
 }
 
@@ -1071,6 +1089,7 @@ void mcp_chiudi(mcp_t *s)
         return;
     custode_lascia(s);          /* il padrone restituisce prima di andarsene [I11] */
     wal_chiudi(s->wal);
+    prefetch_assoc_chiudi(s->assoc);     /* [P13] il grafo se ne va con lui */
     prefetch_parcheggio_chiudi(s->pf);
     motore_chiudi(s->mo);
     /* [S3] e la sua tabella, per la stessa porta di ogni altra morte */
@@ -1476,6 +1495,24 @@ static int tool_put(mcp_t *s, const jval_t *arg, jbuf_t *out)
     return 0;
 }
 
+/* [P13] una chiave toccata in questo turno. Non e' un diario e non e'
+ * una seconda verita': e' la finestra che il prossimo `prefill` lega a due
+ * a due. Si ferma al tetto dichiarato (otto) invece di crescere: un turno
+ * da cento chiavi legherebbe tutto con tutto, cioe' rumore. */
+static void turno_nota(mcp_t *s, const char *chiave, size_t kl)
+{
+    if (!s || !s->assoc || !chiave || kl == 0 || kl >= PREFETCH_ASSOC_CHIAVE)
+        return;
+    for (size_t i = 0; i < s->n_turno; i++)
+        if (strlen(s->turno[i]) == kl && memcmp(s->turno[i], chiave, kl) == 0)
+            return;                     /* gia' in questo turno            */
+    if (s->n_turno >= PREFETCH_ASSOC_TURNO_MAX)
+        return;
+    memcpy(s->turno[s->n_turno], chiave, kl);
+    s->turno[s->n_turno][kl] = 0;
+    s->n_turno++;
+}
+
 static int tool_get(mcp_t *s, const jval_t *arg, jbuf_t *out)
 {
     size_t kl = 0;
@@ -1495,6 +1532,7 @@ static int tool_get(mcp_t *s, const jval_t *arg, jbuf_t *out)
      * parcheggiata e viva. Contato una volta sola, qui. */
     if (s->pf)
         prefetch_tocca(s->pf, chiave, kl, s->richieste);
+    turno_nota(s, chiave, kl);           /* [P13] servita in questo turno */
     motore_risposta_t r;
     r.chiave     = (const uint8_t *)chiave;
     r.chiave_len = (uint32_t)kl;
@@ -1903,6 +1941,12 @@ static int tool_audit(mcp_t *s, const jval_t *arg, jbuf_t *out)
      * durevole da quando il processo e' vivo */
     JBUF_LIT(out, ",\"" FILO_K_PROMOTED "\":");
     jbuf_num(out, (double)motore_promosse(s->mo));
+    /* [P13] il grafo appreso: quanti nodi, e quante chiavi ha in mano il
+     * turno aperto. Un grafo che non si puo' guardare non si puo' capire. */
+    JBUF_LIT(out, ",\"" FILO_K_ASSOC "\":");
+    jbuf_num(out, (double)prefetch_assoc_nodi(s->assoc));
+    JBUF_LIT(out, ",\"" FILO_K_TURN "\":");
+    jbuf_num(out, (double)s->n_turno);
     JBUF_LIT(out, "}");
     return 0;
 }
@@ -2263,11 +2307,27 @@ static int tool_prefill(mcp_t *s, const jval_t *arg, jbuf_t *out)
                    (double)PREFILL_BYTE_DEF, &bd) != 0)
         return 1;
 
+    /* [P13] IL TURNO PRECEDENTE SI IMPARA ADESSO, prima di accendere: il
+     * `prefill` e' il confine del turno (uno per messaggio dell'utente), e
+     * l'ordine conta — imparare dopo vorrebbe dire accendere con un grafo
+     * che contiene gia' il turno che si sta servendo, cioe' far parlare
+     * l'associazione di se stessa. */
+    if (s->assoc) {
+        const char *punt[PREFETCH_ASSOC_TURNO_MAX];
+        for (size_t i = 0; i < s->n_turno; i++)
+            punt[i] = s->turno[i];
+        prefetch_assoc_impara(s->assoc, punt, s->n_turno,
+                              motore_adesso(s->mo));
+        s->n_turno = 0;                  /* il turno e' chiuso            */
+    }
+
     /* la decisione e' del prefetcher [P12]: il layer non ha una soglia
      * propria, e non ne vuole una — due soglie sarebbero due bug */
     prefetch_predizione_t pred[PREFETCH_PREDIZIONI_MAX];
-    size_t n = prefetch_predici_relativo(s->mo, traccia, tl, pred,
-                                         PREFETCH_PREDIZIONI_MAX);
+    size_t n = prefetch_predici_associativo(s->mo, s->assoc,
+                                            motore_adesso(s->mo),
+                                            traccia, tl, pred,
+                                            PREFETCH_PREDIZIONI_MAX);
     /* il ponte verso le funzioni di taglio di [M12]/[M13]: la voce del
      * pacco ha la STESSA forma dell'item (chiave, valore, confidenza),
      * quindi la stessa derivazione — mai una seconda copia */

@@ -129,3 +129,64 @@ The mechanism generalises to any agent that exposes its own transcript:
 In the last case there is no hook at all: the bench prepends the predicted pack
 to the model's prompt itself. Same prediction, same ledger, different door — the
 `prefill` verb is exactly that door.
+
+## Association learned from use [P13]
+
+Similarity has one blind spot, and it is structural: **a key the question cannot
+name is never found**, however much the two things belong together. "Where do we
+keep the Slack admin" and the key `nota/padrone-azzurro` share not one bigram,
+because the user named it something else on the day he wrote it. No threshold
+fixes that; only memory of *what was used with what* does.
+
+So the second signal is a graph, learned from use and nothing else. No
+embeddings, no model, no dependency: a counter per pair.
+
+**Learning.** A *turn* is delimited by the caller: `prefill` closes the turn it
+finds open. Every key touched since the previous `prefill` (`get`, `open`,
+`remember`) is linked to every other, in both directions, up to eight keys per
+turn — because a turn with twenty keys links everything to everything, which is
+noise, not association. One occurrence is worth 1/8 of a link; eight
+occurrences saturate at 1. The difference between 8 and 200 co-occurrences is
+not a difference in meaning.
+
+**Forgetting.** Each link's weight halves every `PREFETCH_ASSOC_EMIVITA` ticks
+(512) of age, with an integer shift: no wall clock, the caller's tick as always
+[I8]. After twenty half-lives a link is below 1/65536 and does not light
+anything. A link that is not used does not survive; a link that is used is
+reinforced. Hebb's rule, in one counter.
+
+**Activation.** The association does **not** compete with the seed. [P12] has
+already decided the pack — one key that stands out from the turn — and only
+then do the seeds contribute their companions:
+
+```
+companion confidence = seed confidence x link strength (<= 1)
+```
+
+Three rules make that safe, and each one is a guardian:
+
+1. **no seeds, no companions.** The relative decision [P12] stays the only door,
+   so an extraneous turn cannot be flooded by a full graph: it was silent before
+   and stays silent (gate: 0 entries with and without the graph).
+2. **a companion never overtakes the key that lit it.** At full strength it is
+   worth exactly the seed, and the ordering keeps the seed first.
+3. **the database and the dedup stay sovereign.** A companion must be a live
+   key *now* (the graph is not a second truth [I1]) and must not already be in
+   the trace [P4]. With a tight byte budget the companion is what falls: the
+   seed comes first by construction (`max_pred = 1` returns the seed alone).
+
+Measured on the wire, one turn after a single co-occurrence: seed `0.694`,
+companion `0.087` = 0.694 x 1/8, an extraneous turn empty. The gate `[P13]` in
+`prove/demo_prefetch.c` pins it with exact numbers: six equal keys stay silent
+with and without the graph; one clear seed gives one entry with an empty graph
+(so absence changes nothing); with the learned link it gives two, seed first;
+after twenty half-lives, one again.
+
+**What it costs, declared.** The graph is RAM and process-local: 1024 nodes,
+4 neighbours each, 64 bytes per key — about 900 KB at worst, and nothing on
+disk. It is re-earned after a restart (the same deal as heat [I14]), and when
+the nodes are gone the graph stops learning new keys rather than recycling a
+slot and silently breaking its own probe chains. The hook process does not see
+it: the graph lives in the server that serves `prefill`, and a short-lived hook
+is a different process — declared, and the reason the numbers in `BENCHMARK.md`
+come from the in-process path.

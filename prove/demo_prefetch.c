@@ -1565,6 +1565,149 @@ int main(void)
                    " vivono nel passo 'il banco nudo' della CI");
 #endif
 
+    /* ---- [P13] L'ASSOCIAZIONE: chi si e' visto insieme si accende insieme
+     *
+     * Un motore suo e un grafo suo, perche' qui si misura il segnale e
+     * basta: sei chiavi pari-merito (il turno deve TACERE), una chiave che
+     * somiglia alla domanda (il seme), e una che la domanda non potra' mai
+     * nominare (il compagno) — legata al seme da un turno precedente.
+     *
+     * I numeri sono esatti e ognuno e' un guardiano:
+     *  - pari-merito: 0 voci senza grafo, 0 con il grafo  (un pareggio non
+     *    e' una risposta, e il grafo non ha licenza di romperlo);
+     *  - seme: 1 voce senza grafo, 1 con il grafo VUOTO  (l'assenza di
+     *    associazioni non cambia niente: il segnale si aggiunge, non
+     *    sostituisce);
+     *  - seme + grafo: 2 voci, il seme PRIMA e il compagno con la sua
+     *    confidenza dichiarata (0,600 x 1 = 0,600 a forza piena), e con
+     *    `max_pred` 1 resta il SEME (a byte pari cade il compagno);
+     *  - turno estraneo: 0 voci con e senza grafo  (nessun allagamento);
+     *  - venti emivite dopo: di nuovo 1 voce  (il legame e' svanito).
+     */
+    printf("\n[P13] l'associazione appresa dall'uso...\n");
+    {
+        motore_t *am = motore_apri();
+        prefetch_assoc_t *ag = prefetch_assoc_apri();
+        if (!am || !ag) {
+            fprintf(stderr, "GATE [P13] ROTTO: apri (motore o grafo)\n");
+            return 1;
+        }
+        static const char *chiavi_p13[] = {
+            "nota/alfa-uno", "nota/alfa-due", "nota/alfa-tre",
+            "nota/alfa-quattro", "nota/alfa-cinque", "nota/alfa-sei",
+            "contatti/slack-ufficio", "nota/padrone-azzurro"
+        };
+        for (size_t i = 0; i < sizeof chiavi_p13 / sizeof chiavi_p13[0]; i++)
+            motore_put(am, chiavi_p13[i], strlen(chiavi_p13[i]),
+                       "il valore", 9, 0);
+        motore_avanza(am, 100);
+
+        prefetch_predizione_t q[PREFETCH_PREDIZIONI_MAX];
+        const char *pari = "mi serve il valore";
+        const char *seme = "il valore di slack";
+        const char *estranea = "che tempo fa a milano";
+
+        size_t pari_senza = prefetch_predici_relativo(am, pari, strlen(pari),
+                                                      q,
+                                                      PREFETCH_PREDIZIONI_MAX);
+        size_t pari_con = prefetch_predici_associativo(am, ag, 100, pari,
+                                                       strlen(pari), q,
+                                                       PREFETCH_PREDIZIONI_MAX);
+        if (pari_senza != 0 || pari_con != 0) {
+            fprintf(stderr, "GATE [P13] ROTTO: pari-merito senza=%zu con=%zu"
+                            " (attesi 0 e 0: un pareggio non e' una"
+                            " risposta)\n", pari_senza, pari_con);
+            return 1;
+        }
+
+        size_t seme_senza = prefetch_predici_relativo(am, seme, strlen(seme),
+                                                      q,
+                                                      PREFETCH_PREDIZIONI_MAX);
+        int pos_seme = contiene(q, seme_senza, "contatti/slack-ufficio");
+        size_t seme_vuoto = prefetch_predici_associativo(am, ag, 100, seme,
+                                                          strlen(seme), q,
+                                                          PREFETCH_PREDIZIONI_MAX);
+        if (seme_senza != 1 || !pos_seme || seme_vuoto != 1) {
+            fprintf(stderr, "GATE [P13] ROTTO: seme senza=%zu (posto %d)"
+                            " con grafo vuoto=%zu (attesi 1, 1, 1)\n",
+                    seme_senza, pos_seme, seme_vuoto);
+            return 1;
+        }
+
+        const char *turno[] = { "contatti/slack-ufficio",
+                                "nota/padrone-azzurro" };
+        size_t legami = 0;
+        for (int giro = 0; giro < 8; giro++)   /* otto volte = forza piena */
+            legami = prefetch_assoc_impara(ag, turno, 2, 100);
+        /* ogni giro lega le due chiavi NELLE DUE DIREZIONI: due legami,
+         * e l'ottavo giro e' quello che porta il peso a forza piena */
+        if (legami != 2 || prefetch_assoc_nodi(ag) != 2) {
+            fprintf(stderr, "GATE [P13] ROTTO: legami=%zu nodi=%zu"
+                            " (attesi 4 e 2)\n",
+                    legami, prefetch_assoc_nodi(ag));
+            return 1;
+        }
+
+        motore_avanza(am, 200);
+        size_t con = prefetch_predici_associativo(am, ag, 200, seme,
+                                                  strlen(seme), q,
+                                                  PREFETCH_PREDIZIONI_MAX);
+        int pos_comp = contiene(q, con, "nota/padrone-azzurro");
+        if (con != 2 || q[0].chiave_len != strlen("contatti/slack-ufficio")
+            || memcmp(q[0].chiave, "contatti/slack-ufficio",
+                      q[0].chiave_len) != 0
+            || !pos_comp || pos_comp != 2) {
+            fprintf(stderr, "GATE [P13] ROTTO: con grafo %zu voci (attese 2:"
+                            " seme primo, compagno secondo; compagno al"
+                            " posto %d)\n", con, pos_comp);
+            return 1;
+        }
+        if (q[1].confidenza > q[0].confidenza) {
+            fprintf(stderr, "GATE [P13] ROTTO: il compagno (%.3f) scavalca"
+                            " il seme (%.3f)\n",
+                    q[1].confidenza, q[0].confidenza);
+            return 1;
+        }
+        /* a byte pari cade il compagno, non il seme */
+        size_t stretto = prefetch_predici_associativo(am, ag, 200, seme,
+                                                       strlen(seme), q, 1);
+        if (stretto != 1 || q[0].chiave_len != strlen("contatti/slack-ufficio")
+            || memcmp(q[0].chiave, "contatti/slack-ufficio",
+                      q[0].chiave_len) != 0) {
+            fprintf(stderr, "GATE [P13] ROTTO: con max_pred 1 il pacco non e'"
+                            " il solo seme\n");
+            return 1;
+        }
+
+        size_t est_senza = prefetch_predici_relativo(am, estranea,
+                                                     strlen(estranea), q,
+                                                     PREFETCH_PREDIZIONI_MAX);
+        size_t est_con = prefetch_predici_associativo(am, ag, 200, estranea,
+                                                      strlen(estranea), q,
+                                                      PREFETCH_PREDIZIONI_MAX);
+        if (est_senza != 0 || est_con != 0) {
+            fprintf(stderr, "GATE [P13] ROTTO: turno estraneo senza=%zu"
+                            " con=%zu (attesi 0 e 0: il grafo non allaga)\n",
+                    est_senza, est_con);
+            return 1;
+        }
+
+        size_t tardi = prefetch_predici_associativo(am, ag, 200 + 512 * 20,
+                                                     seme, strlen(seme), q,
+                                                     PREFETCH_PREDIZIONI_MAX);
+        if (tardi != 1) {
+            fprintf(stderr, "GATE [P13] ROTTO: dopo venti emivite %zu voci"
+                            " (attesa 1: il legame svanisce)\n", tardi);
+            return 1;
+        }
+        printf("     sei pari-merito tacciono, il seme parla, il compagno"
+               " arriva con lui (confidenza %.3f contro %.3f), il turno"
+               " estraneo resta muto, e dopo venti emivite il legame"
+               " svanisce: OK\n", q[1].confidenza, q[0].confidenza);
+        prefetch_assoc_chiudi(ag);
+        motore_chiudi(am);
+    }
+
     prefetch_parcheggio_chiudi(p);
     prefetch_parcheggio_chiudi(pt);
     motore_chiudi(m);

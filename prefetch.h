@@ -342,4 +342,104 @@ void prefetch_stat(const prefetch_parcheggio_t *p, uint64_t giro,
  * speculazione. Null torna il default. */
 double prefetch_soglia_corrente(const prefetch_parcheggio_t *p);
 
+/* ----------------------------------------------------- [P13] L'ASSOCIAZIONE
+ *
+ * IL SEGNALE SI APPRENDE DALL'USO, NON DA UN MODELLO. Fino a [P12] il
+ * segnale e' la SOMIGLIANZA fra la traccia e la chiave: due cose che si
+ * somigliano si trovano, e chi non si somiglia non si trova mai — anche
+ * se l'utente quelle due cose le ha sempre usate insieme. Qui il secondo
+ * segnale: una volta che due chiavi sono state toccate nello STESSO
+ * turno, il turno dopo l'una accende l'altra.
+ *
+ * PERCHE' NON GLI EMBEDDING. Un embedding vuole un modello, un modello
+ * vuole una dipendenza, e la promessa del repo e' zero dipendenze: qui
+ * l'associazione e' un contatore. Non e' una scorciatoia filosofica, e'
+ * una scelta misurata: la baseline con embedding vive nel BANCO (fuori
+ * dal prodotto) proprio per sapere quanto si perde — e quel numero si
+ * pubblica, non si nasconde.
+ *
+ * COME FUNZIONA, in tre righe:
+ *  - IMPARARE: le chiavi toccate in un turno (get, open, remember) sono
+ *    legate a due a due, in entrambe le direzioni, con un contatore che
+ *    satura;
+ *  - DIMENTICARE: il contatore vale per meta' ogni `EMIVITA` tick di
+ *    eta' (shift intero, deterministico: niente tempo da muro, e' il
+ *    tick del chiamante [I8]);
+ *  - ACCENDERE: nel turno dopo, i vicini di un seme ricevono una quota
+ *    del suo punteggio, proporzionale al peso efficace. Un salto solo:
+ *    due sarebbe un motore nuovo, non un segnale in piu' [P1].
+ *
+ * DUE COSE CHE NON FA, dichiarate in testa:
+ *  - non allarga il rumore: l'attivazione entra PRIMA del margine [P12],
+ *    quindi vale il guardiano di sempre — se il turno non stacca la prima
+ *    chiave, il pacco resta vuoto anche se il grafo e' pieno. C3 (zero
+ *    byte sui turni estranei) e' la ragione per cui il boost non ha una
+ *    soglia propria: due soglie sarebbero due bug;
+ *  - non inventa chiavi: un vicino che non e' nel db in questo momento
+ *    non entra nel pacco. Il grafo non e' una seconda verita' [I1], e'
+ *    una memoria di chi-ha-servito-con-chi.
+ *
+ * IL COSTO E I SUOI TETTI: il grafo vive in RAM, si riapprende, e tiene
+ * `PREFETCH_ASSOC_NODI` nodi con `PREFETCH_ASSOC_GRADO` vicini l'uno —
+ * circa 900 KB nel caso peggiore, dichiarati qui e non scoperti in
+ * produzione. Le chiavi piu' lunghe di `PREFETCH_ASSOC_CHIAVE` non si
+ * associano (si troncherebbero in silenzio: meglio non imparare che
+ * imparare male). Quando i nodi sono finiti, il nuovo arrivato prende il
+ * posto del nodo PIU' FREDDO, e il freddo si misura con la stessa
+ * funzione che decide l'attivazione.  */
+#define PREFETCH_ASSOC_GRADO      4   /* vicini tenuti per chiave           */
+#define PREFETCH_ASSOC_NODI    1024   /* nodi in RAM (oltre: il piu' freddo)*/
+#define PREFETCH_ASSOC_CHIAVE    64   /* byte della chiave copiata          */
+#define PREFETCH_ASSOC_TURNO_MAX  8   /* chiavi di un turno che si legano   */
+#define PREFETCH_ASSOC_PESO_MAX 0xFFFFu
+/* QUANTO VALE UN LEGAME PIENO. Il contatore grezzo non e' un peso: un
+ * legame visto una volta sola vale 1/8, otto volte vale 1 (e oltre non
+ * serve a niente: chi si e' visto otto volte e' "insieme", non "di piu'"
+ * — la differenza fra 8 e 200 non e' una differenza di significato). */
+#define PREFETCH_ASSOC_PESO_PIENO  8u
+#define PREFETCH_ASSOC_EMIVITA  512u  /* tick perche' il peso dimezzi       */
+#ifndef PREFETCH_PESO_ASSOC
+#define PREFETCH_PESO_ASSOC     1.2   /* quanto pesa l'attivazione          */
+#endif
+
+typedef struct {
+    char     chiave[PREFETCH_ASSOC_CHIAVE];
+    uint16_t peso;                /* il contatore grezzo, saturante      */
+    uint32_t ultimo;              /* il tick dell'ultimo rinforzo [I8]   */
+} prefetch_vicino_t;
+
+typedef struct prefetch_assoc prefetch_assoc_t;
+
+/* il grafo vuoto. NULL = memoria. */
+prefetch_assoc_t *prefetch_assoc_apri(void);
+void prefetch_assoc_chiudi(prefetch_assoc_t *a);
+
+/* [P13] il turno appena passato: le chiavi che sono state toccate. Lega
+ * a due a due (entrambe le direzioni), rinforza, e torna quanti legami
+ * ha scritto. 0 o 1 chiavi: nessun legame, e non e' un errore. */
+size_t prefetch_assoc_impara(prefetch_assoc_t *a,
+                             const char *const chiavi[], size_t n,
+                             uint32_t adesso);
+
+/* i vicini accesi di UNA chiave, col peso GIA' decaduto all'eta':
+ * il chiamante non ricalcola niente (una derivazione sola). Torna
+ * quanti ne ha scritti, al massimo `max`; un peso decaduto a zero non
+ * esce. */
+size_t prefetch_assoc_vicini(const prefetch_assoc_t *a,
+                             const char *chiave, size_t klen,
+                             uint32_t adesso,
+                             prefetch_vicino_t out[], size_t max);
+
+/* quanti nodi ha imparato (il grafo che si guarda) */
+size_t prefetch_assoc_nodi(const prefetch_assoc_t *a);
+
+/* la porta ASSOCIATIVA del prefill: stesso cuore, stesso margine [P12],
+ * con l'attivazione di [P13] sommata prima della decisione. Senza `a`
+ * (NULL) e' esattamente prefetch_predici_relativo. */
+size_t prefetch_predici_associativo(motore_t *m, const prefetch_assoc_t *a,
+                                    uint32_t adesso,
+                                    const char *traccia, size_t tlen,
+                                    prefetch_predizione_t pred[],
+                                    size_t max_pred);
+
 #endif /* PREFETCH_H */

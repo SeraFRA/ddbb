@@ -238,6 +238,19 @@ Per l'AI che ci lavora e per l'umano che la guida. Nasce da dieci capitoli
   mortem del 17-12). Il formato non cambia, quindi la promossa si riapre
   durevole. Il gate è `[O]`, e fa anche il giro su disco: un gate che
   prova solo la RAM non prova il prodotto.
+- **L'associazione si apprende dall'uso, non da un modello** [P13]
+  (0.2.x): chi si è toccato **nello stesso turno** si accende insieme. Il
+  turno lo delimita il chiamante (`prefill` lo chiude), le chiavi toccate
+  da lì sono legate a due a due (max 8 per turno, entrambe le direzioni),
+  il peso dimezza ogni 512 tick e a 20 emivite non accende più. L'attivazione
+  **non compete col seme**: [P12] decide il pacco come sempre, poi ogni
+  seme porta i suoi compagni con `confidenza = seme × forza` (≤ 1). Da lì i
+  guardiani sono per costruzione: senza semi nessun pacco (turni estranei a
+  0 byte), il compagno non scavalca chi l'ha acceso, e deve essere una
+  chiave viva adesso. Il grafo vive in RAM (1024 nodi, ~900 KB) e si
+  riapprende: **l'hook, processo corto, non lo vede** — i numeri vengono dal
+  cammino in-process. Gate `[P13]` in `prove/demo_prefetch.c`. La baseline
+  con embedding va misurata nel BANCO e pubblicata anche se dice che perdiamo.
 - **La memoria non è una casella di testo**: prima di una `put` su una
   chiave `in-corso/` si LEGGE. Il motore non tiene versioni, quindi una
   lista sovrascritta non torna (successo il 17-12 su

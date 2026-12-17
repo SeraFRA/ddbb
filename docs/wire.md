@@ -253,6 +253,7 @@ on: the names that teach are the ones the verb reads (`key`, `byte_max`,
 | `guasto` | `fault` | `metrics` |
 | `modo_db` | `db_mode` | `search` |
 | `promosse` | `promoted` | `advance` (this call), `audit` (total) |
+| `associazioni`, `turno` | `assoc`, `turn` | `audit` |
 
 `promoted` is **new in 0.2** and has no 0.1 spelling: nothing emitted it before
 [I15], so there is nothing to accept on input and nothing to migrate — a 0.1

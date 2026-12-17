@@ -17,6 +17,23 @@ mai quella di un LLM.
 
 ## [Unreleased]
 
+- **Memories arrive by association, not only by similarity** (`[P13]`). A key
+  the question cannot name used to be invisible forever; now what was *used
+  together* is linked, and the link is learned from the traffic with a counter —
+  no embeddings, no dependency. `prefill` closes a turn, every key touched since
+  the previous one is linked to the others (up to 8 per turn, both directions),
+  a link's weight halves every 512 ticks of age, and after twenty half-lives it
+  lights nothing. The activation is deliberately weak in the right place: it
+  does **not** compete with the syntactic seed — `[P12]` still decides the pack,
+  and then each seed contributes its companions with
+  `confidence = seed x strength`. Hence three guardians by construction: no
+  seeds means no pack (extraneous turns stay silent, 0 bytes with and without
+  the graph), a companion never overtakes what lit it, and a companion must be
+  a live key now and not already in the trace. Measured on the wire after one
+  co-occurrence: seed `0.694`, companion `0.087`, extraneous turn empty; the
+  `[P13]` gate pins equal-key turns silent, seed-only turns unchanged with an
+  empty graph, two entries with the learned link, and one again after decay.
+  Cost: RAM only, 1024 nodes, ~900 KB worst case, re-earned after a restart.
 - **The witness passes to the durable register** (promotion, `[I15]`). Heat
   said who is being served; now being served buys permanence: an ephemeral key
   with at least `MOTORE_SOGLIA_PROMOZIONE` touches (default 3) whose last touch

@@ -271,7 +271,10 @@ with the internal counter. `{"live":N,"declared":N,"coherent":true,"evicted":N,"
 `coherent: false` means the contract is broken and the data should not be
 trusted. `evicted` is how many ephemeral entries the ceiling policy has
 sacrificed since this process started [I14], and `promoted` how many it has
-moved into the durable register [I15]. O(arena) — a looking verb, not a loop
+moved into the durable register [I15]. `assoc` is how many keys the learned
+association graph holds, and `turn` how many keys the open turn has collected
+so far [P13] — both are diagnostics, and a graph that cannot be looked at
+cannot be understood. O(arena) — a looking verb, not a loop
 verb.
 
 ### `save`
