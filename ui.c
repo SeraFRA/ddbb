@@ -65,6 +65,14 @@ static void w_fmt(w_t *w, const char *fmt, ...)
         w->pieno = 1;
         return;
     }
+    if ((size_t)n >= sizeof tmp) {
+        /* il "vorrei" era piu' lungo del "posso": si scrive il pezzo che
+         * c'e' e si DICHIARA il taglio [U2]. Nessun formato di oggi arriva
+         * a 512 byte (numeri ed etichette corte), ma un `%s` lungo domani
+         * troncherebbe in silenzio. */
+        w->pieno = 1;
+        n = (int)sizeof tmp - 1;
+    }
     for (int i = 0; i < n && tmp[i]; i++)
         w_byte(w, tmp[i]);
 }

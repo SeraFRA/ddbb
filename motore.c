@@ -1740,8 +1740,22 @@ size_t motore_intervallo(motore_t *m, const char *da, size_t da_len,
 
     /* range rovesciato: le passeggiate lo scoprirebbero da sole,
      * ma dirlo subito e' gratis */
-    if (memcmp(da, a, da_len < a_len ? da_len : a_len) > 0)
-        return 0;
+    /* un intervallo invertito non e' un errore: e' vuoto. Ma "vuoto" si
+     * dice anche agli OUTPUT, o il chiamante si tiene i numeri che aveva
+     * prima. E il confronto e' lessicografico COMPLETO: col solo memcmp
+     * sulla parte comune, "beta" contro "b" passava per un intervallo
+     * buono e faceva una passeggiata per niente. */
+    {
+        size_t comune = da_len < a_len ? da_len : a_len;
+        int c = memcmp(da, a, comune);
+        if (c > 0 || (c == 0 && da_len > a_len)) {
+            if (totali)
+                *totali = 0;
+            if (passi_seek)
+                *passi_seek = 0;
+            return 0;
+        }
+    }
 
     /* PARTE ORDINATA: il recinto porta a inizio span [I7] */
     size_t off = m->n_recinto > 0 ? cerca_recinto(m, da, da_len) : 0;

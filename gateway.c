@@ -139,12 +139,17 @@ static size_t serva_riga(gateway_t *g, struct gateway_conn *c,
     if (risposta) {
         /* il filo parla A RIGHE: la risposta porta il suo newline, o
          * il cliente non la riconosce mai come oggetto finito [M1] */
-        if (coda_prendi(c, risposta, rl) == 0 &&
-            coda_prendi(c, "\n", 1) == 0)
-            ;
-        else
+        size_t prima = c->out_len;
+        if (coda_prendi(c, risposta, rl) != 0 ||
+            coda_prendi(c, "\n", 1) != 0) {
+            /* la riga e' un'unita' [M1]: se il newline non entra si torna
+             * indietro e si perde la risposta INTERA. Prima erano due
+             * append separati e un OOM sul secondo lasciava un JSON senza
+             * a capo, che si sarebbe fuso con la risposta successiva. */
+            c->out_len = prima;
             fprintf(stderr, "[gateway] coda di uscita esausta:"
                             " risposta persa\n");
+        }
         free(risposta);
         return 1;
     }
