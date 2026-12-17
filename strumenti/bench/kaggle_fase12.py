@@ -103,8 +103,11 @@ ZIP = LAVORO + "/risultati-fase12.zip"
 
 #: il commit SOTTO MISURA: [P13] (l'associazione appresa dall'uso) e la sua
 #: correzione (`open` e' cio' da cui si impara), la promozione [I15], il
-#: plugin a cinque bracci, i lettori condivisi e l'estratto committato.
-COMMIT = "0385d5a"
+#: plugin a cinque bracci, i lettori condivisi e l'estratto a 120 fatti di
+#: questa taglia (`verdetti/baseline-120.json`). La corsa precedente era
+#: pinnata a 0385d5a, che l'estratto a 120 non ce l'ha: senza di lui la
+#: preflight si ferma, ed e' quello che e' successo.
+COMMIT = "815fec0"
 
 #: quanta storia portarsi dietro nel clone: il pin deve stare dentro.
 PROFONDITA = 60
