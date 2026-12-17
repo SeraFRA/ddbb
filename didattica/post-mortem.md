@@ -1174,5 +1174,60 @@ bug del motore: e' il contratto della memoria (dentro va cio' che non e' ancora
 nel repo) usato come una casella di testo. La regola che ne esce e' una riga
 sola, ed e' in AGENTS.md: si legge, poi si scrive.
 
+**Le otto cicatrici che non c'erano** — l'audit esterno, 17-12-2026, gate
+`strumenti/prova-utf8.py`, commit `647cfba`. Un altro modello ha letto i
+sorgenti e ha consegnato una lista di otto bug "reali e fragili". Non si
+butta via e non si crede: si verifica riga per riga sul codice di oggi.
+Sette accuse su otto avevano gia' la loro riparazione nel repo — con il
+commento che nominava esattamente quel guasto — e una non era un bug.
+
+| # | l'accusa | il verdetto il 17-12 |
+|---|---|---|
+| 1 | limite alto UTF-8 scritto `"ÿÿÿÿ"` (4 byte `C3 BF C3 BF`) in `cerca_classifica` e in `prefetch_predici`: le chiavi col primo byte oltre `0xC3` spariscono da `search`, `open`, `prefill` | il letterale **non c'e'**: tutti i siti usano `"\xff\xff\xff\xff"` con 4 (`mcp_server.c:2997,3006`, `prefetch.c:169,178,221,230,1572,1581`, `ddbb_ui.c:218`, `prefetch_cliente.c:60`, `prove/demo_prefetch.c:1033`) — e ora c'e' il gate che lo prova |
+| 2 | dereferenziazione di NULL in `prefetch_cliente_predici` (`voci` allocato, `pool` no) | gia' corretto: `prefetch_cliente.c:264` controlla `if (voci && pool)` |
+| 3 | `open` non accredita l'hit del prefetcher sulla chiave risolta | gia' corretto: `prefetch_tocca` usa `chiave_vera` (`mcp_server.c:3615`) |
+| 4 | framing non atomico del gateway su OOM (JSON senza `\n`) | gia' corretto: rollback `c->out_len = prima` in `gateway.c:143` |
+| 5 | `rename` di `<db>.porta` su Windows fallisce se il file esiste | gia' corretto: `sostituisci_file` con `MoveFileExA(MOVEFILE_REPLACE_EXISTING)` (`mcp_gateway.c:29-43`) |
+| 6 | `motore_intervallo` su intervallo invertito lascia `*totali`/`*passi_seek` sporchi | gia' corretto: `motore.c:1851-1861` li azzera prima di uscire |
+| 7 | `ui.c` tronca il testo formattato senza dichiararlo (`w->pieno`) | gia' corretto: `ui.c:68-73` |
+| 8 | `motore_salva` compatta senza guardare `m->guasto` | **non e' un bug da scrivere**: l'arena e' la verita' e lo snapshot *e'* l'arena; i derivati non si salvano, `motore_compatta` li ricostruisce. `m->guasto` esiste per le risposte, non per decidere cosa scrivere su disco |
+
+La voce numero uno e' quella che vale il post mortem. La smentita era
+facile — "ho letto il codice, quel letterale non c'e'" — e sarebbe stata
+**un'opinione**: nessun gate del repo apriva un db con una chiave non ASCII,
+quindi il bug, se fosse tornato domani, sarebbe morto o sopravvissuto in
+silenzio esattamente come qualunque altra cosa non provata. Un'accusa si paga
+con un gate, non con un'occhiata.
+
+Il gate (`strumenti/prova-utf8.py`) ha sei promesse e un controllo negativo:
+cinque chiavi con il primo byte stampato in esadecimale (`Ω` = `0xCE`,
+`à` = `0xC3`, U+4E2D = `0xE4`, U+1F701 = `0xF0`, `zz` = ASCII), `get`,
+`search` con la chiave, `search` con una **parola ASCII** che vive dentro la
+chiave alta (la riga affilata: la query e' ASCII e cio' che deve uscire ha il
+primo byte alto), `range`, `open` nel profilo small, `prefill` — e una query
+inventata che non deve trovare niente. Piu' una riga di **sensibilita'**:
+quante chiavi stanno oltre il limite troncato dell'accusa (soglia 2). Un gate
+verde perche' prova solo `zz/ultima` non prova niente.
+
+E poi la parte che il repo pretende da sempre: **il gate e' stato visto
+rosso**. Iniettato il letterale `"\xc3\xbf\xc3\xbf"` in una copia di
+`mcp_server.c` e `prefetch.c` fuori dall'albero e ricompilata con `-Werror`,
+lo stesso gate dice: `search` 2/5, `prefill` 2/5, `range` 5/5, `open` 5/5,
+`EXIT=1`. Le tre chiavi sparite sono esattamente `Ω`, U+4E2D e U+1F701: la
+prova che il numero `0xC3` dell'accusa era vero *come soglia* e che il difetto
+morde la **scansione**, non l'ordine per `memcmp`. Senza il mutante, chi
+rileggera' questo registro avrebbe solo la mia parola.
+
+C'e' anche un errore mio, da scrivere perche' e' il modo in cui un audit
+diventa una caccia alle streghe: la **prima** versione della prova metteva le
+cinque chiavi nello stesso db e chiedeva il pacco con la traccia = coda della
+chiave. `Ω/nota-uno` e U+1F701/nota-alta restavano fuori, e la tentazione era
+dire "ecco, l'audit aveva ragione". Non era l'UTF-8: tre voci si contendevano
+la parola `nota`, e sotto la soglia di confidenza [P12] il pacco le lascia
+fuori anche in ASCII puro. Isolata la variabile — un db, una voce, traccia
+della coda — escono tutte e cinque a confidenza `1.0`. La disciplina non e'
+"fidarsi del gate": e' **cambiare una cosa sola per volta**, anche quando il
+risultato che si vuole e' quello che l'altro ti ha promesso.
+
 *Fine del registro fino al 17-12-2026. Le voci nuove entrano in italiano
 qua; il commit che ripara il bug lo dichiara in inglese in una riga, col suo sha nel registro.*
