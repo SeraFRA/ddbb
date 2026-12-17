@@ -204,6 +204,19 @@ Per l'AI che ci lavora e per l'umano che la guida. Nasce da dieci capitoli
   lista per prefisso. Dopo scritture che pesano: `salva`. L'onestà è
   quella del motore: confidenza dichiarata, silenzio invece di
   invenzione.
+- **Il muro delle 65536 chiavi è una politica, non un errore** [I14]
+  (0.2.0): al tetto dell'arena il motore prima compatta, poi sacrifica
+  le voci **effimere** più fredde — campione di 16 con cursore che gira,
+  così la put al muro resta O(1) — e solo se non c'è nulla da
+  sacrificare torna `MOTORE_ERR_PIENO`. Le immortali (ttl 0) non si
+  toccano mai senza avviso: sono il registro durevole. Il **calore**
+  (tocchi + tick dell'ultimo tocco) vive SOLO in RAM nella tabella
+  derivata: il formato su disco non lo porta, un riavvio riparte
+  freddo e la politica ricade sull'età (`nato`, che il disco ha).
+  Volatile per scelta, dichiarato nei docs: non è un bug da
+  riscoprire ogni volta. Il gate è `[N]` in `prove/demo_motore.c`, e
+  si prova al negativo in due modi (ignorando il calore; sacrificando
+  le immortali).
 
 ## Replicare altrove
 

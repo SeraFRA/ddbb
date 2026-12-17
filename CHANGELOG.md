@@ -5,15 +5,32 @@ le versioni sono [SemVer](https://semver.org/lang/it/). In inglese perche'
 lo legge chi arriva da fuori; il racconto lungo resta in italiano in
 `didattica/` e i bug nel registro `didattica/post-mortem.md`.
 
-Cosa questa 0.1 **non** promette, dichiarato in testa perche' e' la parte
+Cosa questa 0.2 **non** promette, dichiarato in testa perche' e' la parte
 che conta: la ricerca e' per **forma**, non per significato (i sinonimi non
 si trovano, nessun addestramento li inventa); un refuso di UN carattere,
 non due; il motore tiene al massimo 65536 chiavi vive (una memoria di
-lavoro, non un magazzino); la latenza e' per singola chiamata sul motore,
+lavoro, non un magazzino) e, passato il tetto dell'arena, sacrifica le voci
+**effimere** piu' fredde — le immortali restano, e senza candidate il muro
+torna un errore dichiarato; il calore vive in RAM, quindi dopo un riavvio
+la politica ricade sull'eta'; la latenza e' per singola chiamata sul motore,
 mai quella di un LLM.
 
-## [Unreleased]
+## [0.2.0] - 2026-12-17
 
+- **The wall is a policy now** (eviction, `[I14]`). At the arena ceiling the
+  engine used to answer `MOTORE_ERR_PIENO` and nothing else; now it first
+  compacts, then sacrifices the **coldest ephemeral** entries — a sample of 16
+  per attempt, cursor rotating, so a put at the wall stays O(1) instead of
+  becoming a census. Heat is touches plus last-touch tick, and it lives **only
+  in RAM**: the record format is unchanged, a restart starts cold, and the
+  policy falls back on age (`born`, which the disk does have). Declared, not
+  hidden. Immortal keys (`ttl` 0) are never sacrificed without warning: when
+  no ephemeral entry is left, the wall still answers `MOTORE_ERR_PIENO`. New
+  gate in `demo_motore` (`[N]`): a 64 KB ceiling, one immortal plus five
+  ephemeral keys, one of them read fifty times — proven to bite by ignoring
+  heat (the cold entry survives while the hot one dies) and by sacrificing
+  immortals (three assertions red). `encoding` now reports `touches` and
+  `last`, `audit` reports `evicted`, and the Python `key` command prints them.
 - **The clock travels with the data** (PDB2, `[I13]`). The snapshot header now
   carries the tick it was written at, so a restart no longer resets time: the
   engine starts from the more advanced of the tick the caller asks for and the
@@ -26,8 +43,7 @@ mai quella di un LLM.
   `demo_motore` (`[M]`): reorganise a file at tick 500, reopen it at 1, watch
   the TTL die at *its* tick — proven to bite by removing the floor rule and
   watching four assertions go red. `describe` now shows a real `expires` for a
-  reopened db and `doctor` prints `PDB2 … written at tick N`. No version bump
-  yet: this rides the next release.
+  reopened db and `doctor` prints `PDB2 … written at tick N`.
 
 ## [0.1.3] - 2026-12-16
 

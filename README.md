@@ -8,7 +8,7 @@
 store where TTL is a contract, a write-ahead log inks every put, one owner holds
 the db, and an MCP layer turns it into tools an agent calls: fifteen verbs, or
 **three** when the model is small. Zero dependencies — C11 and libc, one binary,
-136 KB (the Linux build of 0.1.3; `ldd` lists libc, libm and the loader, nothing else).
+≈135 KB (the Linux x86_64 build of 0.2.0; `ldd` lists libc, libm and the loader, nothing else).
 
 The claim, in one line: **the context window is the expensive resource, so the
 memory decides what enters it — not the model.**
@@ -113,6 +113,10 @@ names only, because in `small` every advertised word is a token per turn.
 
 - **[I7] every live entry IS the current version of its key** — every death
   (delete, expiry, supersede) marks and counts in one function.
+- **[I14] the ceiling is a policy, not a wall** — at 65 536 keys the engine
+  compacts, then sacrifices the coldest ephemeral entries (sampled, O(1));
+  immortal keys stay and a wall with nothing to sacrifice still says
+  `ERR_PIENO`. Heat lives in RAM: after a restart it falls back on age.
 - **[I11] one db, one owner** — the second process to open the file falls
   loudly; never two silent writers on one WAL.
 - **Honesty as an API** — exact hit: confidence 1.0. Fuzzy: the value with a
@@ -131,15 +135,15 @@ names only, because in `small` every advertised word is a token per turn.
 # 1. the Python client (no dependencies): it finds, or downloads, the binary
 pip install ./python && python -m ddbb validate
 # 2. prebuilt binaries (no compiler), verified by SHA256 in the release assets
-#    Windows x86_64 -> ddbb-0.1.3-windows-x86_64.zip
-#    Linux x86_64   -> ddbb-0.1.3-linux-x86_64.tar.gz
-#    macOS arm64    -> ddbb-0.1.3-macos-arm64.tar.gz
+#    Windows x86_64 -> ddbb-0.2.0-windows-x86_64.zip
+#    Linux x86_64   -> ddbb-0.2.0-linux-x86_64.tar.gz
+#    macOS arm64    -> ddbb-0.2.0-macos-arm64.tar.gz
 # 3. from source: one binary, gcc and make
 make mcp_server
 ```
 
 `python -m ddbb download` fetches the right asset and checks it against
-`SHA256SUMS-0.1.3.txt`: no wheel carries a binary blob, because a blob nobody
+`SHA256SUMS-0.2.0.txt`: no wheel carries a binary blob, because a blob nobody
 recompiles is a blob that rots.
 
 ## The product

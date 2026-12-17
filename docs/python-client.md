@@ -74,7 +74,9 @@ pretending (no dependency is allowed here).
 `\encoding`: state (`alive`, `absent`, `expired_unburied`), region (`sorted`
 or `young`), ttl and absolute expiry, the real bytes (`header + key + value`),
 the bytes of its similarity signature, its share
-of the live arena, and the Bloom verdict. It is the `OBJECT ENCODING` of this
+of the live arena, the Bloom verdict, and its **heat** (`heat N touches, last
+at tick T`) — volatile by design, since heat lives in RAM and a restart starts
+every key cold. It is the `OBJECT ENCODING` of this
 engine — the verb behind it is `encoding`, a service verb, so it answers in
 every mode and never appears in `tools/list`.
 

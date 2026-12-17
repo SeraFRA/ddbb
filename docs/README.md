@@ -69,7 +69,7 @@ tuning advice:
 
 | Limit | Value | Where it lives |
 | --- | --- | --- |
-| Live keys per db | 65 536 | arena / index growth; `ERR_PIENO` past it |
+| Live keys per db | 65 536 | arena / index growth; past the ceiling the coldest **ephemeral** keys are sacrificed [I14], and only when none is left does it answer `ERR_PIENO` |
 | TTL window | 4 096 ticks | the expiry ring; a larger `ttl` is refused |
 | Value size | 4 MiB per JSON line | the wire reader; larger is a protocol error |
 | Gateway clients | 16 concurrent | `GATEWAY_CLIENTI_MAX`, loopback only |
@@ -90,7 +90,12 @@ design decision:
   inside one db's namespace. It is a table of counts, not a neural net, and
   `forget` erases it.
 - **Not a warehouse.** 65 536 live keys is working memory, not a store; the
-  repo, the filesystem, and the git history remain the durable truth.
+  repo, the filesystem, and the git history remain the durable truth. Past the
+  ceiling the coldest ephemeral keys are sacrificed; immortal keys (`ttl` 0)
+  are never taken without the error saying so [I14].
+- **Not heat that survives a restart.** [I14] heat (touches, last touch) lives
+  in RAM, not in the record: after a restart every key is cold and the policy
+  falls back on age. A feature with a reason, declared instead of discovered.
 - **Not a server you leave running by accident.** One owner per file [I11]:
   a second process on the same db exits loudly instead of corrupting it.
 - **Not SQL.** No joins, no schema, no query planner. Keys are strings, values

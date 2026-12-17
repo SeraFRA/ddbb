@@ -252,9 +252,11 @@ unless the caller moves the clock, which is why TTL behaviour is testable.
 ### `audit`
 
 Contract self-check: counts live entries by walking the arena and compares them
-with the internal counter. `{"live":N,"declared":N,"coherent":true}`;
+with the internal counter. `{"live":N,"declared":N,"coherent":true,"evicted":N}`;
 `coherent: false` means the contract is broken and the data should not be
-trusted. O(arena) — a looking verb, not a loop verb.
+trusted. `evicted` is how many ephemeral entries the ceiling policy has
+sacrificed since this process started [I14]. O(arena) — a looking verb, not a
+loop verb.
 
 ### `save`
 
@@ -346,7 +348,8 @@ question `get` cannot: *how does this key live, inside the arena?*
 
 ```json
 {"key":"carta/uno","state":"alive","bloom":true,"tick":1000,
- "region":"young","born":1000,"ttl":0,"expires":0,"signature":true,
+ "region":"young","born":1000,"ttl":0,"expires":0,"touches":3,"last":1000,
+ "signature":true,
  "byte":{"header":24,"key":9,"value":10,"record":43,
          "signature":40,"arena_per_mille":39}}
 ```
@@ -365,6 +368,10 @@ question `get` cannot: *how does this key live, inside the arena?*
   (0.777 % measured) or a stale filter until the next recomposition [I9]. The
   payload says so in a note instead of hiding it.
 - `signature` — whether a similarity signature exists for this key.
+- `touches`, `last` — the key's **heat** [I14]: how many times it was read or
+  written, and the tick of the last touch. Present only while the key is alive,
+  and **volatile by design**: heat lives in RAM, so a restart starts every key
+  at zero and the ceiling policy falls back on `born`.
 
 Read-only in the strict sense: it moves no clock, writes nothing, and does not
 even increment `probes_saved` — a diagnosis that changed the number it is

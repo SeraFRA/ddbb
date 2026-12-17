@@ -147,6 +147,40 @@ compaction and no index can drift from the arena. It runs on `save`, on
 reload, and when the arena hits its safety ceiling. Reloading 50 000 keys from
 disk takes 64 ms including the rebuild.
 
+## The ceiling: a policy, not a wall [I14]
+
+The arena has a hard ceiling (`CAPACITA_MAX`, and 65 536 live keys by default).
+When a `put` no longer fits, the engine now decides in this order:
+
+1. **grow** — a `realloc`, no work;
+2. **compact** — if there is garbage, one pass, and the answer may already fit;
+3. **sacrifice the coldest ephemeral entry** — sampled, never a census;
+4. only when nothing is sacrificable: `MOTORE_ERR_PIENO`, the wall, declared.
+
+"Coldest" is **heat**: a touch counter plus the tick of the last touch. It
+lives in the derived record table, not in the record, so the on-disk format
+does not change — and that has a consequence stated here rather than
+discovered in production: **heat is volatile**. After a restart every key is
+cold and the policy falls back on age (`born`, which the disk *does* have).
+
+Eviction is **scoped, not greedy**: only ephemeral entries (`ttl > 0`) are
+candidates. An immortal key (`ttl` 0) is the durable register and is never
+sacrificed without a warning; if only immortals are left, the wall comes back
+as `MOTORE_ERR_PIENO` — the honest error, not a silent deletion of somebody's
+notes.
+
+The victim is chosen from a sample of **16** candidates starting at a rotating
+cursor, so a `put` at the wall stays O(1) instead of becoming O(n) — the same
+approximation Redis makes, paid in precision, not in latency. The gate `[N]` in
+`prove/demo_motore.c` pins the whole contract: with a 64 KB ceiling, one
+immortal key survives, five ephemeral keys are sacrificed, the one read fifty
+times goes **last**, and with no candidates left the wall answers `PIENO`
+again. It was proven to bite in both directions (ignore heat → the cold entry
+outlives the hot one; sacrifice immortals → three assertions red).
+
+`encoding` reports the heat of a key (`touches`, `last`) and `audit` reports
+how many entries the policy has evicted since the process started (`evicted`).
+
 ## The audit, and what it costs
 
 `motore_audit` counts live entries by walking the arena and compares that
@@ -180,7 +214,7 @@ Six codes, and they mean what they say:
 | --- | --- | --- |
 | `MOTORE_OK` | 0 | done |
 | `MOTORE_ERR_MEMORIA` | -1 | allocation failed |
-| `MOTORE_ERR_PIENO` | -2 | arena at its safety ceiling (65 536 live keys) |
+| `MOTORE_ERR_PIENO` | -2 | arena at its ceiling **and** nothing left to sacrifice [I14] |
 | `MOTORE_ERR_MANCA` | -3 | key absent, on delete or read-death |
 | `MOTORE_ERR_IO` | -4 | the file said no |
 | `MOTORE_ERR_FORMATO` | -5 | the bytes on disk are neither `PDB1` nor `PDB2` |
