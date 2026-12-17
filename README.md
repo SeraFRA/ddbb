@@ -13,11 +13,16 @@ the db, and an MCP layer turns it into tools an agent calls: fifteen verbs, or
 The claim, in one line: **the context window is the expensive resource, so the
 memory decides what enters it — not the model.**
 
-Three falsifiable statements, each with its paired measurement:
+Four falsifiable statements, each with its paired measurement:
 
 - **On a small model, memory in front of the door beats the full context: 113
   of 120 tasks against 61, paired, p < 1e-5, seed chosen in advance.** The same
   memory behind the door — as tools the model must call — solves 88.
+- **At equal recall it spends 2.5× fewer bytes than a lexical index.** Same 48
+  questions, same 100 notes: BM25 and SQLite FTS5 reach 48/48 at 111 bytes per
+  task, `ddbb` at 45 with one entry where they need 2.6. That is retrieval
+  recall, not model accuracy — and the engine is that cheap only when the query
+  arrives as content words: hand it the raw question and it delivers 16/48.
 - **A 3.5 KB value never lands in a 4 KB window by accident.** A `pre_agent`
   hook reads the agent's reasoning trace, predicts the keys it will need, and
   what enters the prompt is a bounded preview with its exact size and a declared

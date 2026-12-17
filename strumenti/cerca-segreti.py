@@ -99,6 +99,14 @@ ECCEZIONI = {
         "non e' la casella di nessuno",
 }
 
+#: IL DATASET DEL BANCO. `strumenti/bench/verdetti/baseline.json` porta, per
+#: poter rimisurare la tabella della baseline, il corpus di fase 5: cento note
+#: con dentro una rubrica FINTISSIMA (i valori sono nomi e caselle generati). Un
+#: gate che grida su un dataset non protegge nessuno e insegna a ignorarlo, ma
+#: l'eccezione si dichiara e si CONTA (`scarti_dataset`, stampato a ogni giro):
+#: e' un file, non una regola generale, e nessun dominio e' stato ammesso.
+DATASET_DICHIARATI = ("strumenti/bench/verdetti/baseline.json",)
+
 #: una riga che PARLA di un segreto non e' un segreto: nomi di variabile,
 #: testi d'aiuto, segnaposti. Se il match e' dentro una di queste forme, la
 #: riga si scarta — e si dichiara qui, invece di allargare il pattern.
@@ -119,6 +127,9 @@ def dominio_ammesso(email: str) -> bool:
                or coda.endswith(d) for d in DOMINI_AMMESSI)
 
 
+scarti_dataset: list = []      # righe saltate perche' dataset dichiarato
+
+
 def scansiona(etichetta: str, testo: str, violazioni: list):
     for n, riga in enumerate(testo.splitlines(), 1):
         for nome, pat in PATTERN:
@@ -126,6 +137,14 @@ def scansiona(etichetta: str, testo: str, violazioni: list):
                 trovato = m.group(0)
                 if nome == "email":
                     if dominio_ammesso(trovato):
+                        continue
+                    # la history porta il prefisso "history:": si toglie per
+                    # PREFISSO, non con lstrip (che mangia un insieme di
+                    # caratteri e trasformerebbe "strumenti/..." in "umenti/...").
+                    percorso = (etichetta[len("history:"):]
+                                if etichetta.startswith("history:") else etichetta)
+                    if percorso.endswith(DATASET_DICHIARATI):
+                        scarti_dataset.append((etichetta, n, trovato))
                         continue
                     if (nome, trovato) in ECCEZIONI:
                         continue
@@ -182,7 +201,11 @@ def main() -> int:
           f"personale (accettati: {COMMIT_PERSONALI_OK})")
     print(f"(4) eccezioni dichiarate: {len(ECCEZIONI)} "
           f"({', '.join(sorted(e[1] for e in ECCEZIONI))})")
-
+    print(f"(5) dataset dichiarati: {', '.join(DATASET_DICHIARATI)} — "
+          f"{len(scarti_dataset)} righe saltate, tutte email della rubrica finta")
+    # Una soglia sul numero di righe saltate NON si mette: il corpus delle note
+    # e' un dataset, e cresce quando il banco cambia. Il numero si stampa (sopra)
+    # perche' un'eccezione che non si vede e' un'eccezione che si dimentica.
     uscita = 0
     if violazioni:
         uscita = 1

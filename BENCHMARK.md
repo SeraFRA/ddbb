@@ -114,6 +114,62 @@ full-context ceiling. The count excludes the tool schemas, which travel with
 every request but are not in the records: the real saving is slightly smaller
 than the one printed.
 
+### Against whom, exactly? BM25 and SQLite FTS5
+
+A saving against the full context says little on its own: the full context is
+the luxury option, not the competitor. The competitor is the **lexical index**
+anyone would put in its place — BM25, or the FTS5 index inside a database
+everybody already has. So the same 48 questions of phase 5 were asked of four
+readers over the same memory (100 entries, 4,167 bytes), and the only thing
+counted is what each one has to inject to put the right answer in front of the
+model: [`strumenti/bench/baseline.py`](strumenti/bench/baseline.py).
+
+| arm (baseline) | k | truth delivered | bytes/task | entries/task |
+|---|---|---|---|---|
+| `dump` | 1 | 48/48 | 4167 | 100.00 |
+| `bm25` | 1 | 32/48 | 40 | 1.00 |
+| `fts5` | 1 | 32/48 | 40 | 1.00 |
+| `ddbb-termini` | 1 | 48/48 | 42 | 1.00 |
+| `ddbb-domanda` | 1 | 16/48 | 17 | 0.33 |
+| `dump` | 3 | 48/48 | 4167 | 100.00 |
+| `bm25` | 3 | 48/48 | 111 | 2.67 |
+| `fts5` | 3 | 48/48 | 111 | 2.67 |
+| `ddbb-termini` | 3 | 48/48 | 45 | 1.04 |
+| `ddbb-domanda` | 3 | 16/48 | 17 | 0.33 |
+| `dump` | 5 | 48/48 | 4167 | 100.00 |
+| `bm25` | 5 | 48/48 | 163 | 4.00 |
+| `fts5` | 5 | 48/48 | 163 | 4.00 |
+| `ddbb-termini` | 5 | 48/48 | 45 | 1.04 |
+| `ddbb-domanda` | 5 | 16/48 | 17 | 0.33 |
+
+**At the same recall, the numbers split cleanly.** BM25 and FTS5 need `k = 3`
+(111 bytes per task) to reach 48/48; give them one shot and they get 32 of 48 —
+and the two implementations agree to the byte, which is itself the check that
+this bench measures the ranking and not the mood. `ddbb` reaches 48/48 at
+**45 bytes per task** and needs only **1.04 entries** to do it, because `search`
+answers above a similarity threshold instead of always filling `k` slots: at
+`k = 1` it delivers 48/48 where the lexical index delivers 32. Against the full
+context that is 99%, against BM25/FTS5 it is a factor of 2.5.
+
+**Two things this table does not say, and the second one is ours to carry.** The
+first: this is retrieval recall, not accuracy — no model answers here, so the
+bytes are the *minimum* cost of putting the truth at the door, and the model can
+still misread it. The second: `ddbb` gets there only if the query arrives as
+**content words** (`ddbb-termini`); hand it the raw question and it delivers
+16/48 (`ddbb-domanda`), because a question does not resemble a key. That is the
+same second hop that produced the pack (section 6) — the memory is cheap and
+precise, but it does not do the asking for you. The honest reading is: *the
+engine is 2.5× cheaper than a lexical index when the query is already the query*
+— and remembering that "the query is already the query" is an assumption, not a
+gift.
+
+Reproduce: `python strumenti/bench/baseline.py --da-estratto --confronta` needs
+nothing but the engine (`make mcp_server`) — the 100 entries and the 48 questions
+are committed inside `verdetti/baseline.json`, and the run is deterministic, so
+CI repeats it on every push and compares it byte for byte with the table above.
+`python strumenti/bench/verdetti.py controlla` re-derives the cells from the same
+extract.
+
 ---
 
 ## 4. Why it failed: nobody makes the second hop

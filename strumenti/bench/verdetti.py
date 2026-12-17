@@ -242,6 +242,152 @@ def righe_tabella(testo, intestazione):
     return None
 
 
+def controlla_baseline(testo):
+    """I numeri del confronto con i lettori classici (baseline.py).
+
+    L'estratto `verdetti/baseline.json` porta, per ogni braccio, ogni larghezza
+    e ogni domanda: se la verita' e' stata portata (un bit), quanti byte sono
+    stati iniettati e quante voci. Da quei tre elenchi si ricalcolano le celle
+    della tabella qui sotto, senza modello, senza GPU e senza binario: e' la
+    ragione per cui l'estratto esiste.
+    """
+    problemi = []
+    misure = 0
+    percorso = os.path.join(DESTINAZIONE, "baseline.json")
+    if not os.path.isfile(percorso):
+        return ["manca l'estratto committato verdetti/baseline.json "
+                "(python strumenti/bench/baseline.py --estrai)"], 0
+    with open(percorso, encoding="utf-8") as f:
+        estratto = json.load(f)
+    cose = estratto["cose"]
+    righe = righe_tabella(testo, "arm (baseline)")
+    if righe is None:
+        return ["BENCHMARK.md: manca la tabella 'arm (baseline)'"], 0
+
+    visti = set()
+    for riga in righe:
+        # qui la PRIMA colonna e' il nome del braccio, quindi si prendono tutte
+        # le celle: `[2:-1]` (lo scarto usato dalle tabelle delle fasi, dove la
+        # prima colonna e' l'etichetta e non un numero) mangerebbe il braccio.
+        celle = [c.strip() for c in riga.split("|")[1:-1]]
+        if len(celle) < 5:
+            problemi.append(f"baseline: riga corta: {riga.strip()[:70]}")
+            continue
+        braccio = celle[0].replace("*", "").replace("`", "").strip()
+        larghezza = numero(celle[1])
+        if larghezza is None:
+            problemi.append(f"baseline {braccio}: la larghezza {celle[1]!r} non "
+                            f"e' un numero")
+            continue
+        k = str(int(larghezza[0]))
+        if k not in estratto["misure"] and braccio == "dump":
+            # il dump non dipende da k: nell'estratto c'e' per ogni larghezza
+            # perche' il conto e' uniforme, e qui si controlla che lo dica.
+            problemi.append(f"baseline: k={k} non misurato nell'estratto")
+            continue
+        if k not in estratto["misure"]:
+            problemi.append(f"baseline: k={k} non misurato nell'estratto")
+            continue
+        if braccio not in estratto["misure"][k]:
+            problemi.append(f"baseline: braccio {braccio!r} assente "
+                            f"dall'estratto (k={k})")
+            continue
+        dato = estratto["misure"][k][braccio]
+        visti.add((braccio, k))
+        task = len(dato["trovato"])
+        trovati = sum(dato["trovato"])
+        byte = sum(dato["byte"]) / max(1, task)
+        voci = sum(dato["voci"]) / max(1, task)
+
+        misure += 1
+        if numero(celle[2]) != (trovati, task):
+            problemi.append(f"baseline {braccio} k={k}: trovati nel testo "
+                            f"{celle[2].strip()!r}, l'estratto dice "
+                            f"{trovati}/{task}")
+        misure += 1
+        letto = numero(celle[3])
+        if letto is None or abs(letto[0] - byte) > 0.5:
+            problemi.append(f"baseline {braccio} k={k}: byte/task nel testo "
+                            f"{celle[3].strip()!r}, l'estratto dice {byte:.0f}")
+        misure += 1
+        letto = numero(celle[4])
+        if letto is None or abs(letto[0] - voci) > 0.005:
+            problemi.append(f"baseline {braccio} k={k}: voci medie nel testo "
+                            f"{celle[4].strip()!r}, l'estratto dice {voci:.2f}")
+
+    for k in sorted(estratto["misure"], key=int):
+        for braccio in estratto["misure"][k]:
+            if (braccio, k) not in visti:
+                problemi.append(f"baseline: {braccio} k={k} misurato ma senza "
+                                f"riga in tabella")
+    if cose.get("task") and any(len(estratto["misure"][k]["dump"]["trovato"])
+                                != cose["task"]
+                                for k in estratto["misure"]):
+        problemi.append("baseline: l'estratto non ha un bit per ogni domanda")
+    return problemi, misure
+
+
+def controlla_readme(estratto):
+    """La riga della faccia: anche il README ha un numero, e paga lo stesso dazio.
+
+    La frase cercata e' quella che parla del confronto con l'indice lessicale
+    (`At equal recall ...`). Se un giorno sparisce, questo gate lo dice invece
+    di lasciare la faccia senza il suo numero.
+    """
+    problemi = []
+    misure = 0
+    percorso = os.path.join(RADICE, "README.md")
+    if not os.path.isfile(percorso):
+        return ["manca README.md"], 0
+    with open(percorso, encoding="utf-8") as f:
+        righe = f.read().splitlines()
+    inizio = next((i for i, r in enumerate(righe)
+                   if r.startswith("- **At equal recall")), None)
+    if inizio is None:
+        return ["README.md: manca la riga '- **At equal recall ...'"], 0
+    frase = righe[inizio]
+    for successiva in righe[inizio + 1:]:
+        if not successiva.strip():
+            break
+        frase += " " + successiva.strip()
+
+    misure_k = estratto["misure"]["3"]
+    byte_bm25 = sum(misure_k["bm25"]["byte"]) / len(misure_k["bm25"]["byte"])
+    byte_ddbb = sum(misure_k["ddbb-termini"]["byte"]) / len(misure_k["ddbb-termini"]["byte"])
+    voci_bm25 = sum(misure_k["bm25"]["voci"]) / len(misure_k["bm25"]["voci"])
+    voci_ddbb = sum(misure_k["ddbb-termini"]["voci"]) / len(misure_k["ddbb-termini"]["voci"])
+    task = len(misure_k["dump"]["trovato"])
+    trovati_bm25 = sum(misure_k["bm25"]["trovato"])
+    trovati_domanda = sum(misure_k["ddbb-domanda"]["trovato"])
+
+    attese = [
+        (r"(\d+\.\d)× fewer bytes", round(byte_bm25 / byte_ddbb, 1),
+         "il fattore sui byte"),
+        (r"(\d+) bytes per task", round(byte_bm25), "i byte di BM25/FTS5"),
+        (r"`ddbb` at (\d+)", round(byte_ddbb), "i byte di ddbb"),
+        (r"need (\d+\.\d)", round(voci_bm25 / voci_ddbb, 1),
+         "il fattore sulle voci"),
+        (r"reach (\d+)/(\d+)", (trovati_bm25, task), "le vittorie di BM25/FTS5"),
+        (r"delivers (\d+)/(\d+)", (trovati_domanda, task),
+         "le vittorie di ddbb con la domanda intera"),
+    ]
+    for schema, atteso, etichetta in attese:
+        m = re.search(schema, frase)
+        misure += 1
+        if m is None:
+            problemi.append(f"README: nella riga della baseline non trovo "
+                            f"{etichetta} (schema {schema!r})")
+            continue
+        if schema.startswith("reach") or schema.startswith("delivers"):
+            letto = (int(m.group(1)), int(m.group(2)))
+        else:
+            letto = float(m.group(1))
+        if letto != atteso:
+            problemi.append(f"README: {etichetta} nel testo e' {letto}, "
+                            f"l'estratto dice {atteso}")
+    return problemi, misure
+
+
 def controlla():
     problemi = []
     misure = 0
@@ -350,15 +496,27 @@ def controlla():
                         f"fase8 {modelli[0]} {braccio}: testo {celle[indice].strip()!r}, "
                         f"i verdetti dicono {atto(atteso)}")
 
+    # --- il confronto con i lettori classici (baseline.py) ---
+    altri, contate = controlla_baseline(testo)
+    problemi.extend(altri)
+    misure += contate
+
+    # --- e la riga della faccia, che porta lo stesso numero ---
+    with open(os.path.join(DESTINAZIONE, "baseline.json"), encoding="utf-8") as f:
+        estratto_baseline = json.load(f)
+    altri, contate = controlla_readme(estratto_baseline)
+    problemi.extend(altri)
+    misure += contate
+
     if misure == 0:
         problemi.append("zero misure: un gate che dice verde su zero misure non e' un gate")
 
     for problema in problemi:
         print(f"  [X] {problema}")
     if problemi:
-        print(f"ROSSO: {len(problemi)} numeri di BENCHMARK.md non tornano coi verdetti")
+        print(f"ROSSO: {len(problemi)} numeri pubblicati non tornano coi verdetti")
         return 1
-    print(f"VERDE: {misure} numeri di BENCHMARK.md ricalcolati dai verdetti, 0 divergenze")
+    print(f"VERDE: {misure} numeri (BENCHMARK.md e README) ricalcolati dai verdetti, 0 divergenze")
     return 0
 
 

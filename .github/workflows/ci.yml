@@ -155,6 +155,15 @@ jobs:
       - name: i numeri di BENCHMARK.md tornano coi verdetti committati
         run: python strumenti/bench/verdetti.py controlla
 
+      # Il confronto con BM25 e FTS5 (sezione 3 di BENCHMARK.md) non si limita a
+      # ricontrollare l'aritmetica: il corpus (100 entry) e le 48 domande sono
+      # committati dentro l'estratto, quindi il giro si RIFA' sul motore vero —
+      # binario compilato in questo job — e si confronta byte per byte con
+      # quello che il file pubblica. Senza questo passo la tabella sarebbe
+      # ricontrollabile e non rimisurabile.
+      - name: la baseline (BM25, FTS5, ddbb) rimisurata sul motore di oggi
+        run: python strumenti/bench/baseline.py --da-estratto --confronta
+
       - name: collaudo del motore (ASan + UBSan + iniezione del guasto)
         run: |
           gcc -Wall -Wextra -Wpedantic -std=c11 -D_POSIX_C_SOURCE=200809L -O1 -g \
