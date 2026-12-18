@@ -113,6 +113,13 @@ ECCEZIONI = {
 DATASET_DICHIARATI = (
     "strumenti/bench/verdetti/baseline.json",
     "strumenti/bench/verdetti/baseline-120.json",
+    # il corpus della fase 13 (500 task): persone SYNTHETIC generate da
+    # banco/ddbb_memory.py con nomi inventati su domini veri (gmail.com,
+    # outlook.com, proton.me, fastmail.com, hey.com), esattamente come il
+    # baseline-120.json che lo ha preceduto. Non sono indirizzi di nessuno:
+    # sono il banco. Dichiarato qui, con il conto delle righe saltate stampato
+    # a ogni giro, perche' una lista muta non si vede e una contata si'.
+    "strumenti/bench/verdetti/baseline-500.json",
 )
 
 #: una riga che PARLA di un segreto non e' un segreto: nomi di variabile,
