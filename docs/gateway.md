@@ -29,6 +29,16 @@ a diagnostic on stderr is not part of the vocabulary. A client that has to
 recognise the condition matches `posseduto` or `owned`, and the doctor already
 matches both.)
 
+**The path is canonical before the register.** A file has one name for the
+owner: `./memoria.db`, `sub/../memoria.db` and `.//./memoria.db` are the same
+db, and asking for any of them while another process holds it fails like the
+plain name would. `percorso_canonico()` resolves the path (the OS's
+full-path call on Windows, `realpath` plus lexical resolution on POSIX, so a
+file that does not exist yet still canonicalises) and it is used both by the
+lock register and by the WAL cut in `save`, which used to compare the raw
+string and therefore skipped the cut for `save name="./x.db"`. The `[I11]`
+gate asks for the db by three spellings and expects all three to fall.
+
 The lock is `<db>.lock`, taken with `LockFileEx` on Windows and `fcntl` on
 POSIX, carrying the owner's pid at offset 64. The OS releases it when the
 process dies, even on a crash, so a stale lock cannot survive a `kill -9`. It is

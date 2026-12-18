@@ -17,6 +17,17 @@ mai quella di un LLM.
 
 ## [Unreleased]
 
+- **One db, one owner, one spelling of the path.** The `[I11]` register
+  compared paths as raw strings, so `./memoria.db`, `sub/../memoria.db` and
+  `.//./memoria.db` looked like three different files: on POSIX two extra
+  servers opened a db that was already owned and two WALs wrote over the same
+  segment. `percorso_canonico()` now resolves the path once, and both the
+  register and the WAL cut in `save` use it (the cut was skipped for
+  `save name="./x.db"` for the same reason). The `[I11]` gate asks for the db
+  by three spellings and expects all three to fail; it was seen red on Linux
+  with the normalisation disabled — on Windows the OS lock masks it, which the
+  gate's comment states.
+
 - **Memories arrive by association, not only by similarity** (`[P13]`). A key
   the question cannot name used to be invisible forever; now what was *used
   together* is linked, and the link is learned from the traffic with a counter —

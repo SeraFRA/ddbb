@@ -243,7 +243,13 @@ Per l'AI che ci lavora e per l'umano che la guida. Nasce da dieci capitoli
   lucchetto è `<db>.lock`, gitignored, e tocca solo i padroni —
   l'hook pre_agent legge sempre. Finché non esiste il gateway a
   server unico, la seconda chat viva sullo stesso db è un errore
-  dichiarato, non un bug taciuto. Il repo è la verità durevole e la
+  dichiarato, non un bug taciuto. **Un file ha una sola grafia**: il
+  registro [I11] e il taglio del WAL in `salva` passano da
+  `percorso_canonico()`, perché `./x.db`, `sub/../x.db` e `.//./x.db`
+  sono lo stesso file e confrontarli come stringhe lasciava aprire tre
+  padroni sulla stessa arena (visto rosso su Linux con la
+  normalizzazione spenta; su Windows il lock dell'OS maschera il buco).
+  Il repo è la verità durevole e la
   memoria NON la duplica: dentro va ciò che non è ancora nel repo —
   lavori in corso, scoperte non scritte, decisioni in bilico. La morte
   è esplicita: quando una cosa entra nel repo (commit), la voce si

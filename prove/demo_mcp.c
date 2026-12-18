@@ -4139,6 +4139,36 @@ int main(void)
         json_libera(p);
         printf("     il secondo e' caduto, il primo serve ancora:"
                " il lucchetto gli e' rimasto addosso\n");
+
+        /* LE GRAFIE DELLO STESSO FILE. Il registro dei padroni confrontava la
+         * STRINGA: il 18-12 l'audit ha dimostrato che `./banco_mcp.db` e
+         * `sub/../banco_mcp.db` passavano tutti e tre, lasciando tre padroni
+         * vivi con due WAL sullo stesso file (su Linux; su Windows il lock
+         * dell'OS mascherava il buco). Ogni grafia deve cadere ad alta voce:
+         * una forma sola per percorso ([I11]).
+         *
+         * Visto ROSSO prima della normalizzazione, su POSIX. */
+        static const char *grafie[] = {
+            "./banco_mcp.db",
+            "sub/../banco_mcp.db",
+            ".//./banco_mcp.db",
+        };
+        int cadute = 0;
+        for (size_t g = 0; g < sizeof grafie / sizeof grafie[0]; g++) {
+            mcp_t *sg = mcp_apri(grafie[g], 0, NULL);
+            if (sg) {
+                fprintf(stderr, "GATE [I11] ROTTO: \"%s\" e' lo stesso file di"
+                                " \"banco_mcp.db\" ma il registro l'ha preso"
+                                " per un altro db: due padroni, due WAL\n",
+                        grafie[g]);
+                mcp_chiudi(sg);
+                return 1;
+            }
+            cadute++;
+        }
+        printf("     %d grafie dello stesso percorso (%s) cadono tutte: la"
+               " forma del percorso e' una sola\n", cadute,
+               "./x.db, sub/../x.db, .//./x.db");
     }
     mcp_chiudi(s);                       /* il padrone se ne va */
     {

@@ -677,6 +677,99 @@ struct mcp {
 
 /* ----------------------------------------------- il padrone del db [I11] */
 
+/* UN PERCORSO, UNA FORMA: la sola funzione di normalizzazione [I11].
+ *
+ * Il 18-12 l'audit ha dimostrato il buco: il registro dei padroni confrontava
+ * la stringa, quindi `p.db` e `./p.db` risultavano due db diversi al registro
+ * e lo STESSO file al disco — tre padroni vivi con due `motore_t` e due `wal_t`
+ * sullo stesso `.wal` (provato su Linux; su Windows il lock dell'OS lo
+ * maschera, perche' LockFileEx vale anche fra handle dello stesso processo).
+ *
+ * La forma canonica e' una sola: percorso assoluto, nessun ".", nessun ".."
+ * rimasto, una barra sola fra i pezzi. Su POSIX si parte da realpath quando il
+ * file esiste (scioglie anche i link simbolici); su Windows GetFullPathNameA.
+ * Il caso che NON si canonizza con realpath — il file che deve ancora nascere —
+ * si risolve sui pezzi, che e' quello che serve al custode, il quale il file lo
+ * crea. 0 = scritto in out, -1 = percorso impossibile o troppo lungo. */
+static int percorso_canonico(const char *in, char *out, size_t cap)
+{
+    if (!in || !*in || !out || cap < 2)
+        return -1;
+    char pieno[512];
+#ifdef _WIN32
+    DWORD n = GetFullPathNameA(in, (DWORD)sizeof pieno, pieno, NULL);
+    if (n == 0 || n >= sizeof pieno)
+        return -1;
+    char sep = '\\';
+#else
+    if (in[0] == '/') {
+        if (snprintf(pieno, sizeof pieno, "%s", in) >= (int)sizeof pieno)
+            return -1;
+    } else {
+        char cwd[400];
+        if (!getcwd(cwd, sizeof cwd))
+            return -1;
+        if (snprintf(pieno, sizeof pieno, "%s/%s", cwd, in)
+                >= (int)sizeof pieno)
+            return -1;
+    }
+    /* se esiste, la verita' e' realpath: scioglie i link simbolici. Il buffer
+     * lo alloca lui (NULL): realpath scrive fino a PATH_MAX, e dargli 512 byte
+     * e' il modo di scoprire l'errore solo in produzione — glibc lo ha detto
+     * subito, girando il gate in WSL: "buffer overflow detected". */
+    {
+        char *risolto = realpath(pieno, NULL);
+        if (risolto) {
+            int tronco = snprintf(pieno, sizeof pieno, "%s", risolto)
+                         >= (int)sizeof pieno;
+            free(risolto);
+            if (tronco)
+                return -1;
+        }
+    }
+    char sep = '/';
+#endif
+    /* i pezzi: si copiano in avanti, e ".." toglie l'ultimo scritto */
+    size_t uscita = 0;
+    size_t i = 0;
+    if (sep != '/' && pieno[0] && pieno[1] == ':') {   /* "C:" su Windows */
+        out[uscita++] = pieno[0];
+        out[uscita++] = pieno[1];
+        i = 2;                      /* l'unita' e' scritta: si riparte dopo */
+    }
+    while (pieno[i]) {
+        while (pieno[i] == '/' || pieno[i] == '\\')
+            i++;
+        if (!pieno[i])
+            break;
+        size_t inizio = i;
+        while (pieno[i] && pieno[i] != '/' && pieno[i] != '\\')
+            i++;
+        size_t len = i - inizio;
+        if (len == 1 && pieno[inizio] == '.')
+            continue;
+        if (len == 2 && pieno[inizio] == '.' && pieno[inizio + 1] == '.') {
+            while (uscita > 0 && out[uscita - 1] != sep)
+                uscita--;
+            if (uscita > 0)
+                uscita--;                /* via anche la barra */
+            continue;
+        }
+        if (uscita + 1 + len >= cap)
+            return -1;
+        out[uscita++] = sep;
+        memcpy(out + uscita, pieno + inizio, len);
+        uscita += len;
+    }
+    if (uscita == 0) {
+        out[0] = sep;
+        out[1] = 0;
+        return 0;
+    }
+    out[uscita] = 0;
+    return 0;
+}
+
 /* il registro dei db che QUESTO processo possiede: fcntl esclude i
  * processi, non i doppi open interni (POSIX: un processo non si
  * blocca mai da solo); il registro chiude anche il caso in-process,
@@ -985,11 +1078,18 @@ mcp_t *mcp_apri(const char *percorso_db, uint32_t adesso, size_t *scartate)
     if (percorso_db) {
         /* il lucchetto viene PRIMA di toccare il file [I11]: e' la
          * prima cosa che chi vuole diventare padrone deve vincere */
-        if (custode_prendi(s, percorso_db) != 0) {
+        char canonico[512];
+        if (percorso_canonico(percorso_db, canonico, sizeof canonico) != 0) {
+            fprintf(stderr, "[I11] percorso non normalizzabile: \"%s\"\n",
+                    percorso_db);
             mcp_abbandona(s);
             return NULL;
         }
-        snprintf(s->percorso_db, sizeof s->percorso_db, "%s", percorso_db);
+        if (custode_prendi(s, canonico) != 0) {
+            mcp_abbandona(s);
+            return NULL;
+        }
+        snprintf(s->percorso_db, sizeof s->percorso_db, "%s", canonico);
         s->mo = motore_apri_da(percorso_db, adesso, scartate);
         if (!s->mo) {
             /* IL PRIMO PADRONE CREA IL DB (6-12). `motore_apri_da` legge un
@@ -2062,7 +2162,12 @@ static int tool_salva(mcp_t *s, const jval_t *arg, jbuf_t *out)
     /* il taglio del WAL viene DOPO lo snapshot, e SOLO se lo snapshot
      * e' tornato sullo stesso file che il WAL custodisce [W5]: salvare
      * altrove non taglia il log di un altro db */
-    if (s->wal && strcmp(nome, s->percorso_db) == 0) {
+    char canonico_nome[512];
+    int stesso_file = 0;
+    if (s->wal && percorso_canonico(nome, canonico_nome,
+                                    sizeof canonico_nome) == 0)
+        stesso_file = strcmp(canonico_nome, s->percorso_db) == 0;
+    if (s->wal && stesso_file) {
         if (wal_taglia(s->wal) != WAL_OK) {
             payload_errore(out, MOTORE_ERR_IO,
                            "snapshot saved but the WAL was not truncated: retry the save");
