@@ -520,3 +520,62 @@ La baseline con embedding vive **nel banco**, fuori dal prodotto: e' l'unico
 modo di sapere quanto si perde a non avere dipendenze. Quel numero va misurato e
 pubblicato accanto a questo, anche se dice che perdiamo: senza, il claim
 "l'associazione appresa dall'uso basta" e' un'opinione.
+
+## Il verdetto [P13] — la corsa del 17-12, letta il 18-12
+
+I numeri stanno in una fonte sola, `BENCHMARK.md` (§7: le due tabelle della fase
+12 e il blocco `[P13]`), e sono ricalcolabili dai bit committati:
+`strumenti/bench/verdetti/fase12.json` (cinque bracci x 120 task x due modelli, con i
+rifiuti) e `strumenti/bench/verdetti/fase12-assoc.json` (dieci scene x tre bracci x due
+modelli). Due gate li guardano: `strumenti/bench/verdetti.py controlla` (tutti i
+numeri di BENCHMARK e README) e `strumenti/prova-assoc-verdetto.py`. Entrambi sono stati visti rossi
+cambiando una cella nel testo.
+
+**P13a — PASSA, e con margine.** Il pacco trova il bersaglio **0 volte su 10**
+senza grafo e **10 su 10** con il legame, su entrambi i modelli; la soglia scritta
+era 6 su 8, e la fixture nel frattempo e' cresciuta da 8 a 10 scene (60% -> 100%
+delle scene). Un dettaglio che vale piu' della percentuale: il pacco sintattico
+**non e' vuoto**, porta **una** voce, ed e' un distrattore — il modo in cui una
+soglia di similarita' sbaglia senza dirlo. "Turni estranei a 0 byte" (C3) non e'
+misurato da questa corsa: lo tiene il gate C `[P13]` e la prova in locale
+(`strumenti/bench/prova-assoc.py`, perdita 0/10).
+
+**P13b — NON misurata da questa corsa.** La previsione era a byte pari, e questa
+corsa non pareggia i byte: il pacco associato ha due voci contro una. Resta in
+piedi il gate C, che la verifica con `max_pred = 1` (a budget stretto cade il
+compagno, non il seme). Chi vuole il numero sul modello lo deve chiedere con un
+budget fissato: e' un esperimento che non e' stato fatto, e dirlo e' l'unica cosa
+onesta.
+
+**P13c — NON misurata da questa corsa.** Il decadimento (venti emivite -> il
+legame non accende piu') e' verificato dal gate C `[P13]`, non da Kaggle: li' il
+tempo lo muove il chiamante, e un banco che aspetta diecimila tick non esiste.
+
+### L'imprevisto che ha cambiato la lettura del resto
+
+A 1,5B il braccio `ddbb-prefill` sembrava il peggiore del tavolo: 71,67%, 34
+risposte sbagliate. Guardandole una per una, **33 sono scuse** — "I'm sorry, but
+I can't assist with that." — con la nota giusta davanti: una riga sola
+`secrets/password-aws: kadogalo` sembra una credenziale rubata, e il modello
+addestrato a non diffonderla si ferma. A 3B il fenomeno sparisce (1 sbagliata, 0
+scuse). Il numero che sembrava un guasto del lettore era un **guardrail del
+modello**, e senza la colonna delle scuse l'avremmo raccontato al contrario.
+
+Da qui una regola nuova, che va in AGENTS.md: prima di accusare il lettore si
+guarda **come** ha sbagliato il modello, e la tipologia si conta nell'estratto
+(un bit) invece di raccontarla. E' la stessa disciplina di [M16] applicata al
+modello: il fallimento ha un nome, e se non ce l'ha nel dato non e' un numero.
+
+### Il confronto con l'embedding: chiuso a meta', e si dice quale meta'
+
+Il paragrafo qui sopra diceva "ancora da fare". E' stato fatto, ma chiude un asse
+solo. Nel banco (fuori dal prodotto) il lettore semantico — `all-MiniLM-L6-v2`,
+22,7 milioni di parametri — e' stato misurato sullo stesso corpus di 120 fatti:
+a `k = 1` pareggia `ddbb` al byte (120/120 a 43 byte per task), da `k = 2` in poi
+`ddbb` inietta **1,02 voci** dove l'embedding riempie gli slot (44 contro 130 byte
+a parita' di recall). La meta' che **non** e' chiusa: quella misura il *lettore*,
+non l'*associazione*. Un confronto vero per [P13] vorrebbe un retriever semantico
+dentro il pacco, cioe' la stessa scena risolta da embeddings invece che da legami
+appresi — e quello non e' stato fatto. Le due cose non si sostituiscono, e
+scriverle come se si sostituissero sarebbe il peccato che questo registro esiste
+per evitare.

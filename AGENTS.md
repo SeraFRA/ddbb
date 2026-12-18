@@ -126,6 +126,16 @@ Per l'AI che ci lavora e per l'umano che la guida. Nasce da dieci capitoli
   invece di fingere certezza); silenzio invece d'invenzione; il "forse"
   del filtro distinto dal "no" dell'indice.
 - I limiti si dichiarano in testa al file, non si scoprono in produzione.
+- **Prima di accusare il lettore, guarda come ha sbagliato il modello — e
+  conta la tipologia in un bit.** La fase 12 ha fatto sembrare
+  `ddbb-prefill` il peggiore dei cinque bracci a 1,5B (71,67%, 34 sbagliate):
+  33 di quelle erano **scuse** («I'm sorry, but I can't assist with that.»)
+  con la nota giusta davanti — una riga `secrets/password-…: valore` sembra
+  una credenziale rubata. Il guardrail del modello stava per essere
+  raccontato come un guasto del recupero. L'errore ha un nome, e se il nome
+  non sta nel dato non è un numero: `verdetti.py` estrae un bit di rifiuto
+  per domanda e per braccio, e la colonna «of which apologies» è un gate.
+
 - Le decisioni su cosa NON entra sono parte del progetto (l'obitorio):
   una tecnica esclusa col motivo scritto vale quanto una inclusa.
 
