@@ -32,8 +32,8 @@ motore_demo: motore.c prove/demo_motore.c motore.h prove/banchi.h
 # dal passo 2 il visualizzatore sa parlare al custode [U5]: gateway_cliente.c
 # e' il lato cliente della lavagna (non porta con se' il custode), e la
 # porta si paga solo su Windows come per l'hook.
-ddbb_ui: ddbb_ui.c ui.c ui.h mcp_server.c custode.c catalogo.c json.c motore.c prefetch.c wal.c gateway_cliente.c motore.h mcp_server.h custode.h mcp_interno.h catalogo.h json.h prefetch.h wal.h gateway.h filo.h
-	$(CC) $(CFLAGS) -o $@ ddbb_ui.c ui.c mcp_server.c custode.c catalogo.c json.c motore.c prefetch.c wal.c gateway_cliente.c $(LDLIBS) $(LIBS_PORTA)
+ddbb_ui: ddbb_ui.c ui.c ui.h mcp_server.c custode.c ricerca.c catalogo.c json.c motore.c prefetch.c wal.c gateway_cliente.c motore.h mcp_server.h custode.h mcp_interno.h ricerca.h catalogo.h json.h prefetch.h wal.h gateway.h filo.h
+	$(CC) $(CFLAGS) -o $@ ddbb_ui.c ui.c mcp_server.c custode.c ricerca.c catalogo.c json.c motore.c prefetch.c wal.c gateway_cliente.c $(LDLIBS) $(LIBS_PORTA)
 
 # il gate del visualizzatore: la fixture, le cifre e le promesse [U1]..[U4]
 demo_ui: prove/demo_ui.c ui.c ui.h json.c json.h motore.c motore.h prove/banchi.h
@@ -41,11 +41,11 @@ demo_ui: prove/demo_ui.c ui.c ui.h json.c json.h motore.c motore.h prove/banchi.
 
 # il layer MCP (capitolo 11): nucleo + guscio stdio + banco di prova;
 # dal capitolo 13 il layer porta il WAL (la durabilita' fra due salva)
-mcp_server: mcp_stdio.c mcp_server.c custode.c catalogo.c json.c motore.c prefetch.c wal.c mcp_server.h custode.h mcp_interno.h catalogo.h json.h motore.h prefetch.h wal.h filo.h
-	$(CC) $(CFLAGS) -o $@ mcp_stdio.c mcp_server.c custode.c catalogo.c json.c motore.c prefetch.c wal.c $(LDLIBS)
+mcp_server: mcp_stdio.c mcp_server.c custode.c ricerca.c catalogo.c json.c motore.c prefetch.c wal.c mcp_server.h custode.h mcp_interno.h ricerca.h catalogo.h json.h motore.h prefetch.h wal.h filo.h
+	$(CC) $(CFLAGS) -o $@ mcp_stdio.c mcp_server.c custode.c ricerca.c catalogo.c json.c motore.c prefetch.c wal.c $(LDLIBS)
 
-demo_mcp: prove/demo_mcp.c mcp_server.c custode.c catalogo.c json.c motore.c prefetch.c wal.c mcp_server.h custode.h mcp_interno.h catalogo.h json.h motore.h prefetch.h wal.h prove/banchi.h filo.h
-	$(CC) $(CFLAGS) -o $@ prove/demo_mcp.c mcp_server.c custode.c catalogo.c json.c motore.c prefetch.c wal.c $(LDLIBS)
+demo_mcp: prove/demo_mcp.c mcp_server.c custode.c ricerca.c catalogo.c json.c motore.c prefetch.c wal.c mcp_server.h custode.h mcp_interno.h ricerca.h catalogo.h json.h motore.h prefetch.h wal.h prove/banchi.h filo.h
+	$(CC) $(CFLAGS) -o $@ prove/demo_mcp.c mcp_server.c custode.c ricerca.c catalogo.c json.c motore.c prefetch.c wal.c $(LDLIBS)
 
 # il prefetcher speculativo (capitolo 12): l'hook pre_agent + il banco.
 # gateway.c entra per il modo CLIENTE della lavagna [P10]: il lato
@@ -54,13 +54,13 @@ demo_mcp: prove/demo_mcp.c mcp_server.c custode.c catalogo.c json.c motore.c pre
 prefetch_hook: prefetch_hook.c prefetch_cliente.c gateway_cliente.c json.c motore.c prefetch.h gateway.h json.h motore.h filo.h
 	$(CC) $(CFLAGS) -o $@ prefetch_hook.c prefetch_cliente.c gateway_cliente.c json.c motore.c prefetch.c $(LDLIBS) $(LIBS_PORTA)
 
-demo_prefetch: prove/demo_prefetch.c prefetch.c json.c motore.c mcp_server.c custode.c catalogo.c wal.c gateway.c gateway_cliente.c prefetch_cliente.c prefetch.h json.h motore.h mcp_server.h custode.h mcp_interno.h catalogo.h wal.h prove/banchi.h filo.h
-	$(CC) $(CFLAGS) -o $@ prove/demo_prefetch.c prefetch.c json.c motore.c mcp_server.c custode.c catalogo.c wal.c gateway.c gateway_cliente.c prefetch_cliente.c $(LDLIBS) $(LIBS_PORTA)
+demo_prefetch: prove/demo_prefetch.c prefetch.c json.c motore.c mcp_server.c custode.c ricerca.c catalogo.c wal.c gateway.c gateway_cliente.c prefetch_cliente.c prefetch.h json.h motore.h mcp_server.h custode.h mcp_interno.h ricerca.h catalogo.h wal.h prove/banchi.h filo.h
+	$(CC) $(CFLAGS) -o $@ prove/demo_prefetch.c prefetch.c json.c motore.c mcp_server.c custode.c ricerca.c catalogo.c wal.c gateway.c gateway_cliente.c prefetch_cliente.c $(LDLIBS) $(LIBS_PORTA)
 
 # il banco multi-sessione (la gobba del cold start): N sessioni corte e
 # lunghe, prefetch on/off, il gate che decide se il gateway vale un mese
-demo_multiagente: prove/demo_multiagente.c prefetch.c json.c motore.c mcp_server.c custode.c catalogo.c wal.c prefetch.h json.h motore.h mcp_server.h custode.h mcp_interno.h catalogo.h wal.h prove/banchi.h filo.h
-	$(CC) $(CFLAGS) -o $@ prove/demo_multiagente.c prefetch.c json.c motore.c mcp_server.c custode.c catalogo.c wal.c $(LDLIBS)
+demo_multiagente: prove/demo_multiagente.c prefetch.c json.c motore.c mcp_server.c custode.c ricerca.c catalogo.c wal.c prefetch.h json.h motore.h mcp_server.h custode.h mcp_interno.h ricerca.h catalogo.h wal.h prove/banchi.h filo.h
+	$(CC) $(CFLAGS) -o $@ prove/demo_multiagente.c prefetch.c json.c motore.c mcp_server.c custode.c ricerca.c catalogo.c wal.c $(LDLIBS)
 
 # la porta si paga solo su Windows (ws2_32): su Linux il kernel la regala
 ifeq ($(OS),Windows_NT)
@@ -70,11 +70,11 @@ else
 endif
 
 # il gateway (capitolo 14): la lavagna a un solo custode — guscio-2 TCP
-mcp_gateway: mcp_gateway.c gateway.c gateway_cliente.c mcp_server.c custode.c catalogo.c json.c motore.c prefetch.c wal.c gateway.h mcp_server.h custode.h mcp_interno.h catalogo.h json.h motore.h prefetch.h wal.h filo.h
-	$(CC) $(CFLAGS) -o $@ mcp_gateway.c gateway.c gateway_cliente.c mcp_server.c custode.c catalogo.c json.c motore.c prefetch.c wal.c $(LDLIBS) $(LIBS_PORTA)
+mcp_gateway: mcp_gateway.c gateway.c gateway_cliente.c mcp_server.c custode.c ricerca.c catalogo.c json.c motore.c prefetch.c wal.c gateway.h mcp_server.h custode.h mcp_interno.h ricerca.h catalogo.h json.h motore.h prefetch.h wal.h filo.h
+	$(CC) $(CFLAGS) -o $@ mcp_gateway.c gateway.c gateway_cliente.c mcp_server.c custode.c ricerca.c catalogo.c json.c motore.c prefetch.c wal.c $(LDLIBS) $(LIBS_PORTA)
 
-demo_gateway: prove/demo_gateway.c gateway.c gateway_cliente.c mcp_server.c custode.c catalogo.c json.c motore.c prefetch.c wal.c gateway.h mcp_server.h custode.h mcp_interno.h catalogo.h json.h motore.h prefetch.h wal.h prove/banchi.h filo.h
-	$(CC) $(CFLAGS) -o $@ prove/demo_gateway.c gateway.c gateway_cliente.c mcp_server.c custode.c catalogo.c json.c motore.c prefetch.c wal.c $(LDLIBS) $(LIBS_PORTA)
+demo_gateway: prove/demo_gateway.c gateway.c gateway_cliente.c mcp_server.c custode.c ricerca.c catalogo.c json.c motore.c prefetch.c wal.c gateway.h mcp_server.h custode.h mcp_interno.h ricerca.h catalogo.h json.h motore.h prefetch.h wal.h prove/banchi.h filo.h
+	$(CC) $(CFLAGS) -o $@ prove/demo_gateway.c gateway.c gateway_cliente.c mcp_server.c custode.c ricerca.c catalogo.c json.c motore.c prefetch.c wal.c $(LDLIBS) $(LIBS_PORTA)
 
 # il write-ahead log (capitolo 13): il log + il banco; misura_fsync e'
 # la misura che ha chiuso la decisione sulla durabilita' (prima il
