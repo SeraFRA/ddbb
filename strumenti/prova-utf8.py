@@ -102,7 +102,7 @@ SOGLIA_NEGATIVO = 0     # (8): la query inventata non trova niente
 # --------------------------------------------------------------- il server
 def compila(destinazione: str):
     """Compila il server come lo vuole la casa: -Werror, C11, zero dipendenze."""
-    sorgenti = ("mcp_stdio.c", "mcp_server.c", "custode.c", "json.c", "motore.c",
+    sorgenti = ("mcp_stdio.c", "mcp_server.c", "custode.c", "catalogo.c", "json.c", "motore.c",
                 "prefetch.c", "wal.c")
     cc = os.environ.get("CC") or ("gcc" if os.name == "nt" else "cc")
     comando = [cc, "-Wall", "-Wextra", "-Wpedantic", "-Werror", "-std=c11",

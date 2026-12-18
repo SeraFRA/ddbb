@@ -180,6 +180,7 @@ def conti() -> None:
         return tot
     c = righe("motore.c", "motore.h", "json.c", "json.h", "wal.c", "wal.h",
               "mcp_server.c", "mcp_server.h", "custode.c", "custode.h",
+              "catalogo.c", "catalogo.h",
               "mcp_interno.h", "mcp_stdio.c", "prefetch.c",
               "prefetch.h", "prefetch_hook.c", "prefetch_cliente.c",
               "gateway.c", "gateway.h", "gateway_cliente.c", "mcp_gateway.c",
