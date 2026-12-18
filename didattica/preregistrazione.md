@@ -524,7 +524,8 @@ pubblicato accanto a questo, anche se dice che perdiamo: senza, il claim
 ## Il verdetto [P13] — la corsa del 17-12, letta il 18-12
 
 I numeri stanno in una fonte sola, `BENCHMARK.md` (§7: le due tabelle della fase
-12 e il blocco `[P13]`), e sono ricalcolabili dai bit committati:
+12, il blocco `[P13]` e la sua coda locale), e sono ricalcolabili dai bit
+committati:
 `strumenti/bench/verdetti/fase12.json` (cinque bracci x 120 task x due modelli, con i
 rifiuti) e `strumenti/bench/verdetti/fase12-assoc.json` (dieci scene x tre bracci x due
 modelli). Due gate li guardano: `strumenti/bench/verdetti.py controlla` (tutti i
@@ -540,16 +541,34 @@ soglia di similarita' sbaglia senza dirlo. "Turni estranei a 0 byte" (C3) non e'
 misurato da questa corsa: lo tiene il gate C `[P13]` e la prova in locale
 (`strumenti/bench/prova-assoc.py`, perdita 0/10).
 
-**P13b — NON misurata da questa corsa.** La previsione era a byte pari, e questa
-corsa non pareggia i byte: il pacco associato ha due voci contro una. Resta in
-piedi il gate C, che la verifica con `max_pred = 1` (a budget stretto cade il
-compagno, non il seme). Chi vuole il numero sul modello lo deve chiedere con un
-budget fissato: e' un esperimento che non e' stato fatto, e dirlo e' l'unica cosa
-onesta.
+**P13b — PASSA, misurata il 18-12 su questa macchina.** La corsa di Kaggle non la
+misurava (non pareggiava i byte); il banco locale si', con lo stesso server sul
+filo e gli stessi pesi via ollama in Q4 (`strumenti/bench/p13bc.py`, modo
+`deterministic` perche' `advance` non e' servito in `small`). Il budget non e'
+scelto: si **calibra** al piu' piccolo multiplo di 5 che fa entrare una voce
+intera — 160 byte, perche' il budget conta il JSON serializzato e non il campo
+`byte`. Con quel budget il seme resta intero in **10/10** scene e il compagno
+cade in **10/10**, su entrambi i modelli, e le risposte sono **identiche** al
+braccio sintattico (0/10 contro 0/10): il legame non costa niente quando il
+budget stringe. A budget largo il compagno c'e' e si vede: **0/10 -> 9/10** per
+99 byte in piu' (198 contro 99). Il 9/10 e' una differenza di quantizzazione —
+Kaggle, in fp16, aveva misurato 8/10 sullo stesso braccio — e non un
+miglioramento.
 
-**P13c — NON misurata da questa corsa.** Il decadimento (venti emivite -> il
-legame non accende piu') e' verificato dal gate C `[P13]`, non da Kaggle: li' il
-tempo lo muove il chiamante, e un banco che aspetta diecimila tick non esiste.
+**P13c — PASSA, misurata il 18-12 sullo stesso banco.** Dopo `advance` a 10 240
+tick (venti emivite) il pacco e' **identico a quello senza grafo** in **10/10**
+scene, byte per byte e confidenza per confidenza, su entrambi i modelli, e le
+risposte tornano a 0/10. Il decadimento non e' un'invariante del codice C: e'
+una cosa che succede sul filo quando il chiamante muove l'orologio.
+
+I numeri delle due previsioni stanno in `BENCHMARK.md` (§7, la tabella
+«`[P13]` b and c»), ricontrollati da `verdetti.py controlla` dall'estratto
+`verdetti/p13bc.json`; il banco locale, se lo si rifa', ha le sue soglie ed esce
+!= 0 da solo. Una lezione pagata in diretta: nel primo giro l'`advance` veniva
+rifiutato dal profilo `small` e la risposta d'errore non la leggeva nessuno — il
+tick restava a zero e il pacco «decaduto» era quello acceso. Ora ogni chiamata
+del banco controlla l'errore e ferma tutto. Un verbo che risponde un errore non
+ha misurato niente.
 
 ### L'imprevisto che ha cambiato la lettura del resto
 
