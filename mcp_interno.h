@@ -1,0 +1,75 @@
+/*
+ * mcp_interno.h — lo stato privato del layer MCP, condiviso fra le sue unita'.
+ *
+ * NON e' il confine pubblico: quello resta mcp_server.h, e chi arriva da
+ * fuori vede un handle opaco (mcp_t). Questo header esiste perche' il
+ * monolite mcp_server.c (~4400 righe) si e' spezzato in unita' che hanno in
+ * comune lo stesso stato; chi lo include e' DENTRO il layer (custode.c,
+ * catalogo.c, ricerca.c) e nessuno fuori deve farlo.
+ *
+ * Regola del taglio: qui si SPOSTA la definizione, non si riscrive. I campi
+ * arrivano dal monolite byte per byte, commenti compresi: un taglio
+ * meccanico che cambia anche una virgola non e' piu' verificabile.
+ */
+#ifndef MCP_INTERNO_H
+#define MCP_INTERNO_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "motore.h"
+#include "mcp_server.h"
+#include "prefetch.h"
+#include "wal.h"
+
+/* [S] la memoria della ricerca: il TIPO e' completo dove vive la ricerca
+ * (ricerca.h); qui serve solo il nome, perche' struct mcp ne tiene un
+ * PUNTATORE — e chi non fa ricerca non deve vedere il lessico. */
+typedef struct ricerca ricerca_t;
+
+struct mcp {
+    motore_t *mo;
+    uint64_t  richieste;
+    uint64_t  byte_payload;
+    /* [P13] IL GRAFO APPRESO DALL'USO: chi e' stato toccato con chi. Vive
+     * in RAM, come il calore [I14], e si riapprende al riavvio — dichiarato
+     * in prefetch.h. `turno` e' la finestra fra due `prefill`: le chiavi
+     * toccate da allora, al massimo PREFETCH_ASSOC_TURNO_MAX. Il turno lo
+     * delimita il CHIAMANTE (un prefill = un turno nuovo), perche' il
+     * server non sa quando un pensiero finisce e non lo deve indovinare. */
+    prefetch_assoc_t *assoc;
+    /* IL LESSICO E' DEL CHIAMANTE (18-12): il ponte dei tipi si deduce dalla
+     * forma delle parole, la TRADUZIONE no. Il motore non ne ha una propria;
+     * il server la legge — se e solo se qualcuno la dichiara — da
+     * MOTORE_LESSICO, un file di coppie "tipo variante". Senza la variabile
+     * il campo resta NULL e il pacco usa il ponte dedotto: e' il default del
+     * prodotto, e il banco che vuole le traduzioni se le dichiara. */
+    prefetch_lessico_t *lessico;
+    char              turno[PREFETCH_ASSOC_TURNO_MAX][PREFETCH_ASSOC_CHIAVE];
+    size_t            n_turno;
+
+    /* il parcheggio del prefetcher (capitolo 12): vive dove vive
+     * il motore, consuma lo staging derivato dal db [P3][P6] */
+    prefetch_parcheggio_t *pf;
+    char      staging[512];
+    /* il write-ahead log (capitolo 13): la durabilita' fra due salva.
+     * Vive accanto al db (<db>.wal), e si taglia quando lo snapshot
+     * torna SULLO STESSO file [W5] */
+    wal_t    *wal;
+    char      percorso_db[512];
+    /* il lucchetto del padrone [I11]: il manico dell'OS dietro
+     * <db>.lock. NULL / -1 = db in memoria (o gia' restituito) */
+#ifdef _WIN32
+    void     *lucchetto;
+#else
+    int       lucchetto;
+#endif
+    /* [S7] il modo del db: MCP_MODO_*. Si legge UNA volta, alla nascita,
+     * e non cambia piu' (tranne che per la porta del banco) */
+    int       modo;
+    /* [S] la memoria della ricerca: i contatori dei giudizi. Creata da
+     * mcp_apri; NULL solo su memoria esaurita (e allora mcp_apri fallisce) */
+    ricerca_t *ric;
+};
+
+#endif /* MCP_INTERNO_H */

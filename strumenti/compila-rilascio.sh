@@ -34,8 +34,8 @@ DIST="$RADICE/dist"
 LAVORO="$DIST/lavoro-$VERSIONE"
 
 CFLAGS_RILASCIO="-Wall -Wextra -Wpedantic -Werror -std=c11 -O2 -D_POSIX_C_SOURCE=200809L -I."
-SORGENTI_MCP="mcp_stdio.c mcp_server.c json.c motore.c prefetch.c wal.c"
-SORGENTI_GW="mcp_gateway.c gateway.c gateway_cliente.c mcp_server.c json.c motore.c prefetch.c wal.c"
+SORGENTI_MCP="mcp_stdio.c mcp_server.c custode.c json.c motore.c prefetch.c wal.c"
+SORGENTI_GW="mcp_gateway.c gateway.c gateway_cliente.c mcp_server.c custode.c json.c motore.c prefetch.c wal.c"
 SORGENTI_HOOK="prefetch_hook.c prefetch_cliente.c gateway_cliente.c json.c motore.c prefetch.c"
 
 verbo() { printf '\n== %s\n' "$*"; }
