@@ -96,6 +96,20 @@ mai quella di un LLM.
   for tuning stay at 10/10 either way — so one of the two accusations was true
   in the code and nearly empty in the numbers, and this entry says which.
 
+- **The index is sized to the data, and it does not speak** (`[I16]`). The
+  semantic index used to allocate 32 banks of `2^17` buckets on every open —
+  16 MiB, for a working memory that may hold three keys, paid by the
+  `pre_agent` hook every turn. It now starts at `2^10` buckets per bank
+  (128 KiB) and grows with the arena's capacity, rebuilding itself from the
+  stored signatures. Measured: a fresh engine went from **21.9 MB** to
+  **5.8 MB** of working set. Two rules keep the approximation honest: at equal
+  confidence the smaller key wins, and zero shared bigrams is not a candidate
+  — without the second, `ask` returned keys at confidence `0.000` on a small
+  index (22 answers out of 80) and nothing on a large one. `metrics` now names
+  the index (`index.banks_bn`, `index.banks_bytes`), which it used to hide;
+  `strumenti/prova-indice.py` forces the two extreme sizes and checks both
+  promises, and was seen red by removing the filter.
+
 ## [0.2.0] - 2026-12-17
 
 - **The wall is a policy now** (eviction, `[I14]`). At the arena ceiling the

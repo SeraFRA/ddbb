@@ -149,7 +149,14 @@
 /* semantiche (file 7/10) */
 #define N_BANKS        32
 #define N_RIGHE        4
-#define N_BUCKET_BN    17
+#define N_BUCKET_BN    17      /* IL TETTO: bucket per banco quando
+                                * l'arena e' piena (2^17 = 131072, 512 KiB
+                                * per banco, 16 MiB in tutto). Non e' piu'
+                                * il valore di partenza: l'indice si
+                                * dimensiona sui dati (vedi bn_per_voci). */
+#define N_BUCKET_BN_MIN 10     /* il pavimento: 1024 bucket per banco,
+                                * 128 KiB in tutto — il costo di una
+                                * memoria di lavoro da tre chiavi. */
 #define MAX_CANDIDATI  8192
 #define CAMPIONE_FAME  16      /* [I14] quante voci si guardano per
                                 * decidere chi sacrificare: campione,
@@ -212,6 +219,11 @@ struct motore {
     uint32_t *firma, *gram_arena;
     size_t    gram_usati;
     uint32_t *testa[N_BANKS], *prossimo[N_BANKS], *visto;
+    /* quanti bucket per banco, OGGI: dedotto da capacita_voci e ricostruito
+     * quando la capacita' raddoppia. Primo 10 (1024 bucket, 128 KiB totali),
+     * tetto N_BUCKET_BN. Una tabella fissa da 2^17 costava 16 MiB anche a un
+     * db con tre chiavi, cioe' il doppio di tutto il resto del motore. */
+    unsigned  bucket_bn;
     uint32_t  marca;
     /* bloom [I9] */
     uint8_t *bloom_bit;
@@ -807,6 +819,51 @@ size_t motore_promuovi(motore_t *m, uint32_t soglia, uint32_t finestra)
 
 uint64_t motore_promosse(const motore_t *m) { return m ? m->promosse : 0; }
 
+unsigned motore_banchi_bn(const motore_t *m) { return m ? m->bucket_bn : 0; }
+
+uint64_t motore_banchi_byte(const motore_t *m)
+{
+    if (!m)
+        return 0;
+    /* i banchi (bucket) piu' le catene `prossimo`, che sono un per voce */
+    return (uint64_t)N_BANKS * ((((uint64_t)1 << m->bucket_bn)
+                                * sizeof *m->testa[0])
+                               + m->capacita_voci * sizeof *m->prossimo[0]);
+}
+
+/* QUANTI BUCKET PER BANCO, dato il numero di voci che l'arena puo'
+ * tenere. Regola: due bucket per voce (load factor 0,5), potenza di due,
+ * fra il pavimento e il tetto. Misurato il 18-12: da 2^11 a 2^17 tutti i
+ * gate del repo restano verdi — il tetto serve a una memoria piena, non a
+ * una di tre chiavi. */
+static unsigned bn_per_voci(size_t voci)
+{
+    unsigned bn = N_BUCKET_BN_MIN;
+    while (bn < N_BUCKET_BN && ((size_t)1 << bn) < voci * 2)
+        bn++;
+    return bn;
+}
+
+/* le catene delle firme: si azzerano i bucket e si RIAPPENDONO le voci vive.
+ * La verita' sono `firma` e `voci` [I1]; i banchi sono un derivato, e un
+ * derivato si ricostruisce da una fonte sola — la stessa regola di
+ * deriva_db, applicata a una tabella che cambia taglia. */
+static void reindicizza_banchi(motore_t *m)
+{
+    size_t maschera = ((size_t)1 << m->bucket_bn) - 1;
+    for (uint32_t b = 0; b < N_BANKS; b++) {
+        memset(m->testa[b], 0, ((size_t)1 << m->bucket_bn)
+                               * sizeof *m->testa[b]);
+        for (size_t id = 0; id < m->n_voci; id++) {
+            if (m->voci[id].off1 == VOCE_MORTA)
+                continue;
+            size_t bh = m->firma[id * N_BANKS + b] & maschera;
+            m->prossimo[b][id] = m->testa[b][bh];
+            m->testa[b][bh] = (uint32_t)(id + 1);
+        }
+    }
+}
+
 static int assicura_voci(motore_t *m)
 {
     if (m->n_voci < m->capacita_voci)
@@ -838,6 +895,19 @@ static int assicura_voci(motore_t *m)
         m->prossimo[b] = np;
     }
     m->capacita_voci = nuova;
+    /* la taglia dell'indice segue la capacita': se il numero di bucket
+     * dedotto cambia, i banchi si riallocano e si riappendono dalle firme */
+    unsigned bn = bn_per_voci(m->capacita_voci);
+    if (bn != m->bucket_bn) {
+        for (uint32_t b = 0; b < N_BANKS; b++) {
+            uint32_t *nt = realloc(m->testa[b],
+                                   ((size_t)1 << bn) * sizeof *nt);
+            if (!nt) return MOTORE_ERR_MEMORIA;
+            m->testa[b] = nt;
+        }
+        m->bucket_bn = bn;
+        reindicizza_banchi(m);
+    }
     return MOTORE_OK;
 }
 
@@ -928,7 +998,8 @@ static int derivo(motore_t *m, size_t off, int aggiorna)
     m->voci[id].tocchi   = 1;
     m->voci[id].ultimo   = m->adesso;
     for (uint32_t b = 0; b < N_BANKS; b++) {
-        size_t bh = m->firma[id * N_BANKS + b] & (((size_t)1 << N_BUCKET_BN) - 1);
+        size_t bh = m->firma[id * N_BANKS + b]
+                  & (((size_t)1 << m->bucket_bn) - 1);
         m->prossimo[b][id] = m->testa[b][bh];
         m->testa[b][bh] = (uint32_t)(id + 1);
     }
@@ -951,7 +1022,8 @@ static int deriva_db(motore_t *m)
 {
     memset(m->slot, 0, m->n_slot * sizeof *m->slot);
     for (uint32_t b = 0; b < N_BANKS; b++)
-        memset(m->testa[b], 0, ((size_t)1 << N_BUCKET_BN) * sizeof **m->testa);
+        memset(m->testa[b], 0,
+               ((size_t)1 << m->bucket_bn) * sizeof **m->testa);
     memset(m->ruota_testa, 0, sizeof m->ruota_testa);
     if (m->bloom_m)
         memset(m->bloom_bit, 0, (m->bloom_m + 7) / 8);
@@ -1076,8 +1148,20 @@ static motore_t *alloca_motore(size_t stima_voci)
         !m->gram_arena || !m->visto)
         goto memoria;
 
+    m->bucket_bn = bn_per_voci(m->capacita_voci);
+    /* LA TAGLIA E' UN DETTAGLIO, E SI DIMOSTRA: chi vuole provarlo (il gate
+     * `strumenti/prova-indice.py`) la forza da fuori con MOTORE_INDICE_BN, e
+     * le risposte devono essere identiche a ogni taglia. Il prodotto non la
+     * dichiara: senza variabile vale la derivazione qui sopra. */
+    const char *bn_forzato = getenv("MOTORE_INDICE_BN");
+    if (bn_forzato && *bn_forzato) {
+        long v = strtol(bn_forzato, NULL, 10);
+        if (v >= N_BUCKET_BN_MIN && v <= N_BUCKET_BN)
+            m->bucket_bn = (unsigned)v;
+    }
     for (uint32_t b = 0; b < N_BANKS; b++) {
-        m->testa[b]    = calloc((size_t)1 << N_BUCKET_BN, sizeof **m->testa);
+        m->testa[b]    = calloc((size_t)1 << m->bucket_bn,
+                                sizeof **m->testa);
         m->prossimo[b] = calloc(m->capacita_voci, sizeof **m->prossimo);
         if (!m->testa[b] || !m->prossimo[b])
             goto memoria;
@@ -1730,6 +1814,23 @@ motore_t *motore_apri_da(const char *nome, uint32_t adesso, size_t *scartate)
     return m;
 }
 
+/* L'ORDINE A PARITA' DI CONFIDENZA E' IL CONTENUTO, NON IL LAYOUT.
+ * I candidati si raccolgono banco per banco, catena per catena: l'ordine in
+ * cui arrivano dipende da come i bucket hanno distribuito le voci, cioe' da un
+ * derivato. Senza una regola esplicita, a Jaccard uguale vince il primo
+ * arrivato — e allora cambiare la taglia dell'indice (o ricaricare un file)
+ * cambierebbe il top-k. La regola: a parita' vince la chiave MINORE, confronto
+ * per byte e poi per lunghezza. E' una funzione del contenuto e nient'altro. */
+static int chiave_precede(const uint8_t *a, size_t la,
+                          const uint8_t *b, size_t lb)
+{
+    size_t n = la < lb ? la : lb;
+    int c = memcmp(a, b, n);
+    if (c != 0)
+        return c < 0;
+    return la < lb;
+}
+
 /* ------------------------------------------------------- chiedi (LSH) */
 
 size_t motore_chiedi(motore_t *m, const char *query, size_t qlen,
@@ -1778,7 +1879,7 @@ size_t motore_chiedi(motore_t *m, const char *query, size_t qlen,
     static uint32_t cand[MAX_CANDIDATI];
     uint32_t n_cand = 0;
     for (uint32_t b = 0; b < N_BANKS; b++) {
-        size_t bh = firma[b] & (((size_t)1 << N_BUCKET_BN) - 1);
+        size_t bh = firma[b] & (((size_t)1 << m->bucket_bn) - 1);
         for (uint32_t e = m->testa[b][bh]; e != 0;
              e = m->prossimo[b][e - 1]) {
             uint32_t c = e - 1;
@@ -1809,12 +1910,31 @@ size_t motore_chiedi(motore_t *m, const char *query, size_t qlen,
         double j = jaccard(grammi, ng,
                            m->gram_arena + m->voci[id].gram_off,
                            m->voci[id].gram_cnt);
-        if (n_ris >= k && j <= out[k - 1].confidenza)
+        /* ZERO GRAMMI IN COMUNE NON E' UN CANDIDATO: e' una collisione di
+         * bucket. Il 18-12 il gate prova-indice.py l'ha pescato — con
+         * l'indice piccolo le risposte contenevano una chiave con
+         * confidenza 0,000 che con l'indice grande non c'era: un derivato
+         * che parla nei risultati. [M4]: senza candidati si torna vuoto, non
+         * si inventa una risposta a zero. */
+        if (j <= 0.0)
+            continue;
+        const uint8_t *kq = e + DIM_HEADER;
+        size_t kq_len = leggi_u32(e + 4);
+        /* entra se batte l'ultimo, o se pareggia e la sua chiave e' minore */
+        if (n_ris >= k
+            && (j < out[k - 1].confidenza
+                || (j == out[k - 1].confidenza
+                    && !chiave_precede(kq, kq_len, out[k - 1].chiave,
+                                       out[k - 1].chiave_len))))
             continue;
         size_t pos = n_ris < k ? n_ris : k - 1;
         if (n_ris < k)
             n_ris++;
-        while (pos > 0 && out[pos - 1].confidenza < j) {
+        while (pos > 0
+               && (out[pos - 1].confidenza < j
+                   || (out[pos - 1].confidenza == j
+                       && chiave_precede(kq, kq_len, out[pos - 1].chiave,
+                                         out[pos - 1].chiave_len)))) {
             out[pos] = out[pos - 1];
             pos--;
         }

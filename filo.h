@@ -148,6 +148,13 @@
 #define FILO_K_SORTED_UNTIL "sorted_until"
 #define FILO_K_FENCE        "fence"
 #define FILO_K_FAULT        "fault"
+/* l'indice semantico: quanti bucket per banco OGGI e quanti byte in tutto.
+ * La tabella LSH e' il derivato piu' grosso del motore e, fino al 18-12,
+ * l'unico che `metrics` non nominava: 16 MiB fissi per un db vuoto. Il nome
+ * `index` c'era gia' (riga 101, il campo di `search`): si RIUSA, non si
+ * ridichiara — il gate dei nomi doppi l'ha detto subito. */
+#define FILO_K_BANKS_BN     "banks_bn"
+#define FILO_K_BANKS_BYTES  "banks_bytes"
 
 /* il bilancio del prefetcher speculativo [P7] */
 #define FILO_K_STAGED       "staged"

@@ -297,6 +297,19 @@ Per l'AI che ci lavora e per l'umano che la guida. Nasce da dieci capitoli
   riapprende: **l'hook, processo corto, non lo vede** — i numeri vengono dal
   cammino in-process. Gate `[P13]` in `prove/demo_prefetch.c`. La baseline
   con embedding va misurata nel BANCO e pubblicata anche se dice che perdiamo.
+- **L'indice si dimensiona sui dati, e le risposte non lo seguono** [I16]
+  (0.2.x): la tabella LSH costava 16 MiB FISSI a ogni apertura — un motore
+  vuoto pesava 21,9 MB di Working Set, e l'hook `pre_agent` lo pagava a ogni
+  turno. Ora parte a 2^10 bucket per banco (128 KiB) e cresce con la
+  capacità dell'arena fino al tetto di prima, ricostruendosi dalle firme (la
+  verità, non il layout). Misurato: 21,9 MB → 5,8 MB a db vuoto. Due regole
+  l'accompagnano, e sono l'invariante: a parità di confidenza vince la
+  **chiave minore** (il contenuto decide, non l'ordine dei bucket) e una voce
+  con **zero grammi in comune non è un candidato** (una collisione non è una
+  somiglianza: [M4] vietava già di inventare, e il gate
+  `strumenti/prova-indice.py` ha pescato 22 risposte a confidenza 0,000). Il
+  gate forza le due taglie opposte e si è visto rosso togliendo il filtro.
+
 - **La memoria non è una casella di testo**: prima di una `put` su una
   chiave `in-corso/` si LEGGE. Il motore non tiene versioni, quindi una
   lista sovrascritta non torna (successo il 17-12 su

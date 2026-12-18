@@ -2235,6 +2235,11 @@ static int tool_metriche(mcp_t *s, const jval_t *arg, jbuf_t *out)
     jbuf_num(out, (double)v.ordinato_fino);
     JBUF_LIT(out, ",\"" FILO_K_FENCE "\":");
     jbuf_num(out, (double)v.recinto);
+    JBUF_LIT(out, "},\"" FILO_K_INDEX "\":{\""
+                 FILO_K_BANKS_BN "\":");
+    jbuf_num(out, (double)motore_banchi_bn(s->mo));
+    JBUF_LIT(out, ",\"" FILO_K_BANKS_BYTES "\":");
+    jbuf_num(out, (double)motore_banchi_byte(s->mo));
     JBUF_LIT(out, "},\"" FILO_K_TICK "\":");
     jbuf_num(out, (double)v.tick);
     JBUF_LIT(out, ",\"" FILO_K_FAULT "\":");

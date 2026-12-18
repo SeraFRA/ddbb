@@ -144,6 +144,13 @@ jobs:
       # Un segreto committato una volta e' pubblico per sempre: il gate guarda i
       # file tracciati E ogni blob della history, e non deve crescere il conto
       # dei commit firmati con un indirizzo personale.
+      # L'indice semantico si dimensiona sui dati (18-12): 2^10 bucket per
+      # banco a db vuoto invece di 2^17, che erano 16 MiB a ogni apertura. Il
+      # gate force le due taglie opposte (MOTORE_INDICE_BN) e pretende che il
+      # derivato non inventi risultati e non decida i vicini forti.
+      - name: l'indice e' un derivato e non parla
+        run: DDBB_BIN=./mcp_server python strumenti/prova-indice.py
+
       - name: igiene del repo (chiavi, token, password, email)
         run: python strumenti/cerca-segreti.py
 

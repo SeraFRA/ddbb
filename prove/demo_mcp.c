@@ -2650,6 +2650,31 @@ int main(void)
         }
         printf("     (f) un argomento in piu' non cambia la risposta: la"
                " misura non prende ordini\n");
+
+        /* (g) LA MISURA NOMINA L'ALLOCAZIONE PIU' GRANDE [I16]. Fino al
+         * 18-12 `metrics` taceva i 16 MiB della tabella LSH: la voce piu'
+         * grossa del motore era l'unica invisibile a chi misura. Ora c'e', e
+         * su un db appena aperto deve essere piccola. */
+        {
+            int okb = 0, okn = 0;
+            jval_t *qm = tool_e(sm, "metrics", "{}", &ie);
+            const jval_t *indice = json_get(qm, "index");
+            double banchi = json_num(json_get(indice, "banks_bytes"), &okb);
+            double bit = json_num(json_get(indice, "banks_bn"), &okn);
+            int ok_gate = (ie == 0 && indice && okb && okn
+                           && banchi > 0 && banchi <= 256.0 * 1024.0
+                           && bit >= 10 && bit <= 17);
+            if (!ok_gate)
+                fprintf(stderr, "GATE [M19] ROTTO: `metrics` dice indice"
+                                " %.0f byte / 2^%.0f — o non lo dice, o e' la"
+                                " tabella fissa di prima\n", banchi, bit);
+            else
+                printf("     (g) la misura nomina l'indice: %.0f byte, 2^%.0f"
+                       " bucket per banco a db vuoto\n", banchi, bit);
+            json_libera(qm);
+            if (!ok_gate)
+                return 1;
+        }
         mcp_chiudi(sm);
     }
 

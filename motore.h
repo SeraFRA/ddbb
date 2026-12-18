@@ -175,6 +175,13 @@ uint32_t motore_calore(motore_t *m, const char *chiave, size_t klen,
 size_t   motore_promuovi(motore_t *m, uint32_t soglia, uint32_t finestra);
 uint64_t motore_promosse(const motore_t *m);
 
+/* L'INDICE, DICHIARATO: quanti bucket ha oggi ogni banco e quanti byte
+ * occupano i 32 banchi. Serve a due cose che sono la stessa: una metrica che
+ * non mostra l'allocazione piu' grossa e' una metrica che nasconde, e un gate
+ * che non puo' leggere la memoria non puo' difendere il conto. */
+unsigned motore_banchi_bn(const motore_t *m);
+uint64_t motore_banchi_byte(const motore_t *m);
+
 /* la domanda probabile: esatta -> 1 risposta a confidenza 1.0;
  * miss -> top-k semantico, ognuno col SUO valore [I6] */
 size_t motore_chiedi(motore_t *m, const char *query, size_t qlen,

@@ -1528,6 +1528,82 @@ static int autotest(void)
         }
     }
 
+    /* ---- [I16] L'INDICE E' PROPORZIONATO AI DATI -----------------
+     * Il 18-12 l'indice semantico costava 16 MiB FISSI: 32 banchi x 2^17
+     * bucket allocati a ogni apertura, anche per una memoria di lavoro da tre
+     * chiavi. Misurato prima della cura: 21,9 MB di Working Set a db vuoto;
+     * dopo: 5,8 MB, con l'indice a 160 KiB. Il gate asserisce due cose che
+     * insieme vogliono dire "proporzionato": si parte piccoli, e si cresce
+     * quando i dati crescono.
+     * Visto ROSSO prima della cura: 16,8 MB alla prima asserzione.
+     */
+    printf("[I16] l'indice si dimensiona sui dati...\n");
+    {
+        enum { BANCHI_TETTO_INIZIALE = 256 * 1024 };   /* 256 KiB          */
+        motore_t *idx = motore_apri();
+        if (!idx) {
+            fprintf(stderr, "memoria\n");
+            return 1;
+        }
+        unsigned bn_piccolo = motore_banchi_bn(idx);
+        uint64_t byte_piccolo = motore_banchi_byte(idx);
+        for (int i = 0; i < 3; i++) {
+            char k[32];
+            snprintf(k, sizeof k, "prova/tre-%d", i);
+            motore_put(idx, k, (uint32_t)strlen(k), "un valore", 9, 0);
+        }
+        unsigned bn_tre = motore_banchi_bn(idx);
+        uint64_t byte_tre = motore_banchi_byte(idx);
+        for (int i = 0; i < 600; i++) {
+            char k[32];
+            snprintf(k, sizeof k, "prova/mille-%04d", i);
+            motore_put(idx, k, (uint32_t)strlen(k), "un valore", 9, 0);
+        }
+        unsigned bn_grande = motore_banchi_bn(idx);
+        uint64_t byte_grande = motore_banchi_byte(idx);
+        printf("     tre chiavi: 2^%u bucket = %llu byte; dopo 603 chiavi:"
+               " 2^%u = %llu byte (tetto 2^17 = 16,8 MB)\n", bn_tre,
+               (unsigned long long)byte_tre, bn_grande,
+               (unsigned long long)byte_grande);
+        int rompe = 0;
+        if (byte_piccolo > BANCHI_TETTO_INIZIALE) {
+            printf("ERRORE [I16]: a db vuoto l'indice costa %llu byte, tetto"
+                   " %d — la tabella e' fissa, non proporzionata\n",
+                   (unsigned long long)byte_piccolo, BANCHI_TETTO_INIZIALE);
+            rompe = 1;
+        }
+        if (bn_piccolo != bn_tre) {
+            printf("ERRORE [I16]: tre chiavi hanno gia' cambiato la taglia"
+                   " (2^%u -> 2^%u)\n", bn_piccolo, bn_tre);
+            rompe = 1;
+        }
+        if (bn_grande <= bn_tre) {
+            printf("ERRORE [I16]: con 603 chiavi la taglia e' ancora 2^%u:"
+                   " l'indice non cresce coi dati\n", bn_grande);
+            rompe = 1;
+        }
+        /* la ricostruzione non perde nessuno: la verita' sono le firme */
+        motore_risposta_t ris_i16[KCH];
+        const char *cerco = "prova/mille-0000";
+        size_t trovati = motore_chiedi(idx, cerco, strlen(cerco), KCH,
+                                       ris_i16, NULL);
+        int primo = trovati > 0 && ris_i16[0].chiave_len == strlen(cerco)
+                    && memcmp(ris_i16[0].chiave, cerco,
+                              ris_i16[0].chiave_len) == 0;
+        if (!primo) {
+            printf("ERRORE [I16]: dopo la ricostruzione la chiave %s non e'"
+                   " piu' la prima risposta\n", cerco);
+            rompe = 1;
+        }
+        motore_chiudi(idx);
+        if (rompe)
+            errori++;
+        else
+            printf("autotest [I16]: indice proporzionato (parte a 2^10,"
+                   " cresce coi dati) e la ricostruzione non perde chiavi:"
+                   " OK\n");
+    }
+
     if (errori)
         return errori;
     remove("prova_m.db");

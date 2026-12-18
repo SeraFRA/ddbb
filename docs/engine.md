@@ -131,6 +131,33 @@ Two consequences, both intentional:
 The exact key short-circuits similarity: hit → confidence `1.0`. That `1.0` is
 therefore a signature in both senses — if you see it, the key was exact.
 
+### How big the index is, and what it may not change
+
+The index is an **approximation**, and it is sized to the data. Until 18
+December it was not: 32 banks of `2^17` buckets were allocated on every open,
+16 MiB, for a working memory that may hold three keys. The hook pays that per
+turn, so the number was not academic — measured, a fresh engine held
+**21.9 MB** of working set and now holds **5.8 MB**, with the index at 160 KiB
+and the ceiling unchanged for a full arena.
+
+Two rules came with the resizing, and they are the invariant rather than the
+tuning:
+
+- **At equal confidence the smaller key wins** (byte comparison, then length).
+  Candidates arrive bank by bank, chain by chain, so their arrival order is a
+  property of the layout; without this rule the top-k would be a function of
+  how many buckets exist, and reloading a file could answer differently.
+- **Zero shared bigrams is not a candidate.** It is a bucket collision, not a
+  similarity. Removing this rule made `ask` return keys with confidence
+  `0.000` at a small index and nothing at all at a large one — 22 answers out
+  of 80 — which is exactly the invented answer that [M4] forbids.
+
+What the size *may* change is the weak tail: an approximate index buys recall
+on near-misses with its false positives. `strumenti/prova-indice.py` forces the
+two opposite sizes (`MOTORE_INDICE_BN`, a laboratory door, not a product knob)
+and asserts both promises: no zero-confidence result at either size, and the
+same first answer for every query whose best match clears 0.5.
+
 ## Compaction: the one garbage collector
 
 `motore_compatta` is the only routine that reorganises memory. It
