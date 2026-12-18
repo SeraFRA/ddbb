@@ -70,7 +70,15 @@ import random
 import sys
 from typing import Any, Dict, List, Optional, Tuple
 
-from gbench.runners.eval_suites.base import run_eval_suite
+# gbench si importa DOVE SERVE (dentro la corsa), non in cima al file: la
+# costruzione dei campioni di questo plugin la riusa anche
+# `strumenti/bench/caching.py`, che misura i prompt della baseline del
+# prompt caching IN LOCALE, senza gbench installato. E' lo stesso motivo per
+# cui `ddbb_memory.py` lo importa pigramente: un import in cima farebbe morire
+# il banco di misura con ModuleNotFoundError prima di misurare qualunque cosa.
+def _run_eval_suite(*args, **kwargs):
+    from gbench.runners.eval_suites.base import run_eval_suite
+    return run_eval_suite(*args, **kwargs)
 
 # la fixture (fatti, task, seme) e il filo MCP vivono in ddbb_memory.py: UNA
 # fonte per tutte le fasi. Import privato di proposito: qui non si duplica il
@@ -260,7 +268,7 @@ def run_ddbb_baseline(model_name: str, base_url: str, concurrency: int,
     async def _executor(nome: str, args: Dict[str, Any]) -> str:
         return filo.tool(nome, args)
 
-    risultato = run_eval_suite(
+    risultato = _run_eval_suite(
         eval_name="ddbb_baseline",
         model_name=model_name,
         base_url=base_url,

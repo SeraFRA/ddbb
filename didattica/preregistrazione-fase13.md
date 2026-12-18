@@ -200,3 +200,24 @@ numero e lo si spiega col corpus, non lo si assorbe.
   dell'accuracy dice un'altra cosa, e le due si pubblicano insieme.
 - Ogni differenza sotto la soglia H5 si pubblica col suo numero e la
   parola «non rilevante»: il dato onesto anche quando smentisce l'idea.
+
+---
+
+## Registro datato (la storia non si riscrive)
+
+**18 dicembre 2026 — H4 e' falsificata nella sua seconda disuguaglianza,
+dai numeri misurati in locale prima della corsa GPU** (estratto
+`verdetti/fase13-caching.json`, gate `caching.py --confronta` verde).
+La soglia registrata qui sopra resta com'e': non si ritocca. I numeri veri:
+il costo cachato su prezzo pieno e' **50,16% per context-full** (sotto la
+soglia del 60%: quella parte di H4 tiene), ma per i lettori e' **85,09%
+(bm25), 85,09% (fts5), 78,29% (ddbb-prefill)** — sotto il 95% che avevamo
+registrato. La ragione e' misurata, non inventata: l'LCP medio fra prompt
+consecutivi dei lettori e' ~60 byte su ~202 (l'header condiviso e il
+prefisso comune delle domande contano davvero come cache), quindi lo
+sconto del 50% su quella frazione lascia un risparmio del ~15-22%, non del
+~5% che ci aspettavamo. Lettura onesta: la cache **non** ripaga i lettori
+come ripaga context-full (50% contro 78-85% del prezzo pieno), ma il
+nostro «≥95%» era troppo ottimista per costruzione. H1 (107x/107x/159x di
+byte in meno), H2 (1,000/1,000/0,000/0,000/0,000) e H3 (0,000 con ordine
+mescolato) sono verificate dai medesimi numeri.

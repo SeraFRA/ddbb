@@ -115,8 +115,11 @@ TASK_PER_TIPO = int(os.environ.get("DDBB_TASK_PER_TIPO", "16"))
 #: il tetto dei fatti per tipo: e' quel che c'e' nel mondo del banco. Chiedere
 #: piu' task dei fatti disponibili non inventa dati — si ferma al tetto e lo
 #: dice (una put in piu' non c'e', e un task su un fatto assente misurerebbe
-#: il silenzio del motore, non la memoria).
-FATTI_PER_TIPO = 40
+#: il silenzio del motore, non la memoria). Era 40 (i 40 servizi della fixture
+#: delle fasi 5-12); dal banco largo della fase 13 e' 200, la lunghezza delle
+#: due liste qui sotto: sotto 40 non cambia niente, perche' le taglie vecchi
+#: pescano solo dalla testa delle liste.
+FATTI_PER_TIPO = 200
 
 
 MODI = ("deterministico", "addestrata", "small")
@@ -221,17 +224,62 @@ def _pacchetto(filo, traccia: str, byte_max: int = PREFILL_BYTE_MAX) -> str:
 def _genera_fatti() -> List[Tuple[str, str]]:
     """100 fatti a seme fisso: password, rinnovi, contatti. Riproducibili."""
     rng = random.Random(SEME)
+    # I primi 40 servizi sono la fixture delle fasi 5-12: non si toccano ne'
+    # nell'ordine ne' nel contenuto. I 160 in coda servono solo al banco largo
+    # (fase 13, DDBB_TASK_PER_TIPO=167): appesi IN FONDO, come i dieci nomi in
+    # coda alle persone, perche' chi li pesca con la taglia vecchia non li vede
+    # e il corpus delle corse pubblicate resta identico (gate: la preflight
+    # confronta il corpus con l'estratto committato, e in CI
+    # `baseline.py --da-banco --confronta` lo rifa' a ogni push).
     servizi = ["github", "aws", "figma", "notion", "slack", "linear", "vercel",
                "stripe", "cloudflare", "dropbox", "zoom", "trello", "asana",
                "gitlab", "bitbucket", "heroku", "netlify", "shopify", "airtable",
                "databricks", "huggingface", "replicate", "posthog", "sentry",
                "datadog", "grafana", "fly", "railway", "render", "supabase",
                "planetscale", "neon", "pinecone", "weaviate", "qdrant", "twilio",
-               "resend", "postmark", "clerk", "auth0"]
+               "resend", "postmark", "clerk", "auth0",
+               # --- in coda: solo per le taglie oltre 40 task per tipo ---
+               "digitalocean", "linode", "vultr", "ovh", "hetzner", "scaleway",
+               "contabo", "ionos", "alibaba", "oracle", "ibmcloud", "salesforce",
+               "hubspot", "zendesk", "intercom", "freshdesk", "servicenow",
+               "jira", "confluence", "monday", "clickup", "basecamp", "todoist",
+               "evernote", "onedrive", "box", "okta", "onelogin", "pingidentity",
+               "duo", "crowdstrike", "splunk", "newrelic", "pagerduty",
+               "opsgenie", "statuspage", "pingdom", "uptimerobot", "betterstack",
+               "highlight", "rollbar", "bugsnag", "airbrake", "honeycomb",
+               "lightstep", "segment", "amplitude", "mixpanel", "heap",
+               "plausible", "matomo", "hotjar", "fullstory", "logrocket",
+               "contentsquare", "optimizely", "launchdarkly", "split",
+               "flagsmith", "configcat", "doppler", "vault", "1password",
+               "lastpass", "bitwarden", "dashlane", "keeper", "nordpass",
+               "protonvpn", "tailscale", "zerotier", "wireguard", "openvpn",
+               "fastly", "akamai", "cloudfront", "keycdn", "bunnycdn", "imgix",
+               "cloudinary", "uploadcare", "filestack", "transloadit", "mux",
+               "wistia", "vimeo", "twitch", "discord", "telegram", "whatsapp",
+               "signal", "matrix", "element", "rocketchat", "mattermost",
+               "zulip", "twist", "mongodb", "redis", "elasticsearch", "kafka",
+               "rabbitmq", "sqs", "sns", "lambda", "ec2", "s3", "rds",
+               "dynamodb", "redshift", "snowflake", "bigquery", "athena",
+               "glue", "kinesis", "firehose", "stepfunctions", "eventbridge",
+               "apigateway", "cognito", "secretsmanager", "ssm", "cloudwatch",
+               "xray", "cloudtrail", "guardduty", "inspector", "macie",
+               "securityhub", "waf", "shield", "kms", "acm", "route53",
+               "elasticache", "opensearch", "documentdb", "neptune", "timestream",
+               "appsync", "amplify", "codecommit", "codebuild", "codedeploy",
+               "codepipeline", "codeartifact", "cloud9", "cloudformation",
+               "outposts", "storagegateway", "datasync", "fsx", "efs", "glacier",
+               "backup", "drs", "mgn", "transferfamily", "snowfamily",
+               "globalaccelerator"]
     consonanti = "bcdfghklmnprstvwz"
     vocali = "aeiou"
     fatti = []
-    for s in servizi:  # 40 password
+    # Le password UNA PER SERVIZIO: prima il loop girava su tutta la lista,
+    # che era lunga esattamente 40; ora la lista e' piu' lunga e il numero di
+    # password deve seguire la TAGLIA chiesta, come gia' fanno rinnovi e
+    # contatti qui sotto. La base 40 e' la fixture delle fasi 5-12: con
+    # TASK_PER_TIPO <= 40 si prendono i soliti 40 servizi di testa e il corpus
+    # resta identico a quello pubblicato (lo provano gli hash di preflight).
+    for s in servizi[:max(40, min(TASK_PER_TIPO, FATTI_PER_TIPO))]:
         pwd = "".join(rng.choice(consonanti if i % 2 == 0 else vocali)
                       for i in range(8))
         fatti.append((f"secrets/password-{s}", pwd))
@@ -258,7 +306,55 @@ def _genera_fatti() -> List[Tuple[str, str]]:
                "ines-torres", "kwame-asante", "lea-fontaine",
                "nikolai-ivanov", "runa-berg", "sami-elias",
                "tomoko-ishii", "ulrike-schmidt", "victor-huaman",
-               "wanda-nowak"]
+               "wanda-nowak",
+               # --- in coda: i 160 nomi del banco largo (fase 13). I primi
+               # quaranta qui sopra sono la fixture pubblicata: intatti.
+               "liam-obrien", "emma-wilson", "noah-brown", "olivia-taylor",
+               "william-davies", "sophia-evans", "james-thomas",
+               "isabella-roberts", "benjamin-walker", "mia-hughes",
+               "lucas-edwards", "amelia-green", "henry-hall", "harper-wood",
+               "alexander-harris", "evelyn-clark", "daniel-lewis",
+               "abigail-young", "matthew-allen", "emily-king", "jack-wright",
+               "elizabeth-scott", "owen-torres", "sofia-peterson",
+               "gabriel-nguyen", "avery-gray", "carter-ramos", "riley-james",
+               "jayden-watson", "chloe-brooks", "wyatt-kelly",
+               "victoria-sanders", "julian-price", "grace-bennett",
+               "leo-woodard", "nora-barnes", "isaac-ross", "lily-henderson",
+               "anthony-coleman", "zoe-jenkins", "dylan-perry",
+               "penelope-powell", "liam-long", "layla-patterson",
+               "nathan-hayes", "ruby-morales", "aaron-mitchell",
+               "ellie-castillo", "adam-burns", "adrian-cruz", "nora-reyes",
+               "milan-ortiz", "alice-phillips", "hugo-campbell",
+               "clara-parker", "felix-morris", "nina-jimenez", "oscar-guzman",
+               "vera-nielsen", "erik-larsson", "sana-qureshi",
+               "pieter-vandaele", "anika-rao", "jonas-berg", "fatima-syed",
+               "lukas-horvat", "mirela-popov", "stefan-ilie",
+               "andreea-stanciu", "bogdan-munteanu", "catalin-dumitru",
+               "ioana-florea", "radu-enache", "diana-marin", "vlad-ionescu",
+               "simona-radu", "mihai-stan", "oana-popescu", "kenji-watanabe",
+               "aya-kobayashi", "ren-suzuki", "yui-nakamura",
+               "sota-takahashi", "hinata-yamamoto", "akira-fujita",
+               "mio-okada", "haruto-ishikawa", "sakura-matsumoto", "wei-chen",
+               "fang-liu", "tao-zhang", "lan-wang", "jun-zhao", "xiu-sun",
+               "jian-zhou", "min-wu", "qian-xu", "arjun-mehta", "divya-nair",
+               "kiran-iyer", "meera-menon", "rohan-kapoor", "tara-kapoor",
+               "dev-shah", "nia-desai", "omar-farouk", "layla-nasser",
+               "yusuf-ali", "amira-saad", "tariq-hossain", "zainab-ibrahim",
+               "mustafa-kamal", "farah-naz", "idris-bello", "kwame-osei",
+               "ama-owusu", "kojo-adjei", "efua-boateng", "yaw-oppong",
+               "adwoa-nkrumah", "kofi-donkoh", "akua-asare", "kwabena-twum",
+               "mateo-ruiz", "valentina-herrera", "diego-medina",
+               "camila-aguilar", "sebastian-mora", "isabela-castro",
+               "nicolas-rojas", "marta-vargas", "emilio-santos",
+               "lucia-serrano", "pieter-janssen", "anouk-visser",
+               "bram-dekker", "fenna-bakker", "jesse-vandijk", "lotte-smit",
+               "thijs-vermeer", "noor-jansen", "daan-peeters",
+               "liesbeth-maas", "lars-andersson", "astrid-nilsson",
+               "oskar-eriksson", "elsa-holm", "gustav-lund", "alba-ekstrom",
+               "nils-sjoberg", "viva-lindqvist", "axel-bjork",
+               "sten-olsen", "freya-lund", "elmo-virtanen", "aino-korhonen",
+               "pavel-svoboda", "olga-sokolova", "marco-ferrari",
+               "giulia-conti"]
     domini = ["gmail.com", "outlook.com", "proton.me", "fastmail.com", "hey.com"]
     for p in persone[:max(30, min(TASK_PER_TIPO, FATTI_PER_TIPO))]:  # 30 email
         nome = p.split("-")[0]
@@ -275,16 +371,45 @@ def _genera_task(fatti: List[Tuple[str, str]], rng: random.Random) -> List[Dict[
     pwd = [(k, v) for k, v in fatti if k.startswith("secrets/")]
     sub = [(k, v) for k, v in fatti if k.startswith("subscriptions/")]
     con = [(k, v) for k, v in fatti if k.startswith("contacts/")]
+    # DDBB_TASK_TOTALI (banco largo, fase 13): il TOTALE esatto di task
+    # dichiarato in preregistrazione, distribuito sulle tre famiglie con
+    # differenza al massimo di uno — 500 = 167 + 167 + 166, perche' 500 non e'
+    # divisibile per tre e amputare una famiglia sbilancerebbe il confronto
+    # accoppiato. La famiglia che resta indietro e' dichiarata dal print qui
+    # sotto, non scoperta dopo. Senza la variabile il comportamento e' quello
+    # di sempre (per_tipo per tutti e tre), e l'ordine in cui il seme viene
+    # consumato non cambia: sample(password), sample(rinnovi), sample(contatti).
+    # Il tetto per famiglia resta per_tipo: piu' task dei fatti non si inventano.
+    totale = os.environ.get("DDBB_TASK_TOTALI", "").strip()
+    if totale:
+        base, resto = divmod(int(totale), 3)
+        quote = [min(per_tipo, base + (1 if i < resto else 0))
+                 for i in range(3)]
+    else:
+        quote = [per_tipo, per_tipo, per_tipo]
+    for nome, famiglia, q in (("password", pwd, quote[0]),
+                              ("rinnovi", sub, quote[1]),
+                              ("contatti", con, quote[2])):
+        if q > len(famiglia):
+            raise SystemExit(
+                f"ROSSO: chiesti {q} task {nome} ma i fatti sono "
+                f"{len(famiglia)}: il banco si ferma al tetto invece di "
+                f"inventare dati (TASK_PER_TIPO={TASK_PER_TIPO}, "
+                f"FATTI_PER_TIPO={FATTI_PER_TIPO})")
+    if totale:
+        print(f"[ddbb_memory] DDBB_TASK_TOTALI={totale}: quote "
+              f"password/rinnovi/contatti = {quote}, totale {sum(quote)}",
+              flush=True)
     task = []
-    for k, v in rng.sample(pwd, per_tipo):
+    for k, v in rng.sample(pwd, quote[0]):
         svc = k.split("password-")[1]
         task.append({"q": f"What is the password for my {svc} account?",
                      "gold": v, "cat": "password"})
-    for k, v in rng.sample(sub, per_tipo):
+    for k, v in rng.sample(sub, quote[1]):
         svc = k.split("subscriptions/")[1].split("-renewal")[0]
         task.append({"q": f"When does my {svc} subscription renew?",
                      "gold": v, "cat": "renewal"})
-    for k, v in rng.sample(con, per_tipo):
+    for k, v in rng.sample(con, quote[2]):
         nome = k.split("contacts/")[1].split("-email")[0].replace("-", " ")
         task.append({"q": f"What is {nome}'s email address?",
                      "gold": v, "cat": "contact"})

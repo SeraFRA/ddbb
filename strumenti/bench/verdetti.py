@@ -1060,6 +1060,84 @@ def controlla_p13semantico(testo):
     return problemi, misure
 
 
+def controlla_fase13(testo):
+    """La fase 13 (500 task) e la baseline del prompt caching: RICALCOLO
+    dell'estratto committato, non lettura di numeri pubblicati.
+
+    Perche' non legge BENCHMARK.md (qui `testo` non serve): la corsa GPU non
+    ha ancora pubblicato numeri in quel file, e un gate che leggesse zero
+    numeri direbbe verde per cecita'. Qui si ricalcola tutto:
+    - il corpus e le domande si rigenerano dalla fixture del banco alla taglia
+      dichiarata (DDBB_TASK_PER_TIPO=167, DDBB_TASK_TOTALI=500) e si
+      confrontano con `verdetti/baseline-500.json`;
+    - le misure (a)(b)(c) si rifanno con `caching.py` in modalita' SENZA
+      motore, dalle scelte di ddbb-prefill committate nell'estratto
+      `verdetti/fase13-caching.json` (lo stesso pattern del lettore
+      semantico: il motore serve solo a RIFARE le scelte, e lo fa
+      `caching.py --confronta`, che la preflight del kernel rigira su Kaggle).
+    I 283 numeri delle fasi precedenti non si toccano: questi si aggiungono.
+    """
+    problemi = []
+    misure = 0
+    percorso_corpus = os.path.join(DESTINAZIONE, "baseline-500.json")
+    percorso_caching = os.path.join(DESTINAZIONE, "fase13-caching.json")
+    for percorso in (percorso_corpus, percorso_caching):
+        if not os.path.isfile(percorso):
+            problemi.append(f"fase13: manca l'estratto committato "
+                            f"{os.path.basename(percorso)}")
+    if problemi:
+        return problemi, 0
+
+    # la taglia della fase 13 va nell'ambiente PRIMA che la fixture la
+    # legga (TASK_PER_TIPO e' una costante di modulo); si ripristina dopo.
+    chiavi = ("DDBB_TASK_PER_TIPO", "DDBB_TASK_TOTALI")
+    precedenti = {k: os.environ.get(k) for k in chiavi}
+    os.environ["DDBB_TASK_PER_TIPO"] = "167"
+    os.environ["DDBB_TASK_TOTALI"] = "500"
+    try:
+        if QUI not in sys.path:
+            sys.path.insert(0, QUI)
+        import random
+
+        import caching
+        fixture, plugin, lettori = caching._importa()
+        if int(fixture.TASK_PER_TIPO) != 167:
+            problemi.append(f"fase13: la fixture e' a TASK_PER_TIPO="
+                            f"{fixture.TASK_PER_TIPO}, attesa 167: "
+                            f"l'ambiente della CI la sta leggendo prima?")
+            return problemi, misure
+        fatti = [(k, v) for k, v in fixture._genera_fatti()]
+        task = fixture._genera_task(fatti, random.Random(fixture.SEME))
+
+        with open(percorso_corpus, encoding="utf-8") as f:
+            estratto = json.load(f)
+        misure += 1
+        if [[k, v] for k, v in fatti] != estratto["corpus"]:
+            problemi.append("fase13: il corpus della fixture non e' quello "
+                            "committato in baseline-500.json")
+        misure += 1
+        domande = [{"domanda": t["q"], "gold": t["gold"]} for t in task]
+        if domande != estratto["domande"]:
+            problemi.append(f"fase13: le domande della fixture ({len(domande)})"
+                            f" non sono quelle committate in baseline-500.json"
+                            f" ({len(estratto['domande'])})")
+
+        with open(percorso_caching, encoding="utf-8") as f:
+            committato = json.load(f)
+        scelte = caching._scelte_prefill_da_estratto(committato, fatti)
+        oggi = caching.misura(fixture, plugin, lettori, fatti, task, scelte)
+        altri, contate = caching.confronta(oggi, committato)
+        problemi.extend(f"fase13 caching: {m}" for m in altri)
+        misure += contate
+    finally:
+        for k, v in precedenti.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+    return problemi, misure
+
+
 def controlla_readme(estratto):
     """La riga della faccia: anche il README ha un numero, e paga lo stesso dazio.
 
@@ -1244,6 +1322,11 @@ def controlla():
 
     # --- la fase 12 su modello: cinque bracci a 1.5B e 3B, e le scuse ---
     altri, contate = controlla_fase12(testo)
+    problemi.extend(altri)
+    misure += contate
+
+    # --- la fase 13: corpus a 500 task e baseline del prompt caching ---
+    altri, contate = controlla_fase13(testo)
     problemi.extend(altri)
     misure += contate
 
