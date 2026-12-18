@@ -979,6 +979,87 @@ def controlla_p13bc(testo):
     return problemi, misure
 
 
+def controlla_p13semantico(testo):
+    """La tabella `[P13]` contro i lettori per contenuto, ricalcolata dall'estratto.
+
+    L'estratto `verdetti/p13-semantico.json` viene da
+    `strumenti/bench/p13-semantico.py`, che per girare vuole un modello di
+    embeddings (all-MiniLM-L6-v2) e il server vero. La CI non li ha: quello che
+    PUO' fare e' ricalcolare dai bit committati le sei celle di ogni riga —
+    sintattico, associato, bersaglio e entita' nominata per ciascuno dei due
+    lettori — piu' la sovrapposizione media e la concordanza fra i due lettori,
+    che il testo dichiara. Se una cella mente, il gate lo dice.
+    """
+    problemi = []
+    misure = 0
+    percorso = os.path.join(DESTINAZIONE, "p13-semantico.json")
+    if not os.path.isfile(percorso):
+        return ["manca l'estratto committato verdetti/p13-semantico.json"], 0
+    with open(percorso, encoding="utf-8") as f:
+        dato = json.load(f)
+    famiglie = dato.get("famiglie", {})
+    if sorted(famiglie) != ["A", "B"]:
+        return [f"p13-semantico.json: famiglie {sorted(famiglie)}, attese A e B"], 0
+    righe = righe_tabella(testo, "`[P13]` against content readers, 10 scenes each")
+    if righe is None:
+        return ["BENCHMARK.md: manca la tabella '`[P13]` against content "
+                "readers, 10 scenes each'"], 0
+    lettori = dato.get("lettori", {})
+    if sorted(lettori) != ["en", "ml"]:
+        return [f"p13-semantico.json: lettori {sorted(lettori)}, attesi en e ml"], 0
+    viste = set()
+    for riga in righe:
+        celle = [c.strip() for c in riga.split("|")[1:-1]]
+        if len(celle) != 7:
+            problemi.append(f"p13semantico: riga corta: {riga.strip()[:70]}")
+            continue
+        nome = celle[0].split(" — ")[0].replace("`", "").strip()
+        famiglia = nome.replace("family ", "")
+        if famiglia not in famiglie:
+            problemi.append(f"p13semantico: famiglia {nome!r} sconosciuta")
+            continue
+        viste.add(famiglia)
+        esiti = famiglie[famiglia]
+        n = len(esiti)
+        vere = {
+            1: sum(1 for e in esiti if e["sintattico"]),
+            2: sum(1 for e in esiti if e["associato"]),
+            3: sum(1 for e in esiti if e["semantico"]["en"] == e["bersaglio"]),
+            4: sum(1 for e in esiti if e["semantico"]["en"] == e["nominata"]),
+            5: sum(1 for e in esiti if e["semantico"]["ml"] == e["bersaglio"]),
+            6: sum(1 for e in esiti if e["semantico"]["ml"] == e["nominata"]),
+        }
+        for colonna, giusti in vere.items():
+            misure += 1
+            letto = numero(celle[colonna])
+            if letto != (giusti, n):
+                problemi.append(f"p13semantico {famiglia} colonna {colonna}: "
+                                f"il testo dice {celle[colonna]!r}, l'estratto "
+                                f"dice {giusti}/{n}")
+    for famiglia in famiglie:
+        if famiglia not in viste:
+            problemi.append(f"p13semantico: famiglia {famiglia} misurata ma "
+                            f"senza riga")
+    # la sovrapposizione media, dichiarata nel testo al centesimo
+    for famiglia in ("A", "B"):
+        vera = sum(e["sovrapposizione"] for e in famiglie[famiglia]) / max(
+            1, len(famiglie[famiglia]))
+        attesa = "%.2f" % vera
+        misure += 1
+        if attesa not in testo:
+            problemi.append(f"p13semantico {famiglia}: l'estratto da' "
+                            f"sovrapposizione media {attesa}, e il testo non lo "
+                            f"dichiara")
+    # i due lettori si accordano su quante scene? anche questo e' un numero
+    tutte = [e for famiglia in ("A", "B") for e in famiglie[famiglia]]
+    accordo = sum(1 for e in tutte if e["semantico"]["en"] == e["semantico"]["ml"])
+    misure += 1
+    if f"{accordo} of the {len(tutte)}" not in testo:
+        problemi.append(f"p13semantico: i due lettori concordano su "
+                        f"{accordo}/{len(tutte)} scene, e il testo non lo dice")
+    return problemi, misure
+
+
 def controlla_readme(estratto):
     """La riga della faccia: anche il README ha un numero, e paga lo stesso dazio.
 
@@ -1155,6 +1236,9 @@ def controlla():
 
     # --- P13b e P13c sul modello (banco locale, estratto committato) ---
     altri, contate = controlla_p13bc(testo)
+    problemi.extend(altri)
+    misure += contate
+    altri, contate = controlla_p13semantico(testo)
     problemi.extend(altri)
     misure += contate
 

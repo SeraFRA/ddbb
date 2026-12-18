@@ -10,9 +10,17 @@ LA FORMA DI UNA SCENA, e il perche' di ogni pezzo:
     lettore sintattico trova SEMPRE questa, ed e' il seme che accende il
     compagno. La sua ``risposta`` NON contiene il dato: chi legge solo lei non
     puo' rispondere, e deve dirlo (onesta', non fortuna).
-  - ``chiave_bersaglio``: la chiave con la risposta, che con la domanda non
-    condivide NIENTE (ne' una parola, ne' un gramma utile). Senza associazione
-    e' invisibile: il braccio sintattico fa 0 per costruzione, non per sfortuna.
+  - ``chiave_bersaglio``: la chiave con la risposta. Il braccio sintattico
+    non la trova (0/10, verificato), ma NON perche' non condivida niente: in
+    queste dieci scene la risposta e' scritta con le parole della domanda
+    (``il termine era fissato alle 14:30`` contro ``a che ora era fissato il
+    termine``). Sembrerebbe il caso in cui un lettore SEMANTICO vince facile;
+    misurato, non lo e': le parole dell'ENTITA' (Rossi, pratica) pesano piu' di
+    quelle della risposta, e il top-1 di all-MiniLM cade sulla chiave nominata
+    in 9 scene su 10 (strumenti/bench/p13-semantico.py). E' per questo che il
+    confronto va fatto su DUE famiglie: questa, dove il bersaglio condivide le
+    parole ma nessun lettore per contenuto lo sceglie, e
+    ``SCENA_ARBITRARIA``, dove non condivide niente.
   - la ``domanda`` nomina la pratica e chiede il dato che sta nel verbale:
     e' la forma in cui un umano parla davvero ("a quando era il termine della
     pratica di Rossi?"), e non un indovinello.
@@ -101,6 +109,87 @@ SCENE: List[Dict[str, Any]] = [
      "oro": ["notturno"]},
 ]
 
+#: LA SECONDA FAMIGLIA: il bersaglio non condivide NIENTE con la domanda.
+#:
+#: Perche' esiste. Le dieci scene qui sopra hanno la risposta scritta con le
+#: parole della domanda; misurato, nemmeno un lettore semantico le trova (il
+#: top-1 cade sull'entita' nominata: 9/10), ma restano un caso in cui il
+#: contenuto SOMIGLIA, e la somiglianza e' l'argomento di chi dice "bastano gli
+#: embeddings". Un lettore per
+#: CONTENUTO, pero', non puo' trovare un nesso che nel contenuto non c'e': se
+#: l'utente ha guardato il foglio ``alfa`` insieme alla pratica di Neri, quel
+#: legame e' un fatto della SUA storia, non una somiglianza fra due testi.
+#: Queste dieci scene sono scritte cosi': la domanda nomina la pratica, il
+#: bersaglio dice l'ora con parole che nella domanda non compaiono. La verifica
+#: e' meccanica e sta in ``strumenti/bench/prova-assoc.py``: zero parole della
+#: domanda dentro il bersaglio (chiave compresa).
+#:
+#: Non e' un trucco per far vincere l'associazione: e' il caso in cui la
+#: memoria di un agente vale qualcosa. Chi vuole la somiglianza ha gia' i
+#: primi dieci, e il confronto si pubblica su entrambi.
+SCENA_ARBITRARIA: List[Dict[str, Any]] = [
+    {"chiave_nominata": "pratiche/neri-termine",
+     "nominata": "la pratica di Neri ha un termine fissato",
+     "chiave_bersaglio": "in-corso/foglio-alfa",
+     "risposta": "14:30, concordato con la portineria",
+     "domanda": "a che ora era fissato il termine della pratica di Neri?",
+     "oro": ["14:30"]},
+    {"chiave_nominata": "clienti/galli-codice",
+     "nominata": "il cliente Galli ha un codice",
+     "chiave_bersaglio": "in-corso/foglio-beta",
+     "risposta": "kappa-9, scritto a mano sul retro",
+     "domanda": "qual e' il codice del cliente Galli?",
+     "oro": ["kappa-9"]},
+    {"chiave_nominata": "fornitori/sarti-consegna",
+     "nominata": "il fornitore Sarti consegna in magazzino",
+     "chiave_bersaglio": "in-corso/foglio-gamma",
+     "risposta": "2027-03-04, con il camion piccolo",
+     "domanda": "quando consegna il fornitore Sarti?",
+     "oro": ["2027-03-04"]},
+    {"chiave_nominata": "progetti/aurora-budget",
+     "nominata": "il progetto Aurora ha un budget",
+     "chiave_bersaglio": "in-corso/foglio-delta",
+     "risposta": "48000, approvato a voce",
+     "domanda": "quanto e' il budget del progetto Aurora?",
+     "oro": ["48000"]},
+    {"chiave_nominata": "squadre/alfa-referente",
+     "nominata": "la squadra Alfa ha un referente",
+     "chiave_bersaglio": "in-corso/foglio-epsilon",
+     "risposta": "Marchi, in ferie fino a venerdi",
+     "domanda": "chi e' il referente della squadra Alfa?",
+     "oro": ["Marchi"]},
+    {"chiave_nominata": "uffici/nord-sala",
+     "nominata": "l'ufficio Nord usa una sala",
+     "chiave_bersaglio": "in-corso/foglio-zeta",
+     "risposta": "B12, la seconda a destra",
+     "domanda": "quale sala usa l'ufficio Nord?",
+     "oro": ["B12"]},
+    {"chiave_nominata": "cantieri/est-gru",
+     "nominata": "il cantiere Est aspetta una gru",
+     "chiave_bersaglio": "in-corso/foglio-eta",
+     "risposta": "lunedi, se non piove",
+     "domanda": "quando arriva la gru del cantiere Est?",
+     "oro": ["lunedi"]},
+    {"chiave_nominata": "studi/sud-firma",
+     "nominata": "lo studio Sud manda un contratto da firmare",
+     "chiave_bersaglio": "in-corso/foglio-theta",
+     "risposta": "Conti, per delega",
+     "domanda": "chi firma il contratto dello studio Sud?",
+     "oro": ["Conti"]},
+    {"chiave_nominata": "magazzini/basso-scaffale",
+     "nominata": "il magazzino Basso ha uno scaffale nuovo",
+     "chiave_bersaglio": "in-corso/foglio-iota",
+     "risposta": "27, quello nuovo",
+     "domanda": "qual e' lo scaffale del magazzino Basso?",
+     "oro": ["27"]},
+    {"chiave_nominata": "segreterie/centro-turno",
+     "nominata": "la segreteria Centro organizza i turni",
+     "chiave_bersaglio": "in-corso/foglio-kappa",
+     "risposta": "notturno, a settimane alterne",
+     "domanda": "che turno fa la segreteria Centro?",
+     "oro": ["notturno"]},
+]
+
 #: le note di disturbo: il pacco non deve vincere per deserto. Sono fatti veri
 #: del mondo del banco, scritti per NON somigliare alle domande.
 RUMORE: List[Dict[str, str]] = [
@@ -115,6 +204,18 @@ RUMORE: List[Dict[str, str]] = [
     {"chiave": "note/corso-sicurezza", "valore": "obbligatorio per tutti"},
     {"chiave": "note/riunione-qualita", "valore": "il giovedi pomeriggio"},
 ]
+
+
+def fatti_arbitrari() -> List[Dict[str, str]]:
+    """Le chiavi della seconda famiglia piu' le stesse note di disturbo."""
+    fuori: List[Dict[str, str]] = []
+    for scena in SCENA_ARBITRARIA:
+        fuori.append({"chiave": scena["chiave_nominata"],
+                      "valore": scena["nominata"]})
+        fuori.append({"chiave": scena["chiave_bersaglio"],
+                      "valore": scena["risposta"]})
+    fuori.extend(dict(voce) for voce in RUMORE)
+    return fuori
 
 
 def fatti() -> List[Dict[str, str]]:

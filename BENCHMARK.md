@@ -554,7 +554,42 @@ Read the two caveats out loud: these models are Q4 on a laptop (Kaggle recorded
 8/10 for the same arm in fp16, so the 9/10 here is a quantisation difference and
 not an improvement), and the fixture is still ten synthetic scenes.
 
-Reproduce every cell of these three tables from the committed extracts, no GPU
+**Against a content reader, and against embeddings.** `[P13]` claims the pack
+finds a key the question cannot name. It does not claim that no *content* reader
+can — so the same 30 notes go against four readers on two families of ten
+scenes: family A, where the answer is written with the question's own words, and
+family B, where it shares nothing (`banco/assoc.py`, `SCENE_ARBITRARIA`). Two
+embeddings, because the fixture is Italian and the first of them is English:
+`all-MiniLM-L6-v2` (22,713,216 parameters, one language) and
+`paraphrase-multilingual-MiniLM-L12-v2` (117,653,760, fifty), top-1 by cosine
+over the same live keys, no threshold.
+
+| `[P13]` against content readers, 10 scenes each | syntactic | associated | embeddings (en): the target | (en): the named key | (ml): the target | (ml): the named key |
+|---|---|---|---|---|---|---|
+| family A — the answer reuses the question's words | 0/10 | 10/10 | 1/10 | 9/10 | 1/10 | 9/10 |
+| family B — the answer shares nothing | 0/10 | 10/10 | 0/10 | 10/10 | 0/10 | 10/10 |
+
+Family A is the case where similarity is *supposed* to win, and it does not — on
+either model, and not for the reason the sceptic expects. Ask "who signs the
+contract of the Centro studio" and the weight of the sentence lands on
+**Centro**: the nearest note is the one *about* Centro — its address, its phone —
+and not the note that holds the signature. The reader is not broken: it puts a
+live, pertinent key first in 19 scenes out of 20. It is answering the question as
+asked, and naming an entity is not asking about it. The fact the question needs
+sits in a note only a turn can reach.
+
+The single hit each model has is in a **different** scene (A1 for the
+multilingual one, A8 for the English one), and they agree on 18 of the 20 scenes:
+two coin tosses, not two competences. That is also the answer to "your model does
+not speak Italian": the multilingual reader, twice the size and fifty languages,
+lands on the same cells, so the effect is the question's shape and not the
+language.
+
+Sizes, because they decide the argument: the average overlap between question and
+answer is 2.30 content words in family A (four letters or more — `il`, `del` and
+`che` are grammar, not content) and 0.0 in family B.
+
+Reproduce every cell of these four tables from the committed extracts, no GPU
 and no model: `python strumenti/bench/verdetti.py controlla`.
 
 ---

@@ -49,6 +49,19 @@ from lettori import byte_di, rendi  # noqa: E402
 MODELLO = "sentence-transformers/all-MiniLM-L6-v2"
 DIMENSIONI = 384
 PARAMETRI = 22_713_216
+
+#: I due lettori che il banco puo' schierare. Il primo e' il default (una sola
+#: lingua, la piu' piccola cosa seria che esista); il secondo e' lo stesso tipo
+#: di modello in 50 lingue, e c'e' per una ragione precisa: il corpus di questo
+#: repo e' in italiano, e un lettore inglese sopra un testo italiano e' un
+#: handicappato che poi vince facile come scusa. Chi vuole l'altro lo chiede col
+#: parametro `modello`, o con `DDBB_SEMANTICO` nell'ambiente.
+MODELLI_NOTI = {
+    "sentence-transformers/all-MiniLM-L6-v2": {
+        "lingue": "en", "dimensioni": 384, "parametri": 22_713_216},
+    "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2": {
+        "lingue": "50", "dimensioni": 384, "parametri": 117_653_760},
+}
 CARTELLA_CACHE = os.path.join(RADICE, "gbench-study", "vettori")
 
 #: il lotto di codifica: 32 testi per passata tiene la RAM piatta e non
@@ -56,25 +69,27 @@ CARTELLA_CACHE = os.path.join(RADICE, "gbench-study", "vettori")
 LOTTO = 32
 
 
-def _encoder():
+def _encoder(nome=None):
     """(tokenizer, modello) in eval, CPU. Import qui: la CI non li ha."""
     from transformers import AutoModel, AutoTokenizer
 
-    tokenizzatore = AutoTokenizer.from_pretrained(MODELLO)
-    modello = AutoModel.from_pretrained(MODELLO)
+    nome = nome or MODELLO
+    tokenizzatore = AutoTokenizer.from_pretrained(nome)
+    modello = AutoModel.from_pretrained(nome)
     modello.eval()
     return tokenizzatore, modello
 
 
-def _sha(testi) -> str:
-    digest = hashlib.sha256(MODELLO.encode("utf-8"))
+def _sha(testi, nome=None) -> str:
+    digest = hashlib.sha256((nome or MODELLO).encode("utf-8"))
     for testo in testi:
         digest.update(b"\x00")
         digest.update(str(testo).encode("utf-8"))
     return digest.hexdigest()[:32]
 
 
-def vettori(testi, usa_cache: bool = True, cartella: str = ""):
+def vettori(testi, usa_cache: bool = True, cartella: str = "",
+            modello: str = ""):
     """La matrice (n, 384) dei vettori L2-normalizzati, con cache su disco.
 
     La cache e' un `.npz` il cui nome e' lo sha256 di modello + testi: se il
@@ -84,25 +99,27 @@ def vettori(testi, usa_cache: bool = True, cartella: str = ""):
     import numpy as np
 
     testi = [str(t) for t in testi]
+    nome = modello or MODELLO
     cartella = cartella or CARTELLA_CACHE
     os.makedirs(cartella, exist_ok=True)
-    percorso = os.path.join(cartella, _sha(testi) + ".npz")
+    percorso = os.path.join(cartella, _sha(testi, nome) + ".npz")
     if usa_cache and os.path.isfile(percorso):
         with np.load(percorso) as dato:
             matrice = dato["v"]
-        if matrice.shape == (len(testi), DIMENSIONI):
+            scritto = str(dato["modello"][0]) if "modello" in dato else ""
+        if matrice.shape[0] == len(testi) and scritto == nome:
             return matrice
 
     import torch
 
-    tokenizzatore, modello = _encoder()
+    tokenizzatore, rete = _encoder(nome)
     pezzi = []
     with torch.no_grad():
         for inizio in range(0, len(testi), LOTTO):
             lotto = testi[inizio:inizio + LOTTO]
             presi = tokenizzatore(lotto, padding=True, truncation=True,
                                   max_length=256, return_tensors="pt")
-            uscita = modello(**presi)
+            uscita = rete(**presi)
             # mean pooling sulla maschera: la ricetta di all-MiniLM
             maschera = presi["attention_mask"].unsqueeze(-1).to(
                 uscita.last_hidden_state.dtype)
@@ -113,12 +130,12 @@ def vettori(testi, usa_cache: bool = True, cartella: str = ""):
     norme = np.linalg.norm(matrice, axis=1, keepdims=True)
     matrice = matrice / np.maximum(norme, 1e-12)
     with open(percorso + ".tmp", "wb") as f:
-        np.savez(f, v=matrice, modello=np.array([MODELLO]))
+        np.savez(f, v=matrice, modello=np.array([nome]))
     os.replace(percorso + ".tmp", percorso)
     return matrice
 
 
-def classifica(entrate, domande, vettori_entrate=None):
+def classifica(entrate, domande, vettori_entrate=None, modello=""):
     """Per ogni domanda, gli indici delle entry in ordine di similarita'.
 
     Una matrice di similarita' (domande x entry) calcolata una volta: poi ogni
@@ -128,8 +145,9 @@ def classifica(entrate, domande, vettori_entrate=None):
     entrate = list(entrate)
     domande = list(domande)
     if vettori_entrate is None:
-        vettori_entrate = vettori([f"{c} {v}" for c, v in entrate])
-    vettori_domande = vettori(domande)
+        vettori_entrate = vettori([f"{c} {v}" for c, v in entrate],
+                                  modello=modello)
+    vettori_domande = vettori(domande, modello=modello)
     similarita = vettori_domande @ vettori_entrate.T      # gia' normalizzati
     ordini = []
     for riga in similarita:
@@ -138,13 +156,13 @@ def classifica(entrate, domande, vettori_entrate=None):
     return ordini
 
 
-def braccio_embedding(entrate, domande, k):
+def braccio_embedding(entrate, domande, k, modello=""):
     """Il braccio nel contratto del banco: (scelte, byte) per ogni domanda.
 
     Stessa forma degli altri lettori: `[(chiave, valore), ...]` e i byte della
     riga iniettata. Nessuna soglia: si prendono i primi k, come bm25 e fts5.
     """
     entrate = list(entrate)
-    ordini = classifica(entrate, domande)
+    ordini = classifica(entrate, domande, modello=modello)
     risultati = [[entrate[i] for i in ordine[:k]] for ordine in ordini]
     return risultati, [byte_di(rendi(r)) for r in risultati]

@@ -585,16 +585,54 @@ guarda **come** ha sbagliato il modello, e la tipologia si conta nell'estratto
 (un bit) invece di raccontarla. E' la stessa disciplina di [M16] applicata al
 modello: il fallimento ha un nome, e se non ce l'ha nel dato non e' un numero.
 
-### Il confronto con l'embedding: chiuso a meta', e si dice quale meta'
+### Il confronto con l'embedding, e la previsione che e' caduta
 
-Il paragrafo qui sopra diceva "ancora da fare". E' stato fatto, ma chiude un asse
-solo. Nel banco (fuori dal prodotto) il lettore semantico — `all-MiniLM-L6-v2`,
-22,7 milioni di parametri — e' stato misurato sullo stesso corpus di 120 fatti:
-a `k = 1` pareggia `ddbb` al byte (120/120 a 43 byte per task), da `k = 2` in poi
-`ddbb` inietta **1,02 voci** dove l'embedding riempie gli slot (44 contro 130 byte
-a parita' di recall). La meta' che **non** e' chiusa: quella misura il *lettore*,
-non l'*associazione*. Un confronto vero per [P13] vorrebbe un retriever semantico
-dentro il pacco, cioe' la stessa scena risolta da embeddings invece che da legami
-appresi — e quello non e' stato fatto. Le due cose non si sostituiscono, e
-scriverle come se si sostituissero sarebbe il peccato che questo registro esiste
-per evitare.
+Il primo pezzo era gia' chiuso, e resta: nel banco il lettore semantico —
+`all-MiniLM-L6-v2`, 22,7 milioni di parametri — misurato sullo stesso corpus di
+120 fatti pareggia `ddbb` a `k = 1` (120/120 a 43 byte per task) e da `k = 2` in
+poi `ddbb` inietta **1,02 voci** dove l'embedding riempie gli slot (44 contro 130
+byte a parita' di recall). Quella misura riguarda il *lettore*, non
+l'*associazione*: sono due assi diversi e non si sostituiscono.
+
+La meta' che mancava — l'associazione contro un lettore per contenuto — e' stata
+misurata il 18-12 con `strumenti/bench/p13-semantico.py`: trenta note, dieci
+scene per famiglia, quattro lettori. Il sintattico del server, l'associazione
+appresa da [P13], e due embeddings presi al primo posto senza soglia:
+`all-MiniLM-L6-v2` (inglese, 22,7 milioni di parametri) e
+`paraphrase-multilingual-MiniLM-L12-v2` (cinquanta lingue, 117,7 milioni).
+Famiglia A: la risposta e' scritta con le parole della domanda. Famiglia B: non
+ne condivide nessuna (verificato — zero parole di contenuto, e le parole sotto
+quattro lettere non contano).
+
+La previsione scritta prima di misurare era: «nella famiglia A vince il
+semantico, e' il caso in cui il contenuto basta». **E' caduta.** Il sintattico
+trova il bersaglio 0/10 in entrambe le famiglie; l'associazione 10/10 in
+entrambe; i due embeddings **1/10** in A e **0/10** in B. E il loro primo posto
+non e' un posto a caso: e' quasi sempre la chiave che la domanda **nomina** —
+l'entita', `pratiche/rossi-termine` — 9/10 in A e 10/10 in B. Il colpo singolo di
+ciascun modello cade in una scena **diversa** (A1 per il multilingue, A8 per
+l'inglese) e i due concordano su 18 scene su 20: due monete, non due competenze.
+
+Il motivo non e' un guasto del lettore, ed e' la cosa da capire: la frase pesa
+sull'entita' che nomina, non su cio' che chiede. «Chi firma il contratto dello
+studio Centro?» mette Centro in cima, e la nota piu' vicina e' quella *su*
+Centro — l'indirizzo, il telefono — non quella che tiene la firma. Un lettore
+per contenuto risponde alla domanda **come e' scritta**; il fatto che serve puo'
+stare in una nota che solo un turno puo' raggiungere. E' la tesi di [P13], e ora
+ha un numero al posto di un'opinione.
+
+Il secondo modello c'e' per una ragione precisa: il corpus e' italiano, il primo
+e' inglese, e con quello solo ogni sconfitta avrebbe la scusa pronta («non
+conosce la lingua»). Con il multilingue — il doppio dei parametri, cinquanta
+lingue — le celle sono le stesse: l'effetto e' la forma della domanda, non la
+lingua. A chi obietta che un embedding piu' grosso troverebbe il bersaglio, la
+risposta non e' una promessa: e' che il bersaglio non e' cio' che la domanda
+mostra, e ingrandire il lettore non cambia cosa la domanda nomina. Se qualcuno lo
+misura e ci smentisce, questo registro ha gia' lo spazio per scriverlo.
+
+I numeri stanno in `BENCHMARK.md` (§7, la tabella «`[P13]` against content
+readers»), e `verdetti.py controlla` li ricalcola dall'estratto
+`verdetti/p13-semantico.json` — le sei celle di ogni riga, la sovrapposizione
+media e la concordanza fra i due lettori. Il gate e' stato visto **rosso** due
+volte, iniettando una cella sbagliata e il centesimo scritto a mano (2,31 dove
+l'estratto dice 2,30): un numero che nessuno ricalcola e' un numero che mente.

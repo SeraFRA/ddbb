@@ -1,0 +1,293 @@
+{
+ "famiglie": {
+  "A": [
+   {
+    "associato": true,
+    "bersaglio": "in-corso/verbale-sedici",
+    "domanda": "a che ora era fissato il termine della pratica di Rossi?",
+    "nominata": "pratiche/rossi-termine",
+    "scena": 1,
+    "semantico": {
+     "en": "pratiche/rossi-termine",
+     "ml": "in-corso/verbale-sedici"
+    },
+    "sintattico": false,
+    "sintattico_voci": 1,
+    "sovrapposizione": 2
+   },
+   {
+    "associato": true,
+    "bersaglio": "in-corso/foglio-quarantadue",
+    "domanda": "qual e' il codice del cliente Bianchi?",
+    "nominata": "clienti/bianchi-codice",
+    "scena": 2,
+    "semantico": {
+     "en": "clienti/bianchi-codice",
+     "ml": "clienti/bianchi-codice"
+    },
+    "sintattico": false,
+    "sintattico_voci": 1,
+    "sovrapposizione": 2
+   },
+   {
+    "associato": true,
+    "bersaglio": "in-corso/allegato-tre",
+    "domanda": "quando consegna il fornitore Verdi?",
+    "nominata": "fornitori/verdi-consegna",
+    "scena": 3,
+    "semantico": {
+     "en": "fornitori/verdi-consegna",
+     "ml": "fornitori/verdi-consegna"
+    },
+    "sintattico": false,
+    "sintattico_voci": 1,
+    "sovrapposizione": 2
+   },
+   {
+    "associato": true,
+    "bersaglio": "in-corso/nota-sette",
+    "domanda": "quanto e' il budget del progetto Nord?",
+    "nominata": "progetti/nord-budget",
+    "scena": 4,
+    "semantico": {
+     "en": "progetti/nord-budget",
+     "ml": "progetti/nord-budget"
+    },
+    "sintattico": false,
+    "sintattico_voci": 1,
+    "sovrapposizione": 2
+   },
+   {
+    "associato": true,
+    "bersaglio": "in-corso/verbale-otto",
+    "domanda": "chi e' il referente della squadra Sud?",
+    "nominata": "squadre/sud-referente",
+    "scena": 5,
+    "semantico": {
+     "en": "squadre/sud-referente",
+     "ml": "squadre/sud-referente"
+    },
+    "sintattico": false,
+    "sintattico_voci": 1,
+    "sovrapposizione": 3
+   },
+   {
+    "associato": true,
+    "bersaglio": "in-corso/promemoria-cinque",
+    "domanda": "quale sala usa l'ufficio Est?",
+    "nominata": "uffici/est-sala",
+    "scena": 6,
+    "semantico": {
+     "en": "uffici/est-sala",
+     "ml": "uffici/est-sala"
+    },
+    "sintattico": false,
+    "sintattico_voci": 1,
+    "sovrapposizione": 2
+   },
+   {
+    "associato": true,
+    "bersaglio": "in-corso/rapporto-due",
+    "domanda": "quando arriva la gru del cantiere Ovest?",
+    "nominata": "cantieri/ovest-gru",
+    "scena": 7,
+    "semantico": {
+     "en": "cantieri/ovest-gru",
+     "ml": "cantieri/ovest-gru"
+    },
+    "sintattico": false,
+    "sintattico_voci": 1,
+    "sovrapposizione": 2
+   },
+   {
+    "associato": true,
+    "bersaglio": "in-corso/appunto-sei",
+    "domanda": "chi firma il contratto dello studio Centro?",
+    "nominata": "studi/centro-firma",
+    "scena": 8,
+    "semantico": {
+     "en": "in-corso/appunto-sei",
+     "ml": "studi/centro-firma"
+    },
+    "sintattico": false,
+    "sintattico_voci": 1,
+    "sovrapposizione": 4
+   },
+   {
+    "associato": true,
+    "bersaglio": "in-corso/scheda-uno",
+    "domanda": "qual e' lo scaffale del magazzino Alto?",
+    "nominata": "magazzini/alto-scaffale",
+    "scena": 9,
+    "semantico": {
+     "en": "magazzini/alto-scaffale",
+     "ml": "magazzini/alto-scaffale"
+    },
+    "sintattico": false,
+    "sintattico_voci": 1,
+    "sovrapposizione": 2
+   },
+   {
+    "associato": true,
+    "bersaglio": "in-corso/nota-nove",
+    "domanda": "che turno fa la segreteria Basso?",
+    "nominata": "segreteria/basso-turno",
+    "scena": 10,
+    "semantico": {
+     "en": "segreteria/basso-turno",
+     "ml": "segreteria/basso-turno"
+    },
+    "sintattico": false,
+    "sintattico_voci": 1,
+    "sovrapposizione": 2
+   }
+  ],
+  "B": [
+   {
+    "associato": true,
+    "bersaglio": "in-corso/foglio-alfa",
+    "domanda": "a che ora era fissato il termine della pratica di Neri?",
+    "nominata": "pratiche/neri-termine",
+    "scena": 1,
+    "semantico": {
+     "en": "pratiche/neri-termine",
+     "ml": "pratiche/neri-termine"
+    },
+    "sintattico": false,
+    "sintattico_voci": 1,
+    "sovrapposizione": 0
+   },
+   {
+    "associato": true,
+    "bersaglio": "in-corso/foglio-beta",
+    "domanda": "qual e' il codice del cliente Galli?",
+    "nominata": "clienti/galli-codice",
+    "scena": 2,
+    "semantico": {
+     "en": "clienti/galli-codice",
+     "ml": "clienti/galli-codice"
+    },
+    "sintattico": false,
+    "sintattico_voci": 1,
+    "sovrapposizione": 0
+   },
+   {
+    "associato": true,
+    "bersaglio": "in-corso/foglio-gamma",
+    "domanda": "quando consegna il fornitore Sarti?",
+    "nominata": "fornitori/sarti-consegna",
+    "scena": 3,
+    "semantico": {
+     "en": "fornitori/sarti-consegna",
+     "ml": "fornitori/sarti-consegna"
+    },
+    "sintattico": false,
+    "sintattico_voci": 1,
+    "sovrapposizione": 0
+   },
+   {
+    "associato": true,
+    "bersaglio": "in-corso/foglio-delta",
+    "domanda": "quanto e' il budget del progetto Aurora?",
+    "nominata": "progetti/aurora-budget",
+    "scena": 4,
+    "semantico": {
+     "en": "progetti/aurora-budget",
+     "ml": "progetti/aurora-budget"
+    },
+    "sintattico": false,
+    "sintattico_voci": 1,
+    "sovrapposizione": 0
+   },
+   {
+    "associato": true,
+    "bersaglio": "in-corso/foglio-epsilon",
+    "domanda": "chi e' il referente della squadra Alfa?",
+    "nominata": "squadre/alfa-referente",
+    "scena": 5,
+    "semantico": {
+     "en": "squadre/alfa-referente",
+     "ml": "squadre/alfa-referente"
+    },
+    "sintattico": false,
+    "sintattico_voci": 1,
+    "sovrapposizione": 0
+   },
+   {
+    "associato": true,
+    "bersaglio": "in-corso/foglio-zeta",
+    "domanda": "quale sala usa l'ufficio Nord?",
+    "nominata": "uffici/nord-sala",
+    "scena": 6,
+    "semantico": {
+     "en": "uffici/nord-sala",
+     "ml": "uffici/nord-sala"
+    },
+    "sintattico": false,
+    "sintattico_voci": 1,
+    "sovrapposizione": 0
+   },
+   {
+    "associato": true,
+    "bersaglio": "in-corso/foglio-eta",
+    "domanda": "quando arriva la gru del cantiere Est?",
+    "nominata": "cantieri/est-gru",
+    "scena": 7,
+    "semantico": {
+     "en": "cantieri/est-gru",
+     "ml": "cantieri/est-gru"
+    },
+    "sintattico": false,
+    "sintattico_voci": 1,
+    "sovrapposizione": 0
+   },
+   {
+    "associato": true,
+    "bersaglio": "in-corso/foglio-theta",
+    "domanda": "chi firma il contratto dello studio Sud?",
+    "nominata": "studi/sud-firma",
+    "scena": 8,
+    "semantico": {
+     "en": "studi/sud-firma",
+     "ml": "studi/sud-firma"
+    },
+    "sintattico": false,
+    "sintattico_voci": 1,
+    "sovrapposizione": 0
+   },
+   {
+    "associato": true,
+    "bersaglio": "in-corso/foglio-iota",
+    "domanda": "qual e' lo scaffale del magazzino Basso?",
+    "nominata": "magazzini/basso-scaffale",
+    "scena": 9,
+    "semantico": {
+     "en": "magazzini/basso-scaffale",
+     "ml": "magazzini/basso-scaffale"
+    },
+    "sintattico": false,
+    "sintattico_voci": 1,
+    "sovrapposizione": 0
+   },
+   {
+    "associato": true,
+    "bersaglio": "in-corso/foglio-kappa",
+    "domanda": "che turno fa la segreteria Centro?",
+    "nominata": "segreterie/centro-turno",
+    "scena": 10,
+    "semantico": {
+     "en": "segreterie/centro-turno",
+     "ml": "segreterie/centro-turno"
+    },
+    "sintattico": false,
+    "sintattico_voci": 1,
+    "sovrapposizione": 0
+   }
+  ]
+ },
+ "lettori": {
+  "en": "sentence-transformers/all-MiniLM-L6-v2",
+  "ml": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+ },
+ "scene": 10
+}
