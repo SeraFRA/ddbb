@@ -1138,6 +1138,22 @@ def controlla_fase13(testo):
     return problemi, misure
 
 
+def controlla_fase13_modello(testo):
+    """Le tabelle della fase 13 sui tre modelli (500 task): accuratezza,
+    delta accoppiati con p esatto e verdetto H5, conto dei rifiuti.
+
+    Il gate vive in `strumenti/bench/fase13.py` — una fonte sola, sul modello
+    di caching.py — e qui si richiama perche' `verdetti.py controlla` e' la
+    catena che la CI fa girare a ogni push. L'estratto e'
+    `verdetti/fase13.json`, rigenerabile dai run grezzi con
+    `python strumenti/bench/fase13.py estrai`.
+    """
+    if QUI not in sys.path:
+        sys.path.insert(0, QUI)
+    import fase13
+    return fase13.controlla(testo)
+
+
 def controlla_readme(estratto):
     """La riga della faccia: anche il README ha un numero, e paga lo stesso dazio.
 
@@ -1327,6 +1343,12 @@ def controlla():
 
     # --- la fase 13: corpus a 500 task e baseline del prompt caching ---
     altri, contate = controlla_fase13(testo)
+    problemi.extend(altri)
+    misure += contate
+
+    # --- la fase 13 sui tre modelli: le tabelle di BENCHMARK.md ricalcolate
+    # dai bit committati (il gate vive in fase13.py)
+    altri, contate = controlla_fase13_modello(testo)
     problemi.extend(altri)
     misure += contate
 

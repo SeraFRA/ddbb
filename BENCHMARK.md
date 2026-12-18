@@ -501,6 +501,77 @@ apologies is not in ddbb — it is the pack's framing in the bench ("here is a n
 from your own memory" was not tested here and stays a hypothesis) or a published
 apology rate.
 
+### Fase 13 (scala, 500 task)
+
+The phase-12 protocol at four times the size, preregistered before the run
+([`didattica/preregistrazione-fase13.md`](didattica/preregistrazione-fase13.md)):
+**500 tasks** (167 passwords, 167 renewals, 166 contacts) over a **501-entry**
+corpus, the same five arms in the same order, one seed (`20261129`), one
+generation per task, temperature 0, three models. failed_requests = 0 on all
+three models, 2,500 samples each. Every cell below is recomputed from the
+committed extract `strumenti/bench/verdetti/fase13.json` — one right/wrong bit
+and one refusal bit per task per arm — by `python strumenti/bench/fase13.py
+controlla`, which also runs inside `verdetti.py controlla` in CI;
+`fase13.py estrai` rebuilds the extract from the raw runs and `fase13.py
+tabelle` prints these tables from it, so no cell is typed by hand.
+
+| phase 13, 500 tasks, one corpus | 0.5B acc | 0.5B solved | 1.5B acc | 1.5B solved | 3B acc | 3B solved |
+|---|---|---|---|---|---|---|
+| `context-full` — the 501 notes in the prompt | 29.4% | 147/500 | 69.6% | 348/500 | 57.0% | 285/500 |
+| `ddbb` — two verbs, the model asks | 91.0% | 455/500 | 79.8% | 399/500 | 96.8% | 484/500 |
+| `bm25` — Okapi, injected | 71.8% | 359/500 | 98.0% | 490/500 | 98.4% | 492/500 |
+| `fts5` — SQLite, injected | 72.2% | 361/500 | 98.0% | 490/500 | 98.4% | 492/500 |
+| `ddbb-prefill` — the engine injected, no tools | 89.8% | 449/500 | 76.0% | 380/500 | 99.6% | 498/500 |
+
+Paired comparisons on the same 500 questions, exact McNemar p, with the
+preregistered H5 rule attached to every cell (a difference is **real** only at
+≥ 5 points **and** p < 0.05; under the threshold it is published and declared
+*not relevant*). Cell: tasks won by the first arm / tasks won by the second,
+the accuracy difference in points, the p, the H5 verdict.
+
+| phase 13, paired comparisons, 500 tasks | 0.5B | 1.5B | 3B |
+|---|---|---|---|
+| `bm25` vs `ddbb` | 39 / 135, −19.2 pt, p < 1e−10, real | 95 / 4, +18.2 pt, p < 1e−10, real | 16 / 8, +1.6 pt, p = 0.15, not relevant |
+| `fts5` vs `ddbb` | 39 / 133, −18.8 pt, p < 1e−10, real | 95 / 4, +18.2 pt, p < 1e−10, real | 16 / 8, +1.6 pt, p = 0.15, not relevant |
+| `ddbb-prefill` vs `ddbb` | 42 / 48, −1.2 pt, p = 0.60, not relevant | 45 / 64, −3.8 pt, p = 0.08, not relevant | 15 / 1, +2.8 pt, p < 0.001, not relevant |
+| `context-full` vs `ddbb` | 24 / 332, −61.6 pt, p < 1e−10, real | 64 / 115, −10.2 pt, p < 0.001, real | 11 / 210, −39.8 pt, p < 1e−10, real |
+| `ddbb-prefill` vs `bm25` | 110 / 20, +18.0 pt, p < 1e−10, real | 3 / 113, −22.0 pt, p < 1e−10, real | 7 / 1, +1.2 pt, p = 0.07, not relevant |
+
+**The honest line, and it costs us.** At 1.5B **bm25 and fts5 beat `ddbb`**:
++18.2 points, 95 tasks won against 4, p < 1e−10 — and they beat `ddbb-prefill`
+too (3 won against 113). At 0.5B the ranking inverts (the first row of the
+paired table) and at 3B nothing separates anymore (p = 0.15). The lexical
+index is not a strawman here: on this corpus, at this size, with this model,
+it wins, and the table says so.
+
+Refusals, counted with the same declared pattern as phase 12 (`verdetti.py`):
+
+| phase 13, refusals, 500 tasks | 0.5B | 1.5B | 3B |
+|---|---|---|---|
+| `context-full` — the 501 notes in the prompt | 9 | 0 | 23 |
+| `ddbb` — two verbs, the model asks | 1 | 2 | 0 |
+| `bm25` — Okapi, injected | 3 | 2 | 0 |
+| `fts5` — SQLite, injected | 4 | 2 | 0 |
+| `ddbb-prefill` — the engine injected, no tools | 51 | 142 | 25 |
+
+They concentrate on `ddbb-prefill`, and they are a **guardrail, not a
+retrieval failure**: the gold answer was already in the prompt in 51/51 (0.5B),
+142/142 (1.5B) and 25/25 (3B) of those refusals — the model had the right note
+in front of it and apologised anyway, the phase-12 trap at a larger size. Two
+honesty notes, both recomputed by the gate: 2 of the 51 on 0.5B are pattern
+false positives (verbose non-answers that match «cannot provide»), so apologies
+proper are 49; and **H6 is falsified** — the preregistration allowed refusals
+up to 10% of samples on no arm, and `ddbb-prefill` on 1.5B sits at 28.4%
+(10.2% on 0.5B by the declared pattern, 9.8% counting apologies proper).
+
+What scale changed: the full context **collapses** as the corpus grows (the
+`context-full` row above), while every injected arm holds up; the
+function-calling tax of `ddbb` against `ddbb-prefill` is **not relevant**
+anywhere (all three cells under the H5 threshold); and the pack's win over the
+lexical readers at 0.5B becomes a loss at 1.5B and a tie at 3B (the last row of
+the paired table). One corpus, one seed, three small models: the direction
+depends on the model, and the table keeps all three directions in view.
+
 ### `[P13]`: a key the question cannot name
 
 Preregistered on 17 December with the threshold attached: without association the
@@ -675,6 +746,7 @@ make demo_prefetch && ./demo_prefetch
 # the on-model numbers: the benches live in strumenti/bench/
 #   kaggle_fase9.py   the pack, 120 tasks, seed 777
 #   kaggle_fase11.py  five arms against BM25 and FTS5, 48 tasks, one seed
+#   fase13.py         phase 13 (500 tasks, three models): estrai / tabelle / controlla
 #   consumo.py        bytes per solved task, from the recorded messages
 #   ripunteggia.py    the same runs under a date-aware ruler
 ls strumenti/bench/
