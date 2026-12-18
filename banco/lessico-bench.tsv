@@ -1,0 +1,25 @@
+# IL LESSICO DEL BANCO, DICHIARATO (18-12).
+#
+# Il motore non ha piu' una tabella di traduzioni: il ponte dei tipi si deduce
+# dalla forma delle parole (renew / renewal, mail / email). Quello che la forma
+# NON puo' dedurre e' la traduzione, e il banco chiede in italiano contro una
+# memoria di chiavi inglesi. Fino al 18-12 quelle traduzioni erano una costante
+# dentro prefetch.c — il cablaggio sulla fixture, appunto. Ora stanno qui: sono
+# un dato del banco, si vedono, e il server le legge solo se qualcuno gliele
+# dichiara (MOTORE_LESSICO).
+#
+# Formato: "tipo variante" per riga (il tipo e' la parola della CHIAVE). La
+# desinenza fino a tre lettere e' ammessa, quindi "rinnov" copre
+# rinnovo/rinnova/rinnovano. '#' commenta; riga vuota si ignora.
+#
+# Misurato il 18-12 sui venti casi del demo (prove/demo_prefetch.c): senza
+# questo file il pacco trova 14 bersagli su 20, con questo 20 su 20. La
+# differenza sono sei casi, tutti della famiglia dei rinnovi: e' il numero che
+# dice quanto vale la traduzione, e perche' vive fuori dal motore.
+renewal   rinnovo
+renewal   rinnova
+renewal   rinnovano
+renewal   abbonamento
+renewal   scadenza
+email     indirizzo
+email     mail

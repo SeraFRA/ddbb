@@ -274,17 +274,54 @@ size_t prefetch_predici_nudo(const motore_risposta_t chiavi[],
 #define PREFETCH_MARGINE_MIN     0.40  /* quanto la prima stacca la seconda */
 #define PREFETCH_SOGLIA_PREFILL  0.25  /* quota del turno per entrare       */
 
+/* IL LESSICO E' DEL CHIAMANTE (18-12). Il ponte dei tipi nasce DEDOTTO dalla
+ * forma delle parole (renew -> renewal, mail -> email, vedi prefetch.c), e la
+ * casa di una chiave (il primo segmento) e' dedotta dalla forma anche lei.
+ * Quello che NON si deduce e' la TRADUZIONE: che "abbonamento" sia "renewal"
+ * e' una decisione di chi conosce la propria memoria, non una proprieta' del
+ * dato. Per 13 giorni quella decisione e' stata una tabella dentro il motore
+ * (tre famiglie scritte a mano, esattamente quelle del banco: il cablaggio
+ * sulla fixture). Ora vive qui: il chiamante la dichiara, e senza dichiararla
+ * il ponte resta quello dedotto. Misurato sulla fixture dei venti casi del
+ * demo: dedotto 14/20, col lessico del banco 20/20 — la differenza e' la
+ * traduzione, e adesso si conta invece di essere invisibile.
+ *
+ * Un lessico non e' un puntatore globale: lo apre chi lo usa, e lo passa alle
+ * porte qui sotto (NULL = ponte dedotto soltanto). */
+typedef struct prefetch_lessico prefetch_lessico_t;
+
+/* `coppie_max` e' il tetto dichiarato: oltre, aggiungi risponde -1.
+ * NULL = memoria esaurita (il chiamante decide se piangere o vivere). */
+prefetch_lessico_t *prefetch_lessico_apri(size_t coppie_max);
+void prefetch_lessico_chiudi(prefetch_lessico_t *l);
+
+/* `tipo` e' la parola scritta nella CHIAVE, `variante` una grafia che la
+ * traccia puo' usare al suo posto (la desinenza fino a tre lettere e'
+ * ammessa: "rinnov" copre rinnovo/rinnova/rinnovano). L'ordine non conta:
+ * le coppie si provano tutte. 0 = registrata, -1 = piena o argomento vuoto. */
+int prefetch_lessico_aggiungi(prefetch_lessico_t *l, const char *tipo,
+                              const char *variante);
+size_t prefetch_lessico_coppie(const prefetch_lessico_t *l);
+
+/* lo stesso lessico letto da un file: una coppia per riga, "tipo variante"
+ * separate da spazio o tabulazione, '#' commenta, righe vuote ignorate.
+ * NULL = file illeggibile o nessuna coppia valida (e lo dice su stderr: un
+ * lessico che non si carica non deve sembrare un lessico vuoto). */
+prefetch_lessico_t *prefetch_lessico_da_file(const char *percorso);
+
 /* la predizione col segnale relativo [P12]: e' la porta del braccio
  * prefill (e domani dell'hook, quando il pacco entra nel contesto).
  * Stesso cuore, flag girato: non e' un secondo motore [P10]. */
 size_t prefetch_predici_relativo_da_chiavi(const motore_risposta_t chiavi[],
                                            size_t n_chiavi,
+                                           const prefetch_lessico_t *lessico,
                                            const char *traccia, size_t tlen,
                                            prefetch_predizione_t pred[],
                                            size_t max_pred);
 
-size_t prefetch_predici_relativo(motore_t *m, const char *traccia,
-                                 size_t tlen,
+size_t prefetch_predici_relativo(motore_t *m,
+                                 const prefetch_lessico_t *lessico,
+                                 const char *traccia, size_t tlen,
                                  prefetch_predizione_t pred[],
                                  size_t max_pred);
 
@@ -437,6 +474,7 @@ size_t prefetch_assoc_nodi(const prefetch_assoc_t *a);
  * con l'attivazione di [P13] sommata prima della decisione. Senza `a`
  * (NULL) e' esattamente prefetch_predici_relativo. */
 size_t prefetch_predici_associativo(motore_t *m, const prefetch_assoc_t *a,
+                                    const prefetch_lessico_t *lessico,
                                     uint32_t adesso,
                                     const char *traccia, size_t tlen,
                                     prefetch_predizione_t pred[],

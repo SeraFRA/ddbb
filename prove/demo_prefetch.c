@@ -294,6 +294,34 @@ int main(void)
     printf("==== CAPITOLO 12: IL PREFETCHER SPECULATIVO — "
            "la memoria che guarda i pensieri ====\n\n");
 
+    /* IL LESSICO E' DEL BANCO, E SI DICHIARA (18-12). Il motore non ha piu'
+     * una tabella di traduzioni: il ponte dei tipi si deduce dalla forma delle
+     * parole. Quello che il banco non puo' dedurre sono le TRADUZIONI che le
+     * sue domande usano — "abbonamento" per una chiave che dice "renewal".
+     * Fino a ieri erano cablate nel motore (il cablaggio sulla fixture); ora
+     * stanno qui, si vedono, e valgono la loro misura: senza, [K5] fa 14/20;
+     * con, 20/20. Le tre famiglie sono quelle della fixture: password e email
+     * le deduce gia' la forma (password/password, mail dentro email), renewal
+     * no — ed e' esattamente la riga che resta. */
+    prefetch_lessico_t *lessico = prefetch_lessico_apri(16);
+    if (!lessico) {
+        fprintf(stderr, "memoria per il lessico\n");
+        return 1;
+    }
+    static const char *traduzioni[][2] = {
+        {"renewal", "rinnovo"}, {"renewal", "rinnova"},
+        {"renewal", "rinnovano"}, {"renewal", "abbonamento"},
+        {"renewal", "scadenza"}, {"email", "indirizzo"},
+        {"email", "mail"},
+    };
+    for (size_t t = 0; t < sizeof traduzioni / sizeof traduzioni[0]; t++)
+        if (prefetch_lessico_aggiungi(lessico, traduzioni[t][0],
+                                      traduzioni[t][1]) != 0) {
+            fprintf(stderr, "lessico pieno\n");
+            prefetch_lessico_chiudi(lessico);
+            return 1;
+        }
+
     /* il motore del banco: una memoria di lavoro realistica */
     motore_t *m = motore_apri();
     if (!m) {
@@ -1274,7 +1302,8 @@ int main(void)
         int presi = 0;
         double conf_min = 1.0;
         for (int i = 0; i < N_PREFILL; i++) {
-            size_t nn = prefetch_predici_relativo(mp, compiti[i][1],
+            size_t nn = prefetch_predici_relativo(mp, lessico,
+                                         compiti[i][1],
                                          strlen(compiti[i][1]), pred,
                                          PREFETCH_PREDIZIONI_MAX);
             int pos = contiene(pred, nn, compiti[i][0]);
@@ -1299,11 +1328,40 @@ int main(void)
             return 1;
         }
 
+        /* [P1d] la stessa misura col solo ponte dedotto: e' il valore della
+         * traduzione, e si pretende ESATTAMENTE quello — se sale, il lessico
+         * ha smesso di servire; se scende, il motore ha perso altro. */
+        {
+            int senza = 0;
+            for (int i = 0; i < N_PREFILL; i++) {
+                size_t nn = prefetch_predici_relativo(mp, NULL, compiti[i][1],
+                                                      strlen(compiti[i][1]),
+                                                      pred,
+                                                      PREFETCH_PREDIZIONI_MAX);
+                if (contiene(pred, nn, compiti[i][0]) > 0)
+                    senza++;
+            }
+            printf("     [P1d] gli stessi casi col solo ponte dedotto:"
+                   " %d/%d — la differenza (%d) e' la traduzione\n", senza,
+                   N_PREFILL, N_PREFILL - senza);
+            if (senza != N_PREFILL - 6) {
+                fprintf(stderr, "GATE [P1d] ROTTO: col ponte dedotto e senza"
+                                " lessico il banco fa %d/%d, atteso %d: la"
+                                " misura della traduzione e' cambiata e va"
+                                " riscritta, non aggiustata\n", senza,
+                        N_PREFILL, N_PREFILL - 6);
+                motore_chiudi(mp);
+                prefetch_lessico_chiudi(lessico);
+                return 1;
+            }
+        }
+
         printf("[C3] e sui turni che non toccano la memoria? (silenzio)...\n");
         int muti = 0;
         unsigned long iniettati = 0;
         for (int i = 0; i < N_PREFILL; i++) {
-            size_t nn = prefetch_predici_relativo(mp, estranei[i], strlen(estranei[i]),
+            size_t nn = prefetch_predici_relativo(mp, lessico, estranei[i],
+                                                  strlen(estranei[i]),
                                          pred, PREFETCH_PREDIZIONI_MAX);
             unsigned long b = byte_iniettati(pred, nn);
             if (b == 0) {
@@ -1377,7 +1435,7 @@ int main(void)
                      "when does my %s subscription renew?", servizi[i]);
             snprintf(attesa, sizeof attesa, "subscriptions/%s-renewal",
                      servizi[i]);
-            size_t nn = prefetch_predici_relativo(mr, domanda,
+            size_t nn = prefetch_predici_relativo(mr, lessico, domanda,
                                                   strlen(domanda), pred,
                                                   PREFETCH_PREDIZIONI_MAX);
             if (contiene(pred, nn, attesa) > 0)
@@ -1397,7 +1455,7 @@ int main(void)
             motore_chiudi(m);
             return 1;
         }
-        size_t nn = prefetch_predici_relativo(mr, estraneo,
+        size_t nn = prefetch_predici_relativo(mr, lessico, estraneo,
                                               strlen(estraneo), pred,
                                               PREFETCH_PREDIZIONI_MAX);
         unsigned long b = byte_iniettati(pred, nn);
@@ -1412,6 +1470,232 @@ int main(void)
             return 1;
         }
         motore_chiudi(mr);
+    }
+
+    /* ---- [P1c] [P1d] IL PONTE DEDOTTO, E LA TRADUZIONE CHE NON SI DEDUCE --
+     * Il 5 dicembre la famiglia dei rinnovi faceva 0/16 sul banco: "renew"
+     * contro la chiave "renewal" non si incontrava mai, e le grafie erano una
+     * tabella scritta a mano dentro il motore. Dal 18-12 quella tabella non
+     * c'e' piu': il ponte si deduce dalla FORMA (la parola piu' corta, almeno
+     * quattro lettere, vive dentro la piu' lunga). Due gate, perche' il ponte
+     * dedotto chiude una delle due meta' e l'altra va dichiarata:
+     *
+     *   [P1c] il morfologico basta, e si prova DOVE SI VEDE: tre chiavi per
+     *         servizio (password, rinnovo, email), domanda inglese ("when does
+     *         my X subscription renew?") e lessico NULL. Se il ponte non c'e',
+     *         la parola-tipo non si incontra e il pari-merito si porta via il
+     *         pacco: e' il buco del 5 dicembre, e il gate l'ha visto.
+     *   [P1d] la traduzione NON si deduce: i venti casi del banco misurati
+     *         col ponte dedotto e basta fanno 14/20 — sei persi, tutti e sei
+     *         della famiglia dei rinnovi, che il banco chiede in italiano
+     *         ("quando si rinnova l'abbonamento github") contro una chiave che
+     *         dice "renewal". Quella differenza e' il lessico dichiarato qui
+     *         sopra: non un guasto del motore, una decisione del chiamante,
+     *         e adesso ha un numero.
+     */
+    {
+        static const char *servizi[] = { "asana", "netlify", "aws",
+                                         "figma", "notion", "render" };
+        enum { N_SERVIZI = 6 };
+        motore_t *mt = motore_apri();
+        if (!mt) {
+            fprintf(stderr, "memoria\n");
+            prefetch_lessico_chiudi(lessico);
+            motore_chiudi(m);
+            return 1;
+        }
+        for (int i = 0; i < N_SERVIZI; i++) {
+            char k[64];
+            snprintf(k, sizeof k, "secrets/password-%s", servizi[i]);
+            motore_put(mt, k, (uint32_t)strlen(k), "valore-di-prova",
+                       (uint32_t)strlen("valore-di-prova"), 0);
+            snprintf(k, sizeof k, "subscriptions/%s-renewal", servizi[i]);
+            motore_put(mt, k, (uint32_t)strlen(k), "2027-01-02", 10, 0);
+            snprintf(k, sizeof k, "contacts/%s-email", servizi[i]);
+            motore_put(mt, k, (uint32_t)strlen(k), "a@b.example", 11, 0);
+        }
+        printf("[P1c] il ponte dedotto, senza nessun lessico, coi"
+               " pari-merito in casa...\n");
+        int morf = 0;
+        for (int i = 0; i < N_SERVIZI; i++) {
+            char domanda[128], attesa[64];
+            snprintf(domanda, sizeof domanda,
+                     "when does my %s subscription renew?", servizi[i]);
+            snprintf(attesa, sizeof attesa, "subscriptions/%s-renewal",
+                     servizi[i]);
+            size_t nn = prefetch_predici_relativo(mt, NULL, domanda,
+                                                  strlen(domanda), pred,
+                                                  PREFETCH_PREDIZIONI_MAX);
+            if (contiene(pred, nn, attesa) > 0) {
+                morf++;
+            } else {
+                printf("     [P1c] persa: %-28s <- \"%s\"\n", attesa,
+                       domanda);
+            }
+        }
+        printf("     [P1c] renew dentro renewal: %d/%d\n", morf, N_SERVIZI);
+        motore_chiudi(mt);
+        if (morf < N_SERVIZI) {
+            fprintf(stderr, "GATE [P1c] ROTTO: il ponte dedotto trova %d/%d"
+                            " rinnovi: la forma non basta e la tabella non"
+                            " c'e' piu'\n", morf, N_SERVIZI);
+            prefetch_lessico_chiudi(lessico);
+            motore_chiudi(m);
+            return 1;
+        }
+    }
+    /* ---- [K5e] [C3c] I NAMESPACE HELD-OUT — DUE MISURE, NON DUE GATE ----
+     * Il cablaggio sulla fixture non era solo la tabella dei tipi: in
+     * copertura_e_servizio i tre namespace del banco erano esclusi a mano
+     * (secrets, subscriptions, contacts). Ora la casa e' DEDOTTA dalla forma:
+     * il primo segmento di una chiave che ne ha almeno due.
+     *
+     * Qui si misura su namespace che non sono mai entrati in nessuna
+     * taratura (clienti/, progetti/, archivio/, stanza/, officina/), senza
+     * lessico. Il numero va detto per intero, compresa la parte scomoda:
+     *
+     *   - con la casa dedotta il recall e' 10/10, e la domanda che nomina
+     *     SOLO la casa ("cosa c'e' nell'archivio?") resta muta: 0 byte;
+     *   - con la casa contata come tema il recall e' 10/10 **lo stesso**, e la
+     *     domanda sulla casa resta muta lo stesso. L'unica differenza e' la
+     *     confidenza minima fra i presi: 0.779 con la casa saltata, 0.565
+     *     senza. Cioe': la lista scritta a mano rendeva il pacco piu' deciso,
+     *     non piu' giusto.
+     *
+     * Per questo NON sono gate: abbiamo provato a farli mordere (casa come
+     * tema, trattino dentro la parola, copertura a zero) e ognuna di quelle
+     * mutazioni fa mordere un ALTRO gate — [K5], [P1d], [K5c] — prima di
+     * arrivare qui. Un numero che non si e' mai visto rosso non e' un gate:
+     * resta una misura, e il verdetto onesto e' che una delle due accuse di
+     * cablaggio era vera nel codice e quasi vuota nei numeri.
+     */
+    {
+        enum { N_CASE = 10 };
+        static const char *held_ns[N_CASE][2] = {
+            {"clienti/bianchi-codice", "qual e' il codice del cliente bianchi"},
+            {"clienti/galli-sconto", "che sconto ha il cliente galli"},
+            {"progetti/aurora-budget", "quanto e' il budget del progetto aurora"},
+            {"progetti/nord-scadenza", "quando scade il progetto nord"},
+            {"archivio/buste-paghe", "dove sono le buste paga"},
+            {"archivio/contratti-2026", "quanti contratti ci sono nel 2026"},
+            {"stanza/lampada-angolo", "che lampada c'e' nell'angolo"},
+            {"stanza/tavolo-rosso", "di che colore e' il tavolo rosso"},
+            {"officina/trapano-batteria",
+             "la batteria del trapano si carica"},
+            {"officina/compressore-pressione",
+             "a che pressione va il compressore"},
+        };
+        static const char *solo_casa[2] = {
+            "cosa c'e' nell'archivio?",
+            "parlami dei clienti",
+        };
+        motore_t *mn = motore_apri();
+        if (!mn) {
+            fprintf(stderr, "memoria\n");
+            prefetch_lessico_chiudi(lessico);
+            motore_chiudi(m);
+            return 1;
+        }
+        for (int i = 0; i < N_CASE; i++)
+            motore_put(mn, held_ns[i][0], strlen(held_ns[i][0]),
+                       "valore-di-prova", strlen("valore-di-prova"), 0);
+        int presi_ns = 0;
+        for (int i = 0; i < N_CASE; i++) {
+            size_t nn = prefetch_predici_relativo(mn, NULL, held_ns[i][1],
+                                                  strlen(held_ns[i][1]), pred,
+                                                  PREFETCH_PREDIZIONI_MAX);
+            if (contiene(pred, nn, held_ns[i][0]) > 0)
+                presi_ns++;
+            else
+                printf("     [K5e] persa: %-28s <- \"%s\"\n", held_ns[i][0],
+                       held_ns[i][1]);
+        }
+        int muti_casa = 0;
+        unsigned long byte_casa = 0;
+        for (int i = 0; i < 2; i++) {
+            size_t nn = prefetch_predici_relativo(mn, NULL, solo_casa[i],
+                                                  strlen(solo_casa[i]), pred,
+                                                  PREFETCH_PREDIZIONI_MAX);
+            unsigned long b = byte_iniettati(pred, nn);
+            if (b == 0)
+                muti_casa++;
+            else
+                byte_casa += b;
+        }
+        printf("[K5e] namespace mai visti, nessun lessico: recall %d/%d;"
+               " [C3c] la casa non e' un tema: silenzio %d/2, %lu byte\n",
+               presi_ns, N_CASE, muti_casa, byte_casa);
+        motore_chiudi(mn);
+    }
+
+    /* ---- [P1e] IL LESSICO LETTO DA FILE — IL GATE DEL CODICE NUOVO -------
+     * Il 18-12 il lessico e' diventato un file che il CHIAMANTE dichiara
+     * (MOTORE_LESSICO nel server, prefetch_lessico_da_file qui). Un parser e'
+     * codice, e il codice ha i suoi modi di mentire: un file illeggibile che
+     * sembra un lessico vuoto (e allora le traduzioni spariscono in silenzio,
+     * che e' il peggio), una coppia su due letta, il tetto che tronca senza
+     * dirlo. Tre casi, tre esiti attesi, ognuno col suo numero.
+     */
+    {
+        const char *buono = "lessico_buono.txt";
+        const char *rotto = "lessico_rotto.txt";
+        const char *vuoto = "lessico_vuoto.txt";
+        FILE *f = fopen(buono, "w");
+        if (!f) {
+            fprintf(stderr, "file\n");
+            prefetch_lessico_chiudi(lessico);
+            motore_chiudi(m);
+            return 1;
+        }
+        fprintf(f, "# le traduzioni del banco\nrenewal\trinnovo\n"
+                   "\nrenewal abbonamento\nemail mail\n"
+                   "questa-riga-non-ha-la-seconda-parola\n");
+        fclose(f);
+        f = fopen(rotto, "w");
+        if (!f) {
+            fprintf(stderr, "file\n");
+            prefetch_lessico_chiudi(lessico);
+            motore_chiudi(m);
+            return 1;
+        }
+        fprintf(f, "renewal\n");
+        fclose(f);
+        f = fopen(vuoto, "w");
+        if (!f) {
+            fprintf(stderr, "file\n");
+            prefetch_lessico_chiudi(lessico);
+            motore_chiudi(m);
+            return 1;
+        }
+        fprintf(f, "# solo commenti\n\n");
+        fclose(f);
+
+        prefetch_lessico_t *lb = prefetch_lessico_da_file(buono);
+        size_t coppie = prefetch_lessico_coppie(lb);
+        prefetch_lessico_t *lr = prefetch_lessico_da_file(rotto);
+        prefetch_lessico_t *lv = prefetch_lessico_da_file(vuoto);
+        printf("[P1e] lessico da file: buono %zu coppie (3 attese: la riga"
+               " senza variante e il commento si scartano), file con una sola"
+               " parola %s, file di soli commenti %s\n", coppie,
+               lr ? "letto" : "RIFIUTATO", lv ? "letto" : "RIFIUTATO");
+        int esiti = 0;
+        esiti += (coppie == 3);
+        esiti += (lr == NULL);
+        esiti += (lv == NULL);
+        prefetch_lessico_chiudi(lb);
+        prefetch_lessico_chiudi(lr);
+        prefetch_lessico_chiudi(lv);
+        remove(buono);
+        remove(rotto);
+        remove(vuoto);
+        if (esiti != 3) {
+            fprintf(stderr, "GATE [P1e] ROTTO: %d esiti su 3 — un lessico che"
+                            " si carica a meta' o che tace non e' un"
+                            " lessico\n", esiti);
+            prefetch_lessico_chiudi(lessico);
+            motore_chiudi(m);
+            return 1;
+        }
     }
 
     /* ---- [C3b] [K5b] L'INSIEME HELD-OUT ---------------------------
@@ -1467,7 +1751,7 @@ int main(void)
         int hk = 0, hc = 0;
         unsigned long hb = 0;
         for (int i = 0; i < N_HELD; i++) {
-            size_t nn = prefetch_predici_relativo(mh, held[i][1],
+            size_t nn = prefetch_predici_relativo(mh, lessico, held[i][1],
                                                   strlen(held[i][1]), pred,
                                                   PREFETCH_PREDIZIONI_MAX);
             if (contiene(pred, nn, held[i][0]) > 0) {
@@ -1476,7 +1760,7 @@ int main(void)
                 printf("     [K5b] persa: %-28s <- \"%s\"\n", held[i][0],
                        held[i][1]);
             }
-            nn = prefetch_predici_relativo(mh, held_muti[i],
+            nn = prefetch_predici_relativo(mh, lessico, held_muti[i],
                                            strlen(held_muti[i]), pred,
                                            PREFETCH_PREDIZIONI_MAX);
             unsigned long b = byte_iniettati(pred, nn);
@@ -1607,10 +1891,10 @@ int main(void)
         const char *seme = "il valore di slack";
         const char *estranea = "che tempo fa a milano";
 
-        size_t pari_senza = prefetch_predici_relativo(am, pari, strlen(pari),
+        size_t pari_senza = prefetch_predici_relativo(am, lessico, pari, strlen(pari),
                                                       q,
                                                       PREFETCH_PREDIZIONI_MAX);
-        size_t pari_con = prefetch_predici_associativo(am, ag, 100, pari,
+        size_t pari_con = prefetch_predici_associativo(am, ag, lessico, 100, pari,
                                                        strlen(pari), q,
                                                        PREFETCH_PREDIZIONI_MAX);
         if (pari_senza != 0 || pari_con != 0) {
@@ -1620,11 +1904,11 @@ int main(void)
             return 1;
         }
 
-        size_t seme_senza = prefetch_predici_relativo(am, seme, strlen(seme),
+        size_t seme_senza = prefetch_predici_relativo(am, lessico, seme, strlen(seme),
                                                       q,
                                                       PREFETCH_PREDIZIONI_MAX);
         int pos_seme = contiene(q, seme_senza, "contatti/slack-ufficio");
-        size_t seme_vuoto = prefetch_predici_associativo(am, ag, 100, seme,
+        size_t seme_vuoto = prefetch_predici_associativo(am, ag, lessico, 100, seme,
                                                           strlen(seme), q,
                                                           PREFETCH_PREDIZIONI_MAX);
         if (seme_senza != 1 || !pos_seme || seme_vuoto != 1) {
@@ -1649,7 +1933,7 @@ int main(void)
         }
 
         motore_avanza(am, 200);
-        size_t con = prefetch_predici_associativo(am, ag, 200, seme,
+        size_t con = prefetch_predici_associativo(am, ag, lessico, 200, seme,
                                                   strlen(seme), q,
                                                   PREFETCH_PREDIZIONI_MAX);
         int pos_comp = contiene(q, con, "nota/padrone-azzurro");
@@ -1669,7 +1953,7 @@ int main(void)
             return 1;
         }
         /* a byte pari cade il compagno, non il seme */
-        size_t stretto = prefetch_predici_associativo(am, ag, 200, seme,
+        size_t stretto = prefetch_predici_associativo(am, ag, lessico, 200, seme,
                                                        strlen(seme), q, 1);
         if (stretto != 1 || q[0].chiave_len != strlen("contatti/slack-ufficio")
             || memcmp(q[0].chiave, "contatti/slack-ufficio",
@@ -1679,10 +1963,10 @@ int main(void)
             return 1;
         }
 
-        size_t est_senza = prefetch_predici_relativo(am, estranea,
+        size_t est_senza = prefetch_predici_relativo(am, lessico, estranea,
                                                      strlen(estranea), q,
                                                      PREFETCH_PREDIZIONI_MAX);
-        size_t est_con = prefetch_predici_associativo(am, ag, 200, estranea,
+        size_t est_con = prefetch_predici_associativo(am, ag, lessico, 200, estranea,
                                                       strlen(estranea), q,
                                                       PREFETCH_PREDIZIONI_MAX);
         if (est_senza != 0 || est_con != 0) {
@@ -1692,7 +1976,7 @@ int main(void)
             return 1;
         }
 
-        size_t tardi = prefetch_predici_associativo(am, ag, 200 + 512 * 20,
+        size_t tardi = prefetch_predici_associativo(am, ag, lessico, 200 + 512 * 20,
                                                      seme, strlen(seme), q,
                                                      PREFETCH_PREDIZIONI_MAX);
         if (tardi != 1) {

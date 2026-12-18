@@ -195,6 +195,7 @@ static size_t predici_core(const motore_risposta_t chiavi[],
                            size_t tlen, prefetch_predizione_t pred[],
                            size_t max_pred, double soglia, int pesa,
                            int relativo,
+                           const prefetch_lessico_t *lessico,
                            const prefetch_assoc_t *assoc, uint32_t adesso);
 
 /* [P12] la porta del PREFILL: stesso cuore, decisione relativa al turno.
@@ -202,16 +203,18 @@ static size_t predici_core(const motore_risposta_t chiavi[],
  * serve costa poco, qui il pacco scrive NEL CONTESTO. */
 size_t prefetch_predici_relativo_da_chiavi(const motore_risposta_t chiavi[],
                                            size_t n_chiavi,
+                                           const prefetch_lessico_t *lessico,
                                            const char *traccia, size_t tlen,
                                            prefetch_predizione_t pred[],
                                            size_t max_pred)
 {
-    return predici_core(chiavi, n_chiavi, traccia, tlen,
-                        pred, max_pred, PREFETCH_SOGLIA_PREFILL, 1, 1, NULL, 0);
+    return predici_core(chiavi, n_chiavi, traccia, tlen, pred, max_pred,
+                        PREFETCH_SOGLIA_PREFILL, 1, 1, lessico, NULL, 0);
 }
 
-size_t prefetch_predici_relativo(motore_t *m, const char *traccia,
-                                 size_t tlen,
+size_t prefetch_predici_relativo(motore_t *m,
+                                 const prefetch_lessico_t *lessico,
+                                 const char *traccia, size_t tlen,
                                  prefetch_predizione_t pred[],
                                  size_t max_pred)
 {
@@ -229,8 +232,9 @@ size_t prefetch_predici_relativo(motore_t *m, const char *traccia,
         return 0;
     size_t n_chiavi = motore_intervallo(m, "", 0, "\xff\xff\xff\xff",
                                         4, totali, chiavi, NULL, NULL);
-    size_t n = prefetch_predici_relativo_da_chiavi(chiavi, n_chiavi, traccia,
-                                                   tlen, pred, max_pred);
+    size_t n = prefetch_predici_relativo_da_chiavi(chiavi, n_chiavi, lessico,
+                                                   traccia, tlen, pred,
+                                                   max_pred);
     free(chiavi);
     return n;
 }
@@ -261,67 +265,236 @@ static int stesso_token(const char *a, const char *b, size_t n)
     return 1;
 }
 
-/* [P1] IL PONTE DEI TIPI, dichiarato (4-12). Le nostre chiavi sono in
- * inglese (subscriptions/github-renewal) e le domande no ("quando si
- * rinnova l'abbonamento github"): la parola che DISCRIMINA — il tipo —
- * non si incontra mai. Misurato senza ponte: la famiglia renewal perde
- * 6 casi su 6, mentre password ed email passano. Non e' un lessico e non
- * si impara: sono TRE tipi con le loro grafie, scritti qui perche' il
- * ponte e' una decisione, e come tale si legge. */
-#define PONTE_VARIANTI 10   /* le grafie dichiarate per tipo, NULL compreso */
+/* [P1] IL PONTE, DEDOTTO, E IL LESSICO DEL CHIAMANTE (18-12).
+ *
+ * Fino al 18-12 qui c'era una tabella scritta a mano — tre famiglie
+ * (password, renewal, email) con le loro grafie — e la tabella era il
+ * cablaggio sulla fixture: conteneva esattamente i tre tipi del banco, e
+ * sotto, in copertura_e_servizio, erano esclusi a mano esattamente i tre
+ * namespace del banco. Un lettore esterno che guardava quei numeri stava
+ * guardando il banco, non la memoria.
+ *
+ * Due cose si DEDUCONO dalla forma del dato, e stanno qui:
+ *
+ *   1. LA VARIANTE MORFOLOGICA. renew / renewal / renews / renewed, mail /
+ *      email, password / password: la parola piu' corta (>= PREFETCH_PONTE_MIN
+ *      lettere) vive dentro la piu' lunga. E' il caso che il 5 dicembre aveva
+ *      fatto 0/16 sul banco ("renew" contro la chiave "renewal" non si
+ *      incontrava mai): con questa sola regola, e ZERO tabelle, il gate
+ *      [K5c] passa 6/6.
+ *
+ *   2. LA CASA. Il primo segmento di una chiave che ne ha almeno due e' il
+ *      namespace: dice DOVE la voce abita, non di che cosa parla. Dedotto
+ *      dalla forma, non da un elenco: secrets/, subscriptions/, contacts/
+ *      (la fixture) e in-corso/, nota/, clienti/ (la memoria vera) valgono
+ *      uguale, e un namespace nuovo non va aggiunto a niente.
+ *
+ * Quello che NON si deduce e' la TRADUZIONE: che "abbonamento" sia
+ * "renewal" e' una decisione di chi conosce la propria memoria, non una
+ * proprieta' del dato. Per questo vive fuori: e' il lessico del chiamante
+ * (prefetch_lessico_*) e senza di lui il ponte resta quello dedotto.
+ * Misurato sulla fixture del demo il 18-12: ponte dedotto 14/20, con il
+ * lessico dichiarato dal banco 20/20. La differenza e' la traduzione — sei
+ * casi su venti — e adesso e' un numero che si legge, non una tabella che
+ * nessuno vedeva. */
+#define PREFETCH_PONTE_MIN      4
+#define PREFETCH_LESSICO_PAROLA 32
+/* il tetto del lessico letto da file: oltre e' una tabella, e una tabella non
+ * e' un lessico del chiamante. 512 coppie x 64 byte = 32 KB. */
+#define PREFETCH_LESSICO_MAX    512
 
-static const char *PONTE_TIPI[][PONTE_VARIANTI] = {
-    {"password", NULL},
-    /* le grafie INGLESI sono entrate il 5 dicembre: il ponte era nato per le
-     * domande in italiano, e il banco chiede in inglese ("when does my asana
-     * subscription renew?"). Misurato sui 48 task della fase 7: la famiglia
-     * dei rinnovi faceva 0/16 col pacco VUOTO — la parola che discrimina
-     * ("renew" contro la chiave "renewal") non si incontrava mai. */
-    {"renewal", "renew", "renews", "renewed", "rinnovo", "rinnova",
-     "rinnovano", "abbonamento", "scadenza", NULL},
-    {"email", "indirizzo", "mail", NULL},
+struct prefetch_lessico {
+    size_t n, cap;
+    struct prefetch_coppia {
+        char tipo[PREFETCH_LESSICO_PAROLA];
+        char variante[PREFETCH_LESSICO_PAROLA];
+    } *coppie;
 };
 
-/* la parola della chiave compare nella traccia, o compare una sua
- * variante dichiarata (solo per i tipi: una password resta una password) */
-static int parola_presente(const char *parola, size_t n,
-                           const size_t *tin, const size_t *tfi,
-                           size_t n_tok, const char *traccia)
+prefetch_lessico_t *prefetch_lessico_apri(size_t coppie_max)
 {
-    for (size_t t = 0; t < n_tok; t++)
-        if (tfi[t] - tin[t] == n
-            && stesso_token(traccia + tin[t], parola, n))
-            return 1;
-    for (size_t v = 0; v < sizeof PONTE_TIPI / sizeof PONTE_TIPI[0]; v++) {
-        if (strlen(PONTE_TIPI[v][0]) != n
-            || !stesso_token(parola, PONTE_TIPI[v][0], n))
+    if (coppie_max == 0)
+        return NULL;
+    prefetch_lessico_t *l = calloc(1, sizeof *l);
+    if (!l)
+        return NULL;
+    l->coppie = calloc(coppie_max, sizeof *l->coppie);
+    if (!l->coppie) {
+        free(l);
+        return NULL;
+    }
+    l->cap = coppie_max;
+    return l;
+}
+
+void prefetch_lessico_chiudi(prefetch_lessico_t *l)
+{
+    if (!l)
+        return;
+    free(l->coppie);
+    free(l);
+}
+
+int prefetch_lessico_aggiungi(prefetch_lessico_t *l, const char *tipo,
+                              const char *variante)
+{
+    if (!l || !tipo || !variante || !*tipo || !*variante)
+        return -1;
+    size_t tt = strlen(tipo), vt = strlen(variante);
+    if (tt >= PREFETCH_LESSICO_PAROLA || vt >= PREFETCH_LESSICO_PAROLA)
+        return -1;                      /* limite dichiarato            */
+    if (l->n == l->cap)
+        return -1;                      /* tetto dichiarato             */
+    for (size_t i = 0; i < l->n; i++)   /* la stessa coppia due volte  */
+        if (!strcmp(l->coppie[i].tipo, tipo)   /* non e' un secondo ponte */
+            && !strcmp(l->coppie[i].variante, variante))
+            return 0;
+    memcpy(l->coppie[l->n].tipo, tipo, tt + 1);
+    memcpy(l->coppie[l->n].variante, variante, vt + 1);
+    l->n++;
+    return 0;
+}
+
+size_t prefetch_lessico_coppie(const prefetch_lessico_t *l)
+{
+    return l ? l->n : 0;
+}
+
+prefetch_lessico_t *prefetch_lessico_da_file(const char *percorso)
+{
+    if (!percorso || !*percorso)
+        return NULL;
+    FILE *f = fopen(percorso, "r");
+    if (!f) {
+        fprintf(stderr, "prefetch: lessico illeggibile: %s\n", percorso);
+        return NULL;
+    }
+    prefetch_lessico_t *l = prefetch_lessico_apri(PREFETCH_LESSICO_MAX);
+    if (!l) {
+        fclose(f);
+        return NULL;
+    }
+    char riga[2 * PREFETCH_LESSICO_PAROLA + 8];
+    size_t lette = 0, scartate = 0;
+    while (fgets(riga, (int)sizeof riga, f)) {
+        /* i due token si leggono LARDI e li giudica il tetto: troncare a 31
+         * lettere faceva passare un tipo da 36 come una coppia valida (tipo
+         * troncato + troncone), ed e' il caso che il gate [P1e] ha trovato. */
+        char tipo[64], variante[64];
+        char *inizio_riga = riga;
+        while (*inizio_riga == ' ' || *inizio_riga == '\t')
+            inizio_riga++;
+        if (*inizio_riga == '#' || *inizio_riga == '\n'
+            || *inizio_riga == '\r' || *inizio_riga == 0)
             continue;
-        for (size_t k = 1; k < PONTE_VARIANTI && PONTE_TIPI[v][k]; k++) {
-            size_t vl = strlen(PONTE_TIPI[v][k]);
-            for (size_t t = 0; t < n_tok; t++) {
-                size_t tl = tfi[t] - tin[t];
-                /* la variante esatta, o con la desinenza ("rinnov" + a/o/ano) */
-                if (tl >= vl && tl <= vl + 3
-                    && stesso_token(traccia + tin[t], PONTE_TIPI[v][k], vl))
-                    return 1;
-            }
+        /* due token e NIENTE ALTRO: una riga con un terzo pezzo e' ambigua
+         * (un tipo piu' lungo del limite si spezza in due e sembra una
+         * coppia), e un lessico ambiguo si scarta invece di indovinare. Il
+         * caso e' stato trovato dal gate [P1e] del demo, non dal ragionamento:
+         * un tipo da 36 lettere veniva letto come tipo+troncone. */
+        char avanzo[2];
+        if (sscanf(inizio_riga, "%63s %63s %1s", tipo, variante, avanzo) != 2) {
+            scartate++;
+            continue;
+        }
+        if (prefetch_lessico_aggiungi(l, tipo, variante) != 0)
+            scartate++;
+        else
+            lette++;
+    }
+    fclose(f);
+    if (lette == 0) {
+        fprintf(stderr, "prefetch: lessico vuoto: %s (%zu righe scartate)\n",
+                percorso, scartate);
+        prefetch_lessico_chiudi(l);
+        return NULL;
+    }
+    if (scartate)
+        fprintf(stderr, "prefetch: lessico %s: %zu coppie, %zu righe "
+                        "scartate\n", percorso, lette, scartate);
+    return l;
+}
+
+/* la variante morfologica: la piu' corta delle due (>= PREFETCH_PONTE_MIN
+ * lettere) vive dentro la piu' lunga. renew dentro renewal, mail dentro
+ * email, password uguale a se stessa. Non e' un lessico: e' la forma. */
+static int ponte_dedotto(const char *a, size_t na, const char *b, size_t nb)
+{
+    const char *corto = a, *lungo = b;
+    size_t nc = na, nl = nb;
+    if (nc > nl) {
+        corto = b;
+        lungo = a;
+        nc = nb;
+        nl = na;
+    }
+    if (nc < PREFETCH_PONTE_MIN)
+        return 0;
+    for (size_t i = 0; i + nc <= nl; i++)
+        if (stesso_token(lungo + i, corto, nc))
+            return 1;
+    return 0;
+}
+
+/* la variante DICHIARATA dal chiamante per questa parola della chiave: la
+ * desinenza fino a tre lettere e' ammessa, come nella vecchia tabella
+ * ("rinnov" copre rinnovo/rinnova/rinnovano). */
+static int variante_dichiarata(const prefetch_lessico_t *l,
+                               const char *parola, size_t n,
+                               const size_t *tin, const size_t *tfi,
+                               size_t n_tok, const char *traccia)
+{
+    if (!l)
+        return 0;
+    for (size_t c = 0; c < l->n; c++) {
+        size_t tipo_len = strlen(l->coppie[c].tipo);
+        if (tipo_len != n || !stesso_token(parola, l->coppie[c].tipo, n))
+            continue;
+        size_t vl = strlen(l->coppie[c].variante);
+        for (size_t t = 0; t < n_tok; t++) {
+            size_t tl = tfi[t] - tin[t];
+            if (tl >= vl && tl <= vl + 3
+                && stesso_token(traccia + tin[t], l->coppie[c].variante, vl))
+                return 1;
         }
     }
     return 0;
 }
 
-/* [P1] la feature che mancava: quante parole "utili" della chiave (il
- * namespace e' la casa, non il tema) la traccia NOMINA, e se il servizio
- * (l'ultima parola) e' fra quelle. Costo: O(parole_chiave x token). */
+/* la parola della chiave compare nella traccia, o per forma (morfologia), o
+ * per la variante che il chiamante ha dichiarato: tre strade in ordine, la
+ * piu' stretta prima e la piu' larga per ultima. */
+static int parola_presente(const char *parola, size_t n,
+                           const size_t *tin, const size_t *tfi,
+                           size_t n_tok, const char *traccia,
+                           const prefetch_lessico_t *lessico)
+{
+    for (size_t t = 0; t < n_tok; t++)
+        if (tfi[t] - tin[t] == n
+            && stesso_token(traccia + tin[t], parola, n))
+            return 1;
+    for (size_t t = 0; t < n_tok; t++)
+        if (ponte_dedotto(parola, n, traccia + tin[t], tfi[t] - tin[t]))
+            return 1;
+    return variante_dichiarata(lessico, parola, n, tin, tfi, n_tok, traccia);
+}
+
+/* [P1] la feature che mancava: quante parole "utili" della chiave la traccia
+ * NOMINA, e se il servizio (l'ultima parola utile) e' fra quelle. La casa —
+ * il primo segmento di una chiave a due o piu' segmenti — non e' un tema e
+ * non si conta: e' dedotta dalla forma, non da un elenco. Costo: O(parole x
+ * token), nessuna allocazione. */
 static double copertura_e_servizio(const char *k, size_t kl,
                                    const size_t *tin, const size_t *tfi,
                                    size_t n_tok, const char *traccia,
+                                   const prefetch_lessico_t *lessico,
                                    double *servizio)
 {
     size_t utili = 0, presi = 0;
     const char *ultima = NULL;
     size_t ultima_len = 0;
     size_t i = 0;
+    int prima = 1;
     while (i < kl) {
         while (i < kl && !alnum_ascii((unsigned char)k[i]))
             i++;
@@ -332,19 +505,22 @@ static double copertura_e_servizio(const char *k, size_t kl,
         if (n == 0)
             break;
         const char *parola = k + inizio;
+        /* `i < kl` dopo la parola vuol dire che un separatore la segue: la
+         * chiave ha almeno un altro segmento, quindi questo e' la casa */
+        int casa = prima && i < kl;
+        prima = 0;
+        if (casa)
+            continue;
         ultima = parola;
         ultima_len = n;
-        if ((n == 7 && !strncmp(parola, "secrets", 7))
-            || (n == 13 && !strncmp(parola, "subscriptions", 13))
-            || (n == 8 && !strncmp(parola, "contacts", 8)))
-            continue;                   /* il namespace non e' un tema   */
         utili++;
-        if (parola_presente(parola, n, tin, tfi, n_tok, traccia))
+        if (parola_presente(parola, n, tin, tfi, n_tok, traccia, lessico))
             presi++;
     }
     *servizio = 0.0;
     if (ultima_len
-        && parola_presente(ultima, ultima_len, tin, tfi, n_tok, traccia))
+        && parola_presente(ultima, ultima_len, tin, tfi, n_tok, traccia,
+                           lessico))
         *servizio = 1.0;
     return utili ? (double)presi / (double)utili : 0.0;
 }
@@ -385,6 +561,7 @@ static size_t predici_core(const motore_risposta_t chiavi[],
                            prefetch_predizione_t pred[], size_t max_pred,
                            double soglia,
                            int pesa, int relativo,
+                           const prefetch_lessico_t *lessico,
                            const prefetch_assoc_t *assoc, uint32_t adesso);
 
 size_t prefetch_predici_da_chiavi(const motore_risposta_t chiavi[],
@@ -394,7 +571,7 @@ size_t prefetch_predici_da_chiavi(const motore_risposta_t chiavi[],
                                   size_t max_pred)
 {
     return predici_core(chiavi, n_chiavi, traccia, tlen,
-                        pred, max_pred, PREFETCH_SOGLIA, 1, 0, NULL, 0);
+                        pred, max_pred, PREFETCH_SOGLIA, 1, 0, NULL, NULL, 0);
 }
 
 size_t prefetch_predici_da_chiavi_soglia(const motore_risposta_t chiavi[],
@@ -405,7 +582,7 @@ size_t prefetch_predici_da_chiavi_soglia(const motore_risposta_t chiavi[],
                                          double soglia)
 {
     return predici_core(chiavi, n_chiavi, traccia, tlen,
-                        pred, max_pred, soglia, 1, 0, NULL, 0);
+                        pred, max_pred, soglia, 1, 0, NULL, NULL, 0);
 }
 
 size_t prefetch_predici_nudo(const motore_risposta_t chiavi[],
@@ -415,7 +592,7 @@ size_t prefetch_predici_nudo(const motore_risposta_t chiavi[],
                              size_t max_pred)
 {
     return predici_core(chiavi, n_chiavi, traccia, tlen,
-                        pred, max_pred, PREFETCH_SOGLIA, 0, 0, NULL, 0);
+                        pred, max_pred, PREFETCH_SOGLIA, 0, 0, NULL, NULL, 0);
 }
 
 /* il cuore [P10]: UNA sola similarita' — il flag `pesa` decide se i
@@ -426,6 +603,7 @@ static size_t predici_core(const motore_risposta_t chiavi[],
                            prefetch_predizione_t pred[],
                            size_t max_pred,
                            double soglia, int pesa, int relativo,
+                           const prefetch_lessico_t *lessico,
                            const prefetch_assoc_t *assoc, uint32_t adesso)
 {
     if (!chiavi || n_chiavi == 0 || !traccia || !pred || max_pred == 0)
@@ -582,7 +760,7 @@ static size_t predici_core(const motore_risposta_t chiavi[],
         /* [P1] esteso: le due componenti che mancavano, poi il punteggio */
         double serv = 0.0;
         double cop = copertura_e_servizio(k, kl, tin, tfi, n_tok, traccia,
-                                          &serv);
+                                          lessico, &serv);
         double punto = PREFETCH_PESO_JACCARD * migliore
                      + PREFETCH_PESO_COPERTURA * cop
                      + PREFETCH_PESO_SERVIZIO * serv;
@@ -1561,6 +1739,7 @@ static void associa_vicini(const motore_risposta_t chiavi[], size_t n_chiavi,
 }
 
 size_t prefetch_predici_associativo(motore_t *m, const prefetch_assoc_t *a,
+                                    const prefetch_lessico_t *lessico,
                                     uint32_t adesso,
                                     const char *traccia, size_t tlen,
                                     prefetch_predizione_t pred[],
@@ -1581,7 +1760,7 @@ size_t prefetch_predici_associativo(motore_t *m, const prefetch_assoc_t *a,
     size_t n_chiavi = motore_intervallo(m, "", 0, "\xff\xff\xff\xff",
                                         4, totali, chiavi, NULL, NULL);
     size_t n = predici_core(chiavi, n_chiavi, traccia, tlen, pred, max_pred,
-                            PREFETCH_SOGLIA_PREFILL, 1, 1, a, adesso);
+                            PREFETCH_SOGLIA_PREFILL, 1, 1, lessico, a, adesso);
     free(chiavi);
     return n;
 }

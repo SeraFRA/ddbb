@@ -641,6 +641,13 @@ struct mcp {
      * delimita il CHIAMANTE (un prefill = un turno nuovo), perche' il
      * server non sa quando un pensiero finisce e non lo deve indovinare. */
     prefetch_assoc_t *assoc;
+    /* IL LESSICO E' DEL CHIAMANTE (18-12): il ponte dei tipi si deduce dalla
+     * forma delle parole, la TRADUZIONE no. Il motore non ne ha una propria;
+     * il server la legge — se e solo se qualcuno la dichiara — da
+     * MOTORE_LESSICO, un file di coppie "tipo variante". Senza la variabile
+     * il campo resta NULL e il pacco usa il ponte dedotto: e' il default del
+     * prodotto, e il banco che vuole le traduzioni se le dichiara. */
+    prefetch_lessico_t *lessico;
     char              turno[PREFETCH_ASSOC_TURNO_MAX][PREFETCH_ASSOC_CHIAVE];
     size_t            n_turno;
 
@@ -1079,7 +1086,15 @@ mcp_t *mcp_apri(const char *percorso_db, uint32_t adesso, size_t *scartate)
     if (!s->assoc)
         fprintf(stderr, "[mcp] grafo delle associazioni assente (memoria?):"
                         " il prefill resta sintattico — dichiarato, non"
-                        " taciuto" "\n");
+                        " taciuto\n");
+    /* il lessico: solo se il chiamante lo dichiara. Un file illeggibile NON
+     * e' un lessico vuoto, e lo dice prefetch_lessico_da_file su stderr. */
+    const char *lessico_da = getenv("MOTORE_LESSICO");
+    if (lessico_da && *lessico_da) {
+        s->lessico = prefetch_lessico_da_file(lessico_da);
+        fprintf(stderr, "[mcp] lessico del chiamante: %s (%zu coppie)\n",
+                lessico_da, prefetch_lessico_coppie(s->lessico));
+    }
     return s;
 }
 
@@ -1090,6 +1105,7 @@ void mcp_chiudi(mcp_t *s)
     custode_lascia(s);          /* il padrone restituisce prima di andarsene [I11] */
     wal_chiudi(s->wal);
     prefetch_assoc_chiudi(s->assoc);     /* [P13] il grafo se ne va con lui */
+    prefetch_lessico_chiudi(s->lessico); /* il lessico e' del chiamante    */
     prefetch_parcheggio_chiudi(s->pf);
     motore_chiudi(s->mo);
     /* [S3] e la sua tabella, per la stessa porta di ogni altra morte */
@@ -2324,7 +2340,7 @@ static int tool_prefill(mcp_t *s, const jval_t *arg, jbuf_t *out)
     /* la decisione e' del prefetcher [P12]: il layer non ha una soglia
      * propria, e non ne vuole una — due soglie sarebbero due bug */
     prefetch_predizione_t pred[PREFETCH_PREDIZIONI_MAX];
-    size_t n = prefetch_predici_associativo(s->mo, s->assoc,
+    size_t n = prefetch_predici_associativo(s->mo, s->assoc, s->lessico,
                                             motore_adesso(s->mo),
                                             traccia, tl, pred,
                                             PREFETCH_PREDIZIONI_MAX);

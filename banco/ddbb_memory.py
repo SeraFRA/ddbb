@@ -300,6 +300,15 @@ class FiloMcp:
     def __init__(self, binario: str, modo: str = "deterministico"):
         env = dict(os.environ)
         env["MOTORE_MCP_MODO"] = modo
+        # IL LESSICO E' DEL CHIAMANTE: le traduzioni che servono a QUESTO banco
+        # (domande in italiano contro chiavi in inglese) vivono in un file del
+        # banco, non nel motore. Il prodotto, senza la variabile, usa il ponte
+        # dedotto; il banco senza il file misurerebbe 14/20 invece di 20/20 e
+        # non riprodurrebbe il pacco che ha prodotto le tabelle pubblicate.
+        lessico = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                               "lessico-bench.tsv")
+        if os.path.isfile(lessico):
+            env["MOTORE_LESSICO"] = lessico
         # Lo stderr del server va su un FILE, non su un tubo: un tubo che
         # nessuno legge si riempie a 64 KiB e a quel punto il figlio si
         # blocca DENTRO una write, senza un errore che lo dica (trappola
