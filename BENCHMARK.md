@@ -524,6 +524,36 @@ ties were verified before the run (`strumenti/bench/prova-assoc.py`, leak 0/10).
 That is enough to say the mechanism works as written; it is not enough to claim a
 magnitude.
 
+**And the two predictions the Kaggle run did not measure.** `[P13]`b (at equal
+bytes we do not lose, and under a tight budget the *companion* is what falls) and
+`[P13]`c (after twenty half-lives the pack is the one without a graph) need a
+clock you can move and a budget you can bind — so they run on a laptop, with the
+same weights through ollama (Q4 instead of the run's fp16) and the real server on
+the wire. `strumenti/bench/p13bc.py`; the mode is `deterministic` because
+`advance` — the only verb that moves the clock — is not served in `small`.
+
+| `[P13]` b and c, 10 scenes, local Q4 models | 1.5B answers | 3B answers | bytes/task | entries/task |
+|---|---|---|---|---|
+| `S` — no graph, no budget | 0/10 | 0/10 | 99 | 1.00 |
+| `SB` — no graph, budget 160 B | 0/10 | 0/10 | 99 | 1.00 |
+| `AB` — graph, budget 160 B | 0/10 | 0/10 | 99 | 1.00 |
+| `AL` — graph, no budget | 9/10 | 9/10 | 198 | 2.00 |
+| `AD` — graph, then +10,240 ticks | 0/10 | 0/10 | 99 | 1.00 |
+
+The budget is **calibrated, not chosen**: the smallest one (5-byte steps) at which
+the no-graph pack carries one whole entry — 160 bytes, because the budget counts
+serialised JSON, not the `byte` field a reader sees. With that budget the seed
+stays whole in 10/10 scenes and the companion falls in 10/10, on both models: the
+ordering `[P13]` promised, visible on the wire. `AB` equals `SB` to the answer, so
+the association costs nothing when the budget binds. `AL` is the Kaggle arm and
+the reason the feature exists: 0/10 → 9/10 for 99 more bytes, on CPU. `AD` is
+`[P13]`c: after 10,240 ticks its pack is **byte-identical** to `S` in 10/10
+scenes, and the answers fall back with it (0/10).
+
+Read the two caveats out loud: these models are Q4 on a laptop (Kaggle recorded
+8/10 for the same arm in fp16, so the 9/10 here is a quantisation difference and
+not an improvement), and the fixture is still ten synthetic scenes.
+
 Reproduce every cell of these three tables from the committed extracts, no GPU
 and no model: `python strumenti/bench/verdetti.py controlla`.
 

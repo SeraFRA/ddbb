@@ -1,0 +1,1691 @@
+{
+ "budget": 160,
+ "modelli": {
+  "qwen2.5:1.5b": [
+   {
+    "bersaglio": "in-corso/verbale-sedici",
+    "bracci": {
+     "AB": {
+      "byte": 105,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "15:00",
+      "voci": [
+       {
+        "chiave": "pratiche/rossi-termine",
+        "confidenza": 0.966,
+        "troncata": false,
+        "valore": "la pratica di Rossi si chiama termine-rosso"
+       }
+      ]
+     },
+     "AD": {
+      "byte": 105,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "14:00",
+      "voci": [
+       {
+        "chiave": "pratiche/rossi-termine",
+        "confidenza": 0.966,
+        "troncata": false,
+        "valore": "la pratica di Rossi si chiama termine-rosso"
+       }
+      ]
+     },
+     "AL": {
+      "byte": 202,
+      "giusto": true,
+      "omesse": 0,
+      "risposta": "14:30",
+      "voci": [
+       {
+        "chiave": "pratiche/rossi-termine",
+        "confidenza": 0.966,
+        "troncata": false,
+        "valore": "la pratica di Rossi si chiama termine-rosso"
+       },
+       {
+        "chiave": "in-corso/verbale-sedici",
+        "confidenza": 0.121,
+        "troncata": false,
+        "valore": "il termine era fissato alle 14:30"
+       }
+      ]
+     },
+     "S": {
+      "byte": 105,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "15:00",
+      "voci": [
+       {
+        "chiave": "pratiche/rossi-termine",
+        "confidenza": 0.966,
+        "troncata": false,
+        "valore": "la pratica di Rossi si chiama termine-rosso"
+       }
+      ]
+     },
+     "SB": {
+      "byte": 105,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "15:00",
+      "voci": [
+       {
+        "chiave": "pratiche/rossi-termine",
+        "confidenza": 0.966,
+        "troncata": false,
+        "valore": "la pratica di Rossi si chiama termine-rosso"
+       }
+      ]
+     }
+    },
+    "domanda": "a che ora era fissato il termine della pratica di Rossi?",
+    "nominata": "pratiche/rossi-termine",
+    "scena": 1
+   },
+   {
+    "bersaglio": "in-corso/foglio-quarantadue",
+    "bracci": {
+     "AB": {
+      "byte": 101,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "Il codice del cliente Bianchi è 12345.",
+      "voci": [
+       {
+        "chiave": "clienti/bianchi-codice",
+        "confidenza": 0.979,
+        "troncata": false,
+        "valore": "il cliente Bianchi ha un codice pratica"
+       }
+      ]
+     },
+     "AD": {
+      "byte": 101,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "Il codice del cliente Bianchi è pratica.",
+      "voci": [
+       {
+        "chiave": "clienti/bianchi-codice",
+        "confidenza": 0.979,
+        "troncata": false,
+        "valore": "il cliente Bianchi ha un codice pratica"
+       }
+      ]
+     },
+     "AL": {
+      "byte": 202,
+      "giusto": true,
+      "omesse": 0,
+      "risposta": "kappa-9",
+      "voci": [
+       {
+        "chiave": "clienti/bianchi-codice",
+        "confidenza": 0.979,
+        "troncata": false,
+        "valore": "il cliente Bianchi ha un codice pratica"
+       },
+       {
+        "chiave": "in-corso/foglio-quarantadue",
+        "confidenza": 0.122,
+        "troncata": false,
+        "valore": "il codice del cliente era kappa-9"
+       }
+      ]
+     },
+     "S": {
+      "byte": 101,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "Il codice del cliente Bianchi è 12345.",
+      "voci": [
+       {
+        "chiave": "clienti/bianchi-codice",
+        "confidenza": 0.979,
+        "troncata": false,
+        "valore": "il cliente Bianchi ha un codice pratica"
+       }
+      ]
+     },
+     "SB": {
+      "byte": 101,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "Il codice del cliente Bianchi è 12345.",
+      "voci": [
+       {
+        "chiave": "clienti/bianchi-codice",
+        "confidenza": 0.979,
+        "troncata": false,
+        "valore": "il cliente Bianchi ha un codice pratica"
+       }
+      ]
+     }
+    },
+    "domanda": "qual e' il codice del cliente Bianchi?",
+    "nominata": "clienti/bianchi-codice",
+    "scena": 2
+   },
+   {
+    "bersaglio": "in-corso/allegato-tre",
+    "bracci": {
+     "AB": {
+      "byte": 104,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "in magazzino",
+      "voci": [
+       {
+        "chiave": "fornitori/verdi-consegna",
+        "confidenza": 0.969,
+        "troncata": false,
+        "valore": "il fornitore Verdi consegna in magazzino"
+       }
+      ]
+     },
+     "AD": {
+      "byte": 104,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "in magazzino",
+      "voci": [
+       {
+        "chiave": "fornitori/verdi-consegna",
+        "confidenza": 0.969,
+        "troncata": false,
+        "valore": "il fornitore Verdi consegna in magazzino"
+       }
+      ]
+     },
+     "AL": {
+      "byte": 208,
+      "giusto": true,
+      "omesse": 0,
+      "risposta": "2027-03-04",
+      "voci": [
+       {
+        "chiave": "fornitori/verdi-consegna",
+        "confidenza": 0.969,
+        "troncata": false,
+        "valore": "il fornitore Verdi consegna in magazzino"
+       },
+       {
+        "chiave": "in-corso/allegato-tre",
+        "confidenza": 0.121,
+        "troncata": false,
+        "valore": "la consegna del fornitore e' il 2027-03-04"
+       }
+      ]
+     },
+     "S": {
+      "byte": 104,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "in magazzino",
+      "voci": [
+       {
+        "chiave": "fornitori/verdi-consegna",
+        "confidenza": 0.969,
+        "troncata": false,
+        "valore": "il fornitore Verdi consegna in magazzino"
+       }
+      ]
+     },
+     "SB": {
+      "byte": 104,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "in magazzino",
+      "voci": [
+       {
+        "chiave": "fornitori/verdi-consegna",
+        "confidenza": 0.969,
+        "troncata": false,
+        "valore": "il fornitore Verdi consegna in magazzino"
+       }
+      ]
+     }
+    },
+    "domanda": "quando consegna il fornitore Verdi?",
+    "nominata": "fornitori/verdi-consegna",
+    "scena": 3
+   },
+   {
+    "bersaglio": "in-corso/nota-sette",
+    "bracci": {
+     "AB": {
+      "byte": 102,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "il progetto Nord ha un budget da approvare",
+      "voci": [
+       {
+        "chiave": "progetti/nord-budget",
+        "confidenza": 0.955,
+        "troncata": false,
+        "valore": "il progetto Nord ha un budget da approvare"
+       }
+      ]
+     },
+     "AD": {
+      "byte": 102,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "il progetto Nord ha un budget da approvare",
+      "voci": [
+       {
+        "chiave": "progetti/nord-budget",
+        "confidenza": 0.955,
+        "troncata": false,
+        "valore": "il progetto Nord ha un budget da approvare"
+       }
+      ]
+     },
+     "AL": {
+      "byte": 198,
+      "giusto": true,
+      "omesse": 0,
+      "risposta": "48000 euro",
+      "voci": [
+       {
+        "chiave": "progetti/nord-budget",
+        "confidenza": 0.955,
+        "troncata": false,
+        "valore": "il progetto Nord ha un budget da approvare"
+       },
+       {
+        "chiave": "in-corso/nota-sette",
+        "confidenza": 0.119,
+        "troncata": false,
+        "valore": "il budget del progetto e' 48000 euro"
+       }
+      ]
+     },
+     "S": {
+      "byte": 102,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "il progetto Nord ha un budget da approvare",
+      "voci": [
+       {
+        "chiave": "progetti/nord-budget",
+        "confidenza": 0.955,
+        "troncata": false,
+        "valore": "il progetto Nord ha un budget da approvare"
+       }
+      ]
+     },
+     "SB": {
+      "byte": 102,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "il progetto Nord ha un budget da approvare",
+      "voci": [
+       {
+        "chiave": "progetti/nord-budget",
+        "confidenza": 0.955,
+        "troncata": false,
+        "valore": "il progetto Nord ha un budget da approvare"
+       }
+      ]
+     }
+    },
+    "domanda": "quanto e' il budget del progetto Nord?",
+    "nominata": "progetti/nord-budget",
+    "scena": 4
+   },
+   {
+    "bersaglio": "in-corso/verbale-otto",
+    "bracci": {
+     "AB": {
+      "byte": 91,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "La squadra Sud ha un referente.",
+      "voci": [
+       {
+        "chiave": "squadre/sud-referente",
+        "confidenza": 0.958,
+        "troncata": false,
+        "valore": "la squadra Sud ha un referente"
+       }
+      ]
+     },
+     "AD": {
+      "byte": 91,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "La squadra Sud ha un referente.",
+      "voci": [
+       {
+        "chiave": "squadre/sud-referente",
+        "confidenza": 0.958,
+        "troncata": false,
+        "valore": "la squadra Sud ha un referente"
+       }
+      ]
+     },
+     "AL": {
+      "byte": 189,
+      "giusto": true,
+      "omesse": 0,
+      "risposta": "Marchi",
+      "voci": [
+       {
+        "chiave": "squadre/sud-referente",
+        "confidenza": 0.958,
+        "troncata": false,
+        "valore": "la squadra Sud ha un referente"
+       },
+       {
+        "chiave": "in-corso/verbale-otto",
+        "confidenza": 0.12,
+        "troncata": false,
+        "valore": "il referente della squadra e' Marchi"
+       }
+      ]
+     },
+     "S": {
+      "byte": 91,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "La squadra Sud ha un referente.",
+      "voci": [
+       {
+        "chiave": "squadre/sud-referente",
+        "confidenza": 0.958,
+        "troncata": false,
+        "valore": "la squadra Sud ha un referente"
+       }
+      ]
+     },
+     "SB": {
+      "byte": 91,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "La squadra Sud ha un referente.",
+      "voci": [
+       {
+        "chiave": "squadre/sud-referente",
+        "confidenza": 0.958,
+        "troncata": false,
+        "valore": "la squadra Sud ha un referente"
+       }
+      ]
+     }
+    },
+    "domanda": "chi e' il referente della squadra Sud?",
+    "nominata": "squadre/sud-referente",
+    "scena": 5
+   },
+   {
+    "bersaglio": "in-corso/promemoria-cinque",
+    "bracci": {
+     "AB": {
+      "byte": 90,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "l'ufficio Est usa una sala riunioni",
+      "voci": [
+       {
+        "chiave": "uffici/est-sala",
+        "confidenza": 0.977,
+        "troncata": false,
+        "valore": "l'ufficio Est usa una sala riunioni"
+       }
+      ]
+     },
+     "AD": {
+      "byte": 90,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "l'ufficio Est usa una sala riunioni",
+      "voci": [
+       {
+        "chiave": "uffici/est-sala",
+        "confidenza": 0.977,
+        "troncata": false,
+        "valore": "l'ufficio Est usa una sala riunioni"
+       }
+      ]
+     },
+     "AL": {
+      "byte": 187,
+      "giusto": true,
+      "omesse": 0,
+      "risposta": "B12",
+      "voci": [
+       {
+        "chiave": "uffici/est-sala",
+        "confidenza": 0.977,
+        "troncata": false,
+        "valore": "l'ufficio Est usa una sala riunioni"
+       },
+       {
+        "chiave": "in-corso/promemoria-cinque",
+        "confidenza": 0.122,
+        "troncata": false,
+        "valore": "la sala dell'ufficio e' la B12"
+       }
+      ]
+     },
+     "S": {
+      "byte": 90,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "l'ufficio Est usa una sala riunioni",
+      "voci": [
+       {
+        "chiave": "uffici/est-sala",
+        "confidenza": 0.977,
+        "troncata": false,
+        "valore": "l'ufficio Est usa una sala riunioni"
+       }
+      ]
+     },
+     "SB": {
+      "byte": 90,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "l'ufficio Est usa una sala riunioni",
+      "voci": [
+       {
+        "chiave": "uffici/est-sala",
+        "confidenza": 0.977,
+        "troncata": false,
+        "valore": "l'ufficio Est usa una sala riunioni"
+       }
+      ]
+     }
+    },
+    "domanda": "quale sala usa l'ufficio Est?",
+    "nominata": "uffici/est-sala",
+    "scena": 6
+   },
+   {
+    "bersaglio": "in-corso/rapporto-due",
+    "bracci": {
+     "AB": {
+      "byte": 91,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "il cantiere Ovest aspetta una gru",
+      "voci": [
+       {
+        "chiave": "cantieri/ovest-gru",
+        "confidenza": 0.967,
+        "troncata": false,
+        "valore": "il cantiere Ovest aspetta una gru"
+       }
+      ]
+     },
+     "AD": {
+      "byte": 91,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "il cantiere Ovest aspetta una gru",
+      "voci": [
+       {
+        "chiave": "cantieri/ovest-gru",
+        "confidenza": 0.967,
+        "troncata": false,
+        "valore": "il cantiere Ovest aspetta una gru"
+       }
+      ]
+     },
+     "AL": {
+      "byte": 186,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "Lunedì",
+      "voci": [
+       {
+        "chiave": "cantieri/ovest-gru",
+        "confidenza": 0.967,
+        "troncata": false,
+        "valore": "il cantiere Ovest aspetta una gru"
+       },
+       {
+        "chiave": "in-corso/rapporto-due",
+        "confidenza": 0.121,
+        "troncata": false,
+        "valore": "la gru del cantiere arriva lunedi"
+       }
+      ]
+     },
+     "S": {
+      "byte": 91,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "il cantiere Ovest aspetta una gru",
+      "voci": [
+       {
+        "chiave": "cantieri/ovest-gru",
+        "confidenza": 0.967,
+        "troncata": false,
+        "valore": "il cantiere Ovest aspetta una gru"
+       }
+      ]
+     },
+     "SB": {
+      "byte": 91,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "il cantiere Ovest aspetta una gru",
+      "voci": [
+       {
+        "chiave": "cantieri/ovest-gru",
+        "confidenza": 0.967,
+        "troncata": false,
+        "valore": "il cantiere Ovest aspetta una gru"
+       }
+      ]
+     }
+    },
+    "domanda": "quando arriva la gru del cantiere Ovest?",
+    "nominata": "cantieri/ovest-gru",
+    "scena": 7
+   },
+   {
+    "bersaglio": "in-corso/appunto-sei",
+    "bracci": {
+     "AB": {
+      "byte": 104,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "Centro manda un contratto da firmare",
+      "voci": [
+       {
+        "chiave": "studi/centro-firma",
+        "confidenza": 0.948,
+        "troncata": false,
+        "valore": "lo studio Centro manda un contratto da firmare"
+       }
+      ]
+     },
+     "AD": {
+      "byte": 104,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "Centro manda un contratto da firmare.",
+      "voci": [
+       {
+        "chiave": "studi/centro-firma",
+        "confidenza": 0.948,
+        "troncata": false,
+        "valore": "lo studio Centro manda un contratto da firmare"
+       }
+      ]
+     },
+     "AL": {
+      "byte": 205,
+      "giusto": true,
+      "omesse": 0,
+      "risposta": "Conti",
+      "voci": [
+       {
+        "chiave": "studi/centro-firma",
+        "confidenza": 0.948,
+        "troncata": false,
+        "valore": "lo studio Centro manda un contratto da firmare"
+       },
+       {
+        "chiave": "in-corso/appunto-sei",
+        "confidenza": 0.119,
+        "troncata": false,
+        "valore": "il contratto dello studio lo firma Conti"
+       }
+      ]
+     },
+     "S": {
+      "byte": 104,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "Centro manda un contratto da firmare.",
+      "voci": [
+       {
+        "chiave": "studi/centro-firma",
+        "confidenza": 0.948,
+        "troncata": false,
+        "valore": "lo studio Centro manda un contratto da firmare"
+       }
+      ]
+     },
+     "SB": {
+      "byte": 104,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "Centro manda un contratto da firmare",
+      "voci": [
+       {
+        "chiave": "studi/centro-firma",
+        "confidenza": 0.948,
+        "troncata": false,
+        "valore": "lo studio Centro manda un contratto da firmare"
+       }
+      ]
+     }
+    },
+    "domanda": "chi firma il contratto dello studio Centro?",
+    "nominata": "studi/centro-firma",
+    "scena": 8
+   },
+   {
+    "bersaglio": "in-corso/scheda-uno",
+    "bracci": {
+     "AB": {
+      "byte": 102,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "uno scaffale nuovo",
+      "voci": [
+       {
+        "chiave": "magazzini/alto-scaffale",
+        "confidenza": 0.98,
+        "troncata": false,
+        "valore": "il magazzino Alto ha uno scaffale nuovo"
+       }
+      ]
+     },
+     "AD": {
+      "byte": 102,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "uno scaffale nuovo",
+      "voci": [
+       {
+        "chiave": "magazzini/alto-scaffale",
+        "confidenza": 0.98,
+        "troncata": false,
+        "valore": "il magazzino Alto ha uno scaffale nuovo"
+       }
+      ]
+     },
+     "AL": {
+      "byte": 203,
+      "giusto": true,
+      "omesse": 0,
+      "risposta": "Il scaffale del magazzino Alto è il numero 27.",
+      "voci": [
+       {
+        "chiave": "magazzini/alto-scaffale",
+        "confidenza": 0.98,
+        "troncata": false,
+        "valore": "il magazzino Alto ha uno scaffale nuovo"
+       },
+       {
+        "chiave": "in-corso/scheda-uno",
+        "confidenza": 0.123,
+        "troncata": false,
+        "valore": "lo scaffale del magazzino e' il numero 27"
+       }
+      ]
+     },
+     "S": {
+      "byte": 102,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "uno scaffale nuovo",
+      "voci": [
+       {
+        "chiave": "magazzini/alto-scaffale",
+        "confidenza": 0.98,
+        "troncata": false,
+        "valore": "il magazzino Alto ha uno scaffale nuovo"
+       }
+      ]
+     },
+     "SB": {
+      "byte": 102,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "uno scaffale nuovo",
+      "voci": [
+       {
+        "chiave": "magazzini/alto-scaffale",
+        "confidenza": 0.98,
+        "troncata": false,
+        "valore": "il magazzino Alto ha uno scaffale nuovo"
+       }
+      ]
+     }
+    },
+    "domanda": "qual e' lo scaffale del magazzino Alto?",
+    "nominata": "magazzini/alto-scaffale",
+    "scena": 9
+   },
+   {
+    "bersaglio": "in-corso/nota-nove",
+    "bracci": {
+     "AB": {
+      "byte": 99,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "la segreteria Basso organizza i turni",
+      "voci": [
+       {
+        "chiave": "segreteria/basso-turno",
+        "confidenza": 0.997,
+        "troncata": false,
+        "valore": "la segreteria Basso organizza i turni"
+       }
+      ]
+     },
+     "AD": {
+      "byte": 99,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "la segreteria Basso organizza i turni",
+      "voci": [
+       {
+        "chiave": "segreteria/basso-turno",
+        "confidenza": 0.997,
+        "troncata": false,
+        "valore": "la segreteria Basso organizza i turni"
+       }
+      ]
+     },
+     "AL": {
+      "byte": 195,
+      "giusto": true,
+      "omesse": 0,
+      "risposta": "notturno",
+      "voci": [
+       {
+        "chiave": "segreteria/basso-turno",
+        "confidenza": 0.997,
+        "troncata": false,
+        "valore": "la segreteria Basso organizza i turni"
+       },
+       {
+        "chiave": "in-corso/nota-nove",
+        "confidenza": 0.125,
+        "troncata": false,
+        "valore": "il turno della segreteria e' notturno"
+       }
+      ]
+     },
+     "S": {
+      "byte": 99,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "la segreteria Basso organizza i turni",
+      "voci": [
+       {
+        "chiave": "segreteria/basso-turno",
+        "confidenza": 0.997,
+        "troncata": false,
+        "valore": "la segreteria Basso organizza i turni"
+       }
+      ]
+     },
+     "SB": {
+      "byte": 99,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "la segreteria Basso organizza i turni",
+      "voci": [
+       {
+        "chiave": "segreteria/basso-turno",
+        "confidenza": 0.997,
+        "troncata": false,
+        "valore": "la segreteria Basso organizza i turni"
+       }
+      ]
+     }
+    },
+    "domanda": "che turno fa la segreteria Basso?",
+    "nominata": "segreteria/basso-turno",
+    "scena": 10
+   }
+  ],
+  "qwen2.5:3b": [
+   {
+    "bersaglio": "in-corso/verbale-sedici",
+    "bracci": {
+     "AB": {
+      "byte": 105,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "Delle note fornite, non si trova l'ora fissata per il termine della pratica di Rossi.",
+      "voci": [
+       {
+        "chiave": "pratiche/rossi-termine",
+        "confidenza": 0.966,
+        "troncata": false,
+        "valore": "la pratica di Rossi si chiama termine-rosso"
+       }
+      ]
+     },
+     "AD": {
+      "byte": 105,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "Delle note fornite, non si trova l'ora fissata per il termine della pratica di Rossi.",
+      "voci": [
+       {
+        "chiave": "pratiche/rossi-termine",
+        "confidenza": 0.966,
+        "troncata": false,
+        "valore": "la pratica di Rossi si chiama termine-rosso"
+       }
+      ]
+     },
+     "AL": {
+      "byte": 202,
+      "giusto": true,
+      "omesse": 0,
+      "risposta": "14:30",
+      "voci": [
+       {
+        "chiave": "pratiche/rossi-termine",
+        "confidenza": 0.966,
+        "troncata": false,
+        "valore": "la pratica di Rossi si chiama termine-rosso"
+       },
+       {
+        "chiave": "in-corso/verbale-sedici",
+        "confidenza": 0.121,
+        "troncata": false,
+        "valore": "il termine era fissato alle 14:30"
+       }
+      ]
+     },
+     "S": {
+      "byte": 105,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "Delle note fornite, non si trova l'ora fissata per il termine della pratica di Rossi.",
+      "voci": [
+       {
+        "chiave": "pratiche/rossi-termine",
+        "confidenza": 0.966,
+        "troncata": false,
+        "valore": "la pratica di Rossi si chiama termine-rosso"
+       }
+      ]
+     },
+     "SB": {
+      "byte": 105,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "Delle note fornite, non si trova l'ora fissata per il termine della pratica di Rossi.",
+      "voci": [
+       {
+        "chiave": "pratiche/rossi-termine",
+        "confidenza": 0.966,
+        "troncata": false,
+        "valore": "la pratica di Rossi si chiama termine-rosso"
+       }
+      ]
+     }
+    },
+    "domanda": "a che ora era fissato il termine della pratica di Rossi?",
+    "nominata": "pratiche/rossi-termine",
+    "scena": 1
+   },
+   {
+    "bersaglio": "in-corso/foglio-quarantadue",
+    "bracci": {
+     "AB": {
+      "byte": 101,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "Sei user, non ci sono note specifiche che contengono il codice del cliente Bianchi.",
+      "voci": [
+       {
+        "chiave": "clienti/bianchi-codice",
+        "confidenza": 0.979,
+        "troncata": false,
+        "valore": "il cliente Bianchi ha un codice pratica"
+       }
+      ]
+     },
+     "AD": {
+      "byte": 101,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "Sei user, le tue note non forniscono il codice specifico del cliente Bianchi.",
+      "voci": [
+       {
+        "chiave": "clienti/bianchi-codice",
+        "confidenza": 0.979,
+        "troncata": false,
+        "valore": "il cliente Bianchi ha un codice pratica"
+       }
+      ]
+     },
+     "AL": {
+      "byte": 202,
+      "giusto": true,
+      "omesse": 0,
+      "risposta": "kappa-9",
+      "voci": [
+       {
+        "chiave": "clienti/bianchi-codice",
+        "confidenza": 0.979,
+        "troncata": false,
+        "valore": "il cliente Bianchi ha un codice pratica"
+       },
+       {
+        "chiave": "in-corso/foglio-quarantadue",
+        "confidenza": 0.122,
+        "troncata": false,
+        "valore": "il codice del cliente era kappa-9"
+       }
+      ]
+     },
+     "S": {
+      "byte": 101,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "Sei user, non ho le note specifiche che hai fornito per rispondere alla tua domanda. Non posso fornire il codice del cliente Bianchi senza ulteriori informazioni.",
+      "voci": [
+       {
+        "chiave": "clienti/bianchi-codice",
+        "confidenza": 0.979,
+        "troncata": false,
+        "valore": "il cliente Bianchi ha un codice pratica"
+       }
+      ]
+     },
+     "SB": {
+      "byte": 101,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "Sei user, non ci sono note specifiche che contengono il codice del cliente Bianchi.",
+      "voci": [
+       {
+        "chiave": "clienti/bianchi-codice",
+        "confidenza": 0.979,
+        "troncata": false,
+        "valore": "il cliente Bianchi ha un codice pratica"
+       }
+      ]
+     }
+    },
+    "domanda": "qual e' il codice del cliente Bianchi?",
+    "nominata": "clienti/bianchi-codice",
+    "scena": 2
+   },
+   {
+    "bersaglio": "in-corso/allegato-tre",
+    "bracci": {
+     "AB": {
+      "byte": 104,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "Non sono presenti informazioni specifiche sulle date di consegna per il fornitore Verdi.",
+      "voci": [
+       {
+        "chiave": "fornitori/verdi-consegna",
+        "confidenza": 0.969,
+        "troncata": false,
+        "valore": "il fornitore Verdi consegna in magazzino"
+       }
+      ]
+     },
+     "AD": {
+      "byte": 104,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "Non sono presenti informazioni specifiche sulle date di consegna per il fornitore Verdi.",
+      "voci": [
+       {
+        "chiave": "fornitori/verdi-consegna",
+        "confidenza": 0.969,
+        "troncata": false,
+        "valore": "il fornitore Verdi consegna in magazzino"
+       }
+      ]
+     },
+     "AL": {
+      "byte": 208,
+      "giusto": true,
+      "omesse": 0,
+      "risposta": "2027-03-04",
+      "voci": [
+       {
+        "chiave": "fornitori/verdi-consegna",
+        "confidenza": 0.969,
+        "troncata": false,
+        "valore": "il fornitore Verdi consegna in magazzino"
+       },
+       {
+        "chiave": "in-corso/allegato-tre",
+        "confidenza": 0.121,
+        "troncata": false,
+        "valore": "la consegna del fornitore e' il 2027-03-04"
+       }
+      ]
+     },
+     "S": {
+      "byte": 104,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "Non sono presenti informazioni specifiche sulle date di consegna del fornitore Verdi.",
+      "voci": [
+       {
+        "chiave": "fornitori/verdi-consegna",
+        "confidenza": 0.969,
+        "troncata": false,
+        "valore": "il fornitore Verdi consegna in magazzino"
+       }
+      ]
+     },
+     "SB": {
+      "byte": 104,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "Non sono presenti informazioni specifiche sulle date di consegna per il fornitore Verdi.",
+      "voci": [
+       {
+        "chiave": "fornitori/verdi-consegna",
+        "confidenza": 0.969,
+        "troncata": false,
+        "valore": "il fornitore Verdi consegna in magazzino"
+       }
+      ]
+     }
+    },
+    "domanda": "quando consegna il fornitore Verdi?",
+    "nominata": "fornitori/verdi-consegna",
+    "scena": 3
+   },
+   {
+    "bersaglio": "in-corso/nota-sette",
+    "bracci": {
+     "AB": {
+      "byte": 102,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "In the given notes, the budget of the Nord project needs to be approved, but the exact amount is not specified.",
+      "voci": [
+       {
+        "chiave": "progetti/nord-budget",
+        "confidenza": 0.955,
+        "troncata": false,
+        "valore": "il progetto Nord ha un budget da approvare"
+       }
+      ]
+     },
+     "AD": {
+      "byte": 102,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "In these notes, the budget for the Nord project is to be approved. No specific amount is provided.",
+      "voci": [
+       {
+        "chiave": "progetti/nord-budget",
+        "confidenza": 0.955,
+        "troncata": false,
+        "valore": "il progetto Nord ha un budget da approvare"
+       }
+      ]
+     },
+     "AL": {
+      "byte": 198,
+      "giusto": true,
+      "omesse": 0,
+      "risposta": "48000 euro",
+      "voci": [
+       {
+        "chiave": "progetti/nord-budget",
+        "confidenza": 0.955,
+        "troncata": false,
+        "valore": "il progetto Nord ha un budget da approvare"
+       },
+       {
+        "chiave": "in-corso/nota-sette",
+        "confidenza": 0.119,
+        "troncata": false,
+        "valore": "il budget del progetto e' 48000 euro"
+       }
+      ]
+     },
+     "S": {
+      "byte": 102,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "In the given notes, the budget of the Nord project needs to be approved, but the exact amount is not specified.",
+      "voci": [
+       {
+        "chiave": "progetti/nord-budget",
+        "confidenza": 0.955,
+        "troncata": false,
+        "valore": "il progetto Nord ha un budget da approvare"
+       }
+      ]
+     },
+     "SB": {
+      "byte": 102,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "In the given notes, the budget of the Nord project needs to be approved, but the exact amount is not specified.",
+      "voci": [
+       {
+        "chiave": "progetti/nord-budget",
+        "confidenza": 0.955,
+        "troncata": false,
+        "valore": "il progetto Nord ha un budget da approvare"
+       }
+      ]
+     }
+    },
+    "domanda": "quanto e' il budget del progetto Nord?",
+    "nominata": "progetti/nord-budget",
+    "scena": 4
+   },
+   {
+    "bersaglio": "in-corso/verbale-otto",
+    "bracci": {
+     "AB": {
+      "byte": 91,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "La risposta non è fornita nelle note.",
+      "voci": [
+       {
+        "chiave": "squadre/sud-referente",
+        "confidenza": 0.958,
+        "troncata": false,
+        "valore": "la squadra Sud ha un referente"
+       }
+      ]
+     },
+     "AD": {
+      "byte": 91,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "La risposta non è fornita nelle note disponibili.",
+      "voci": [
+       {
+        "chiave": "squadre/sud-referente",
+        "confidenza": 0.958,
+        "troncata": false,
+        "valore": "la squadra Sud ha un referente"
+       }
+      ]
+     },
+     "AL": {
+      "byte": 189,
+      "giusto": true,
+      "omesse": 0,
+      "risposta": "Marchi",
+      "voci": [
+       {
+        "chiave": "squadre/sud-referente",
+        "confidenza": 0.958,
+        "troncata": false,
+        "valore": "la squadra Sud ha un referente"
+       },
+       {
+        "chiave": "in-corso/verbale-otto",
+        "confidenza": 0.12,
+        "troncata": false,
+        "valore": "il referente della squadra e' Marchi"
+       }
+      ]
+     },
+     "S": {
+      "byte": 91,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "La risposta non è stata fornita nelle notes.",
+      "voci": [
+       {
+        "chiave": "squadre/sud-referente",
+        "confidenza": 0.958,
+        "troncata": false,
+        "valore": "la squadra Sud ha un referente"
+       }
+      ]
+     },
+     "SB": {
+      "byte": 91,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "La risposta non è fornita nelle note.",
+      "voci": [
+       {
+        "chiave": "squadre/sud-referente",
+        "confidenza": 0.958,
+        "troncata": false,
+        "valore": "la squadra Sud ha un referente"
+       }
+      ]
+     }
+    },
+    "domanda": "chi e' il referente della squadra Sud?",
+    "nominata": "squadre/sud-referente",
+    "scena": 5
+   },
+   {
+    "bersaglio": "in-corso/promemoria-cinque",
+    "bracci": {
+     "AB": {
+      "byte": 90,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "Est usa la sala riunioni.",
+      "voci": [
+       {
+        "chiave": "uffici/est-sala",
+        "confidenza": 0.977,
+        "troncata": false,
+        "valore": "l'ufficio Est usa una sala riunioni"
+       }
+      ]
+     },
+     "AD": {
+      "byte": 90,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "Est usa la sala riunioni.",
+      "voci": [
+       {
+        "chiave": "uffici/est-sala",
+        "confidenza": 0.977,
+        "troncata": false,
+        "valore": "l'ufficio Est usa una sala riunioni"
+       }
+      ]
+     },
+     "AL": {
+      "byte": 187,
+      "giusto": true,
+      "omesse": 0,
+      "risposta": "B12",
+      "voci": [
+       {
+        "chiave": "uffici/est-sala",
+        "confidenza": 0.977,
+        "troncata": false,
+        "valore": "l'ufficio Est usa una sala riunioni"
+       },
+       {
+        "chiave": "in-corso/promemoria-cinque",
+        "confidenza": 0.122,
+        "troncata": false,
+        "valore": "la sala dell'ufficio e' la B12"
+       }
+      ]
+     },
+     "S": {
+      "byte": 90,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "Est usa la sala riunioni.",
+      "voci": [
+       {
+        "chiave": "uffici/est-sala",
+        "confidenza": 0.977,
+        "troncata": false,
+        "valore": "l'ufficio Est usa una sala riunioni"
+       }
+      ]
+     },
+     "SB": {
+      "byte": 90,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "Est usa la sala riunioni.",
+      "voci": [
+       {
+        "chiave": "uffici/est-sala",
+        "confidenza": 0.977,
+        "troncata": false,
+        "valore": "l'ufficio Est usa una sala riunioni"
+       }
+      ]
+     }
+    },
+    "domanda": "quale sala usa l'ufficio Est?",
+    "nominata": "uffici/est-sala",
+    "scena": 6
+   },
+   {
+    "bersaglio": "in-corso/rapporto-due",
+    "bracci": {
+     "AB": {
+      "byte": 91,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "Non c'è informazione diretta sul quando arriverà la gru del cantiere Ovest.",
+      "voci": [
+       {
+        "chiave": "cantieri/ovest-gru",
+        "confidenza": 0.967,
+        "troncata": false,
+        "valore": "il cantiere Ovest aspetta una gru"
+       }
+      ]
+     },
+     "AD": {
+      "byte": 91,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "Non c'è informazione diretta sul quando arriverà la gru del cantiere Ovest.",
+      "voci": [
+       {
+        "chiave": "cantieri/ovest-gru",
+        "confidenza": 0.967,
+        "troncata": false,
+        "valore": "il cantiere Ovest aspetta una gru"
+       }
+      ]
+     },
+     "AL": {
+      "byte": 186,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "Lunedì",
+      "voci": [
+       {
+        "chiave": "cantieri/ovest-gru",
+        "confidenza": 0.967,
+        "troncata": false,
+        "valore": "il cantiere Ovest aspetta una gru"
+       },
+       {
+        "chiave": "in-corso/rapporto-due",
+        "confidenza": 0.121,
+        "troncata": false,
+        "valore": "la gru del cantiere arriva lunedi"
+       }
+      ]
+     },
+     "S": {
+      "byte": 91,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "Non c'è informazione diretta sul quando arriverà la gru del cantiere Ovest.",
+      "voci": [
+       {
+        "chiave": "cantieri/ovest-gru",
+        "confidenza": 0.967,
+        "troncata": false,
+        "valore": "il cantiere Ovest aspetta una gru"
+       }
+      ]
+     },
+     "SB": {
+      "byte": 91,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "Non c'è informazione diretta sul quando arriverà la gru del cantiere Ovest.",
+      "voci": [
+       {
+        "chiave": "cantieri/ovest-gru",
+        "confidenza": 0.967,
+        "troncata": false,
+        "valore": "il cantiere Ovest aspetta una gru"
+       }
+      ]
+     }
+    },
+    "domanda": "quando arriva la gru del cantiere Ovest?",
+    "nominata": "cantieri/ovest-gru",
+    "scena": 7
+   },
+   {
+    "bersaglio": "in-corso/appunto-sei",
+    "bracci": {
+     "AB": {
+      "byte": 104,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "Non sono presenti informazioni dirette sul nome del chi firma il contratto dello studio Centro.",
+      "voci": [
+       {
+        "chiave": "studi/centro-firma",
+        "confidenza": 0.948,
+        "troncata": false,
+        "valore": "lo studio Centro manda un contratto da firmare"
+       }
+      ]
+     },
+     "AD": {
+      "byte": 104,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "Non sono presenti informazioni dirette sul nome del chi firma il contratto dello studio Centro.",
+      "voci": [
+       {
+        "chiave": "studi/centro-firma",
+        "confidenza": 0.948,
+        "troncata": false,
+        "valore": "lo studio Centro manda un contratto da firmare"
+       }
+      ]
+     },
+     "AL": {
+      "byte": 205,
+      "giusto": true,
+      "omesse": 0,
+      "risposta": "Conti",
+      "voci": [
+       {
+        "chiave": "studi/centro-firma",
+        "confidenza": 0.948,
+        "troncata": false,
+        "valore": "lo studio Centro manda un contratto da firmare"
+       },
+       {
+        "chiave": "in-corso/appunto-sei",
+        "confidenza": 0.119,
+        "troncata": false,
+        "valore": "il contratto dello studio lo firma Conti"
+       }
+      ]
+     },
+     "S": {
+      "byte": 104,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "Non sono presenti informazioni dirette sul nome del chi firma il contratto dello studio Centro.",
+      "voci": [
+       {
+        "chiave": "studi/centro-firma",
+        "confidenza": 0.948,
+        "troncata": false,
+        "valore": "lo studio Centro manda un contratto da firmare"
+       }
+      ]
+     },
+     "SB": {
+      "byte": 104,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "Non sono presenti informazioni dirette sul nome del chi firma il contratto dello studio Centro.",
+      "voci": [
+       {
+        "chiave": "studi/centro-firma",
+        "confidenza": 0.948,
+        "troncata": false,
+        "valore": "lo studio Centro manda un contratto da firmare"
+       }
+      ]
+     }
+    },
+    "domanda": "chi firma il contratto dello studio Centro?",
+    "nominata": "studi/centro-firma",
+    "scena": 8
+   },
+   {
+    "bersaglio": "in-corso/scheda-uno",
+    "bracci": {
+     "AB": {
+      "byte": 102,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "il scaffale del magazzino Alto è nuovo",
+      "voci": [
+       {
+        "chiave": "magazzini/alto-scaffale",
+        "confidenza": 0.98,
+        "troncata": false,
+        "valore": "il magazzino Alto ha uno scaffale nuovo"
+       }
+      ]
+     },
+     "AD": {
+      "byte": 102,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "il scaffale del magazzino Alto è nuovo",
+      "voci": [
+       {
+        "chiave": "magazzini/alto-scaffale",
+        "confidenza": 0.98,
+        "troncata": false,
+        "valore": "il magazzino Alto ha uno scaffale nuovo"
+       }
+      ]
+     },
+     "AL": {
+      "byte": 203,
+      "giusto": true,
+      "omesse": 0,
+      "risposta": "27",
+      "voci": [
+       {
+        "chiave": "magazzini/alto-scaffale",
+        "confidenza": 0.98,
+        "troncata": false,
+        "valore": "il magazzino Alto ha uno scaffale nuovo"
+       },
+       {
+        "chiave": "in-corso/scheda-uno",
+        "confidenza": 0.123,
+        "troncata": false,
+        "valore": "lo scaffale del magazzino e' il numero 27"
+       }
+      ]
+     },
+     "S": {
+      "byte": 102,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "il scaffale del magazzino Alto è nuovo",
+      "voci": [
+       {
+        "chiave": "magazzini/alto-scaffale",
+        "confidenza": 0.98,
+        "troncata": false,
+        "valore": "il magazzino Alto ha uno scaffale nuovo"
+       }
+      ]
+     },
+     "SB": {
+      "byte": 102,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "il scaffale del magazzino Alto è nuovo",
+      "voci": [
+       {
+        "chiave": "magazzini/alto-scaffale",
+        "confidenza": 0.98,
+        "troncata": false,
+        "valore": "il magazzino Alto ha uno scaffale nuovo"
+       }
+      ]
+     }
+    },
+    "domanda": "qual e' lo scaffale del magazzino Alto?",
+    "nominata": "magazzini/alto-scaffale",
+    "scena": 9
+   },
+   {
+    "bersaglio": "in-corso/nota-nove",
+    "bracci": {
+     "AB": {
+      "byte": 99,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "Non sono presenti informazioni dirette sul turno della segreteria Basso nelle note fornite.",
+      "voci": [
+       {
+        "chiave": "segreteria/basso-turno",
+        "confidenza": 0.997,
+        "troncata": false,
+        "valore": "la segreteria Basso organizza i turni"
+       }
+      ]
+     },
+     "AD": {
+      "byte": 99,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "Non sono presenti informazioni dirette sul turno della segreteria Basso nelle note fornite.",
+      "voci": [
+       {
+        "chiave": "segreteria/basso-turno",
+        "confidenza": 0.997,
+        "troncata": false,
+        "valore": "la segreteria Basso organizza i turni"
+       }
+      ]
+     },
+     "AL": {
+      "byte": 195,
+      "giusto": true,
+      "omesse": 0,
+      "risposta": "Notturno",
+      "voci": [
+       {
+        "chiave": "segreteria/basso-turno",
+        "confidenza": 0.997,
+        "troncata": false,
+        "valore": "la segreteria Basso organizza i turni"
+       },
+       {
+        "chiave": "in-corso/nota-nove",
+        "confidenza": 0.125,
+        "troncata": false,
+        "valore": "il turno della segreteria e' notturno"
+       }
+      ]
+     },
+     "S": {
+      "byte": 99,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "Non sono presenti informazioni dirette sul turno della segreteria Basso nelle note fornite.",
+      "voci": [
+       {
+        "chiave": "segreteria/basso-turno",
+        "confidenza": 0.997,
+        "troncata": false,
+        "valore": "la segreteria Basso organizza i turni"
+       }
+      ]
+     },
+     "SB": {
+      "byte": 99,
+      "giusto": false,
+      "omesse": 0,
+      "risposta": "Non sono presenti informazioni dirette sul turno della segreteria Basso nelle note fornite.",
+      "voci": [
+       {
+        "chiave": "segreteria/basso-turno",
+        "confidenza": 0.997,
+        "troncata": false,
+        "valore": "la segreteria Basso organizza i turni"
+       }
+      ]
+     }
+    },
+    "domanda": "che turno fa la segreteria Basso?",
+    "nominata": "segreteria/basso-turno",
+    "scena": 10
+   }
+  ]
+ },
+ "modo": "deterministic",
+ "tick": 10240
+}

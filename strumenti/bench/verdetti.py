@@ -891,6 +891,94 @@ def controlla_fase12(testo):
     return problemi, misure
 
 
+def controlla_p13bc(testo):
+    """P13b e P13c sul modello: la tabella locale, ricalcolata dall'estratto.
+
+    L'estratto `verdetti/p13bc.json` viene da `strumenti/bench/p13bc.py`, che per
+    girare vuole ollama (i pesi Q4 dei due modelli) e il server vero: la CI non
+    li ha e non deve averli. Quello che la CI PUO' fare e' ricalcolare i numeri
+    pubblicati dai bit committati — risposte, byte e voci per braccio — e, se il
+    testo dice un'altra cosa, dirlo. Il pacco non dipende dal modello: byte e
+    voci si pretendono identici fra i due, ed e' un controllo in piu' gratis.
+    """
+    problemi = []
+    misure = 0
+    percorso = os.path.join(DESTINAZIONE, "p13bc.json")
+    if not os.path.isfile(percorso):
+        return ["manca l'estratto committato verdetti/p13bc.json"], 0
+    with open(percorso, encoding="utf-8") as f:
+        dato = json.load(f)
+    modelli = sorted(dato["modelli"])
+    if len(modelli) < 2:
+        return [f"verdetti/p13bc.json: {len(modelli)} modelli"], 0
+
+    def taglia_di(modello):
+        """La taglia del modello dal suo nome: 1.5B o 3B."""
+        for t in ("1.5B", "3B"):
+            if t.lower() in str(modello).lower():
+                return t
+        return None
+
+    bracci = ("S", "SB", "AB", "AL", "AD")
+    righe = righe_tabella(testo, "`[P13]` b and c, 10 scenes")
+    if righe is None:
+        return ["BENCHMARK.md: manca la tabella '`[P13]` b and c, 10 scenes'"], 0
+    visti = set()
+    byte_visti = {}
+    for riga in righe:
+        celle = [c.strip() for c in riga.split("|")[1:-1]]
+        if len(celle) != 5:
+            problemi.append(f"p13bc: riga corta: {riga.strip()[:70]}")
+            continue
+        braccio = celle[0].split(" — ")[0].replace("`", "").strip()
+        if braccio not in bracci:
+            problemi.append(f"p13bc: braccio {braccio!r} sconosciuto")
+            continue
+        visti.add(braccio)
+        for tag, colonna in (("1.5B", 1), ("3B", 2)):
+            nome = next((m for m in modelli if taglia_di(m) == tag), None)
+            if nome is None:
+                problemi.append(f"p13bc {braccio}: nessun modello {tag}")
+                continue
+            esiti = dato["modelli"][nome]
+            giusti = sum(1 for e in esiti if e["bracci"][braccio]["giusto"])
+            n = len(esiti)
+            misure += 1
+            letto = numero(celle[colonna])
+            if letto != (giusti, n):
+                problemi.append(f"p13bc {braccio} {tag}: risposte nel testo "
+                                f"{celle[colonna]!r}, l'estratto dice "
+                                f"{giusti}/{n}")
+        # byte e voci: proprieta' del pacco, uguali per i due modelli
+        for tag in ("1.5B", "3B"):
+            nome = next((m for m in modelli if taglia_di(m) == tag), None)
+            if nome is None:
+                continue
+            esiti = dato["modelli"][nome]
+            byte_visti.setdefault(braccio, {})[tag] = (
+                round(sum(e["bracci"][braccio]["byte"] for e in esiti)
+                      / max(1, len(esiti))),
+                round(sum(len(e["bracci"][braccio]["voci"]) for e in esiti)
+                      / max(1, len(esiti)), 2))
+        if len(set(byte_visti[braccio].values())) != 1:
+            problemi.append(f"p13bc {braccio}: byte/voci diversi fra i modelli "
+                            f"{byte_visti[braccio]}")
+        byte, voci = next(iter(byte_visti[braccio].values()))
+        misure += 2
+        letto = numero(celle[3])
+        if letto is None or abs(letto[0] - byte) > 0.5:
+            problemi.append(f"p13bc {braccio}: byte/task nel testo "
+                            f"{celle[3]!r}, l'estratto dice {byte}")
+        letto = numero(celle[4])
+        if letto is None or abs(letto[0] - voci) > 0.005:
+            problemi.append(f"p13bc {braccio}: voci/task nel testo "
+                            f"{celle[4]!r}, l'estratto dice {voci}")
+    for braccio in bracci:
+        if braccio not in visti:
+            problemi.append(f"p13bc: {braccio} misurato ma senza riga")
+    return problemi, misure
+
+
 def controlla_readme(estratto):
     """La riga della faccia: anche il README ha un numero, e paga lo stesso dazio.
 
@@ -1062,6 +1150,11 @@ def controlla():
 
     # --- il confronto con i lettori classici (baseline.py) ---
     altri, contate = controlla_baseline(testo)
+    problemi.extend(altri)
+    misure += contate
+
+    # --- P13b e P13c sul modello (banco locale, estratto committato) ---
+    altri, contate = controlla_p13bc(testo)
     problemi.extend(altri)
     misure += contate
 
