@@ -101,6 +101,15 @@ Per l'AI che ci lavora e per l'umano che la guida. Nasce da dieci capitoli
   codice. Otto trappole catturate a tavolino valgono più di otto run
   di debug; e quando una scappa lo stesso, il contratto dice esattamente
   quale asserzione mancava.
+- **Una passeggiata sola**: se per fare una cosa servono due giri sugli
+  stessi byte, il primo giro è un bug di progetto — non un'ottimizzazione
+  rimandata. L'elenco delle chiavi si chiedeva in due passate d'arena
+  (contare, poi copiare): su 20k chiavi **+78/+79%** di passi e una
+  `malloc` per chiamata. Ora `prefetch_elenco_chiavi()` fa conto e copia
+  nella stessa passeggiata, con una riserva di sessione che cresce a
+  potenze di due: a regime una passata e zero allocazioni. Il gate
+  `[P15]` legge i passi dal motore (64 passi per 64 chiavi) e si è visto
+  **rosso** rimettendo la doppia passata (128).
 - **Una fonte di verità**: tutti i dati derivati (indici, filtri, firme)
   si ricostruiscono da una fonte sola, con una funzione di derivazione
   sola. Nessun derivato contiene puntatori: solo offset.

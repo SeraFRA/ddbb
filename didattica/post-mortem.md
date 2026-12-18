@@ -1266,5 +1266,35 @@ stesso `SEME`) e misura i numeri con `esegui`. Il file che ne esce
 e il suo giro locale dice: dump 5106 byte/task, bm25 e fts5 113, ddbb-termini
 44 con 120/120 di recall a k=3.
 
-*Fine del registro fino al 17-12-2026. Le voci nuove entrano in italiano
+**Lo stesso file con tre nomi** — 18-12-2026, `mcp_server.c`,
+`registro dei padroni`. L'invariante [I11] dice che un db ha un solo padrone, e
+il registro la applicava confrontando i percorsi **come stringhe**:
+`banco_mcp.db`, `./banco_mcp.db` e `sub/../banco_mcp.db` erano tre chiavi
+diverse della stessa tabella, quindi tre apertura riuscivano sulla stessa arena
+e due WAL scrivevano sullo stesso segmento. Su Windows il buco era invisibile
+perche' il lock dell'OS (`LockFileEx` sullo stesso file) cadeva comunque; su
+POSIX no, e il conto era **tre padroni vivi su un file solo**. L'ha trovato un
+revisore esterno con una prova eseguita (`prova_padroni.c`), non con
+un'occhiata: `EXIT=1`, tre padroni. La riparazione e' una funzione sola,
+`percorso_canonico()` — `GetFullPathNameA` su Windows, `realpath` con buffer
+NULL piu' risoluzione lessicale dei pezzi su POSIX, cosi' anche un file che non
+esiste ancora si canonicalizza — usata dal registro **e** dal taglio del WAL in
+`salva`, che con la stringa grezza saltava il taglio per `salva name="./x.db"`.
+Il gate `[I11]` ora chiede il db con tre grafie e pretende che cadano tutte:
+visto **rosso** col mutante senza normalizzazione su Linux (su Windows
+lasciava passare il mutante, ed e' per questo che un gate si guarda mordere
+anche dove il difetto si nasconde). Fix in `ccfca83`.
+
+**Il gate che perdeva memoria** — 19-12-2026, `prove/demo_prefetch.c`. Il
+lessico del banco si apriva una volta e si chiudeva in **sette rami d'errore**
+ma non sul cammino buono: la demo usciva con 1048 byte vivi, e LeakSanitizer lo
+diceva a chiare lettere a fine corsa (`Direct leak of 24 byte(s) ...
+prefetch_lessico_apri`). In CI il passo `prefetch_asan` gira con ASan+UBSan e
+quel leak lo avrebbe dovuto fermare: il fatto che nessuno lo avesse visto e'
+la lezione — un gate che nessuno guarda in faccia e' un gate che non c'e'. La
+riparazione e' una riga, `prefetch_lessico_chiudi(lessico)` dopo l'ultimo
+blocco che lo legge. Il leak era del **banco**, non del prodotto: il server il
+suo lessico lo chiude in `mcp_chiudi`.
+
+*Fine del registro fino al 19-12-2026. Le voci nuove entrano in italiano
 qua; il commit che ripara il bug lo dichiara in inglese in una riga, col suo sha nel registro.*

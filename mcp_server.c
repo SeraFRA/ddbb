@@ -3119,18 +3119,12 @@ static int cerca_classifica(mcp_t *s, const char *qnorm, size_t qn,
     if (k > CERCA_K_MAX)
         k = CERCA_K_MAX;
 
-    size_t totali = 0;
-    motore_intervallo(s->mo, "", 0, "\xff\xff\xff\xff", 4, 0, NULL,
-                      &totali, NULL);
-    if (totali > CERCA_CHIAVI_MAX)
-        totali = CERCA_CHIAVI_MAX;   /* il tetto dichiarato [M16] */
-    if (totali == 0)
-        return 0;
-    motore_risposta_t *chiavi = malloc(totali * sizeof *chiavi);
+    motore_risposta_t *chiavi = NULL;
+    /* UNA passata sola (la riserva di sessione): prima erano due,
+     * contare e poi copiare gli stessi byte */
+    size_t n = prefetch_elenco_chiavi(s->mo, CERCA_CHIAVI_MAX, &chiavi);
     if (!chiavi)
         return -1;
-    size_t n = motore_intervallo(s->mo, "", 0, "\xff\xff\xff\xff", 4,
-                                 totali, chiavi, NULL, NULL);
     char knorm[CERCA_CHIAVE_MAX];
     for (size_t i = 0; i < n; i++) {
         size_t nl = normalizza((const char *)chiavi[i].chiave,
@@ -3152,9 +3146,8 @@ static int cerca_classifica(mcp_t *s, const char *qnorm, size_t qn,
         nuova.confidenza = c;
         voce_inserisci(voci, nv, k, &nuova);
     }
-    free(chiavi);                    /* le chiavi tornate sono PUNTATORI
-                                      * all'arena: restano vivi, la copia
-                                      * era la lista */
+    /* niente free: la riserva e' della sessione, e le chiavi tornate
+     * sono PUNTATORI all'arena — resta vivo tutto, si libera nulla */
     return 0;
 }
 

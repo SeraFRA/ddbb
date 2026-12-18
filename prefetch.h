@@ -197,6 +197,33 @@ typedef struct {
 
 /* ------------------------------------------------------------- produttore */
 
+/* L'ELENCO DELLE CHIAVI, UNA PASSATA. Firma del guscio sotto: il
+ * produttore ha bisogno dell'elenco (chiave, valore_len) e prima lo
+ * chiedeva in due passeggiate d'arena — la prima per contare, la
+ * seconda per copiare gli stessi byte. Qui il conto e la copia stanno
+ * nella stessa passeggiata, e il buffer e' una RISERVA DI SESSIONE che
+ * cresce a potenze di due e resta viva: una realloc per crescita, non
+ * una malloc per chiamata.
+ *
+ * Contratto: torna il numero di chiavi copiate (<= tetto) e mette in
+ * *chiavi la riserva, o NULL se non c'e' motore o non c'e' memoria.
+ * Le chiavi puntate sono DENTRO l'arena: la riserva e' valida fino
+ * alla PROSSIMA chiamata di questa funzione (chi la tiene da parte e
+ * poi predice, la riconsideri: la similarita' non la tocca, ma un
+ * secondo elenco la sovrascrive). Nessun puntatore dentro la riserva
+ * sopravvive, quindi non e' un derivato da ricostruire: e' comodo. */
+size_t prefetch_elenco_chiavi(motore_t *m, size_t tetto,
+                              motore_risposta_t **chiavi);
+
+/* MISURA, per il gate: i passi d'arena dell'ULTIMA chiamata di
+ * prefetch_elenco_chiavi. A regime vale n_chiavi (una passata); vale
+ * il doppio solo la prima volta che la riserva deve crescere. */
+size_t prefetch_elenco_passi(void);
+
+/* la riserva si libera a fine processo (o quando un banco vuol
+ * ripartire da zero): il prodotto la lascia morire con se stesso. */
+void prefetch_riserva_libera(void);
+
 /* predice dal motore sulla traccia: riempie pred[] (max max_pred) e
  * torna quante. 0 = silenzio onesto [P5]. La traccia va dal vecchio
  * al nuovo: la coda e' il pensiero piu' vivo [P1]. La confidenza e'

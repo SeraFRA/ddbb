@@ -17,6 +17,19 @@ mai quella di un LLM.
 
 ## [Unreleased]
 
+- **One pass over the arena to list the keys, not two.** Every producer asked
+  for the full key list twice — once to count, once to copy the same bytes —
+  which on 20k keys cost +78/+79% of arena steps plus a `malloc` per call.
+  `prefetch_elenco_chiavi()` does both in one walk and keeps the buffer as a
+  **session reserve** that grows by powers of two (one pass and no allocation
+  once warm; the first call that has to grow pays a second pass, declared).
+  `search` and the three prefetch producers all go through it. The `[P15]` gate
+  reads the step count from the engine — 64 steps for 64 keys — and was seen
+  red with the two-pass version restored (128 steps).
+- **The bench that leaked its lexicon.** `demo_prefetch` closed the lexicon in
+  seven error paths but not on the happy one: LeakSanitizer reported 1048 bytes
+  at exit. One line, `prefetch_lessico_chiudi(lessico)`, after the last block
+  that reads it. The leak was the bench's, not the product's.
 - **One db, one owner, one spelling of the path.** The `[I11]` register
   compared paths as raw strings, so `./memoria.db`, `sub/../memoria.db` and
   `.//./memoria.db` looked like three different files: on POSIX two extra

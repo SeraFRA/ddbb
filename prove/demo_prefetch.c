@@ -1992,6 +1992,59 @@ int main(void)
         motore_chiudi(am);
     }
 
+    /* Il lessico della demo si chiude QUI, una volta sola, dopo l'ultimo
+     * uso (era l'ultimo blocco che lo legge): senza questa riga il
+     * processo lo lasciava appeso, e LeakSanitizer lo diceva a fine corsa
+     * ("Direct leak of 24 byte(s) ... prefetch_lessico_apri") — un gate
+     * che perde memoria non e' un gate, e il leak era del BANCO, non del
+     * prodotto (il server il suo lo chiude in mcp_chiudi). */
+    prefetch_lessico_chiudi(lessico);
+
+    /* [P15] L'ELENCO IN UNA PASSATA. Il produttore chiedeva l'elenco
+     * delle chiavi in DUE passeggiate d'arena (la prima per contare, la
+     * seconda per copiare gli stessi byte): misurato su 20k chiavi,
+     * +78/+79% di passi e un malloc per chiamata. Ora conto e copia
+     * stanno nella stessa passeggiata e la riserva e' di sessione.
+     *
+     * Questo gate prova UNA cosa sola, ed e' quella che conta: a
+     * regime i passi d'arena valgono il numero di chiavi, NON il
+     * doppio. Soglia: passi <= chiavi (una passata esatta); il primo
+     * giro che allarga la riserva puo' costare due, e questo e' il
+     * prezzo dichiarato nella testa di prefetch_elenco_chiavi. */
+    {
+        motore_t *v = motore_apri();
+        char c[64];
+        size_t messe = 0;
+        for (int i = 0; i < 64; i++) {
+            snprintf(c, sizeof c, "p15/chiave-%02d", i);
+            if (motore_put(v, c, strlen(c), "valore", 6, 0) == MOTORE_OK)
+                messe++;
+        }
+        prefetch_predizione_t q[PREFETCH_PREDIZIONI_MAX];
+        (void)prefetch_predici(v, "p15 chiave", 10, q, PREFETCH_PREDIZIONI_MAX);
+        (void)prefetch_predici(v, "p15 chiave", 10, q, PREFETCH_PREDIZIONI_MAX);
+        size_t passi = prefetch_elenco_passi();   /* quella calda */
+        motore_risposta_t *elenco = NULL;
+        size_t chiavi = prefetch_elenco_chiavi(v, PREFETCH_CHIAVI_MAX, &elenco);
+        if (!elenco || messe != 64 || chiavi != messe) {
+            fprintf(stderr, "GATE [P15] ROTTO: chiavi messe=%zu lette=%zu\n",
+                    messe, chiavi);
+            return 1;
+        }
+        if (passi != chiavi) {
+            fprintf(stderr, "GATE [P15] ROTTO: l'elenco costa %zu passi"
+                            " d'arena per %zu chiavi (attesi %zu: una"
+                            " passata sola; %zu e' il doppio di prima)\n",
+                    passi, chiavi, chiavi, 2 * chiavi);
+            return 1;
+        }
+        printf("     [P15] l'elenco delle chiavi costa %zu passi d'arena"
+               " per %zu chiavi: una passata, non due (misura"
+               " letta dal motore, non promessa)\n", passi, chiavi);
+        prefetch_riserva_libera();
+        motore_chiudi(v);
+    }
+
     prefetch_parcheggio_chiudi(p);
     prefetch_parcheggio_chiudi(pt);
     motore_chiudi(m);

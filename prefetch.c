@@ -155,8 +155,91 @@ static size_t set_bigrammi(uint16_t *out, size_t cap,
     return inserisci_grammi(out, 0, cap, testo, len);
 }
 
+/* ------------------------------- l'elenco delle chiavi: UNA passata */
+
+/* LA RISERVA DI SESSIONE. L'elenco completo delle chiavi si chiedeva
+ * in DUE passeggiate: la prima per contare, la seconda per copiare —
+ * due volte gli stessi byte per la stessa informazione (misurato su
+ * 20k chiavi: +78/+79% di passi d'arena). motore_intervallo pero' il
+ * conto vero lo dice SEMPRE (*totali), anche quando il buffer e'
+ * corto: quindi la copia e il conteggio stanno nella stessa
+ * passeggiata, e la riserva cresce a potenze di due e RESTA alla
+ * sessione — una realloc per crescita, non una malloc per chiamata.
+ *
+ * Prezzo dichiarato: la riserva vive quanto il processo, e si prende
+ * la taglia della memoria piu' grande che ha visto (tetto [P2]: 65536
+ * chiavi da 40 byte = 2,6 MiB, lo stesso picco di prima, ma tenuto).
+ * E' un DERIVATO di comodo: nessun puntatore dentro la riserva
+ * sopravvive, le chiavi puntano all'arena, non a lei. */
+static motore_risposta_t *g_riserva;
+static size_t             g_riserva_cap;
+static size_t             g_riserva_passi;   /* misura: passi dell'ultima */
+
+static motore_risposta_t *riserva_chiedi(size_t n)
+{
+    if (n <= g_riserva_cap)
+        return g_riserva;
+    size_t nuova = g_riserva_cap ? g_riserva_cap : 32;
+    while (nuova < n)
+        nuova *= 2;
+    motore_risposta_t *p = realloc(g_riserva, nuova * sizeof *p);
+    if (!p)
+        return NULL;              /* la riserva vecchia resta viva */
+    g_riserva = p;
+    g_riserva_cap = nuova;
+    return p;
+}
+
+size_t prefetch_elenco_chiavi(motore_t *m, size_t tetto,
+                              motore_risposta_t **chiavi)
+{
+    if (chiavi)
+        *chiavi = NULL;
+    g_riserva_passi = 0;
+    if (!m || !chiavi || tetto == 0)
+        return 0;
+    size_t cap = g_riserva_cap < tetto ? g_riserva_cap : tetto;
+    if (cap == 0)
+        cap = tetto < 32 ? tetto : 32;
+    motore_risposta_t *buf = riserva_chiedi(cap);
+    if (!buf)
+        return 0;
+    size_t totali = 0;
+    uint32_t passi = 0;
+    size_t n = motore_intervallo(m, "", 0, "\xff\xff\xff\xff", 4, cap, buf,
+                                 &totali, &passi);
+    g_riserva_passi = passi;
+    if (totali > cap) {
+        /* la riserva era corta: si allarga UNA volta e si ripete —
+         * da qui in poi la sessione paga una passata sola */
+        size_t nuovo = totali < tetto ? totali : tetto;
+        motore_risposta_t *p = riserva_chiedi(nuovo);
+        if (!p)
+            return 0;
+        n = motore_intervallo(m, "", 0, "\xff\xff\xff\xff", 4, nuovo, p,
+                              &totali, &passi);
+        g_riserva_passi += passi;
+        buf = p;
+    }
+    *chiavi = buf;
+    return n;
+}
+
+size_t prefetch_elenco_passi(void)
+{
+    return g_riserva_passi;
+}
+
+void prefetch_riserva_libera(void)
+{
+    free(g_riserva);
+    g_riserva = NULL;
+    g_riserva_cap = 0;
+    g_riserva_passi = 0;
+}
+
 /* predici [P10]: il guscio del motore — l'elenco delle chiavi dallo
- * snapshot (due passate: prima il totale, poi il batch — l'arena
+ * snapshot (una passata, con la riserva di sessione — l'arena
  * dell'hook e' privata, non si muove), poi il CUORE fa il resto.
  * Il cliente della lavagna chiama il cuore direttamente: la
  * similarita' resta UNA. */
@@ -165,22 +248,12 @@ size_t prefetch_predici(motore_t *m, const char *traccia, size_t tlen,
 {
     if (!m || !traccia || !pred || max_pred == 0)
         return 0;
-    size_t totali = 0;
-    motore_intervallo(m, "", 0, "\xff\xff\xff\xff", 4, 0, NULL,
-                      &totali, NULL);
-    if (totali == 0)
-        return 0;
-    if (totali > PREFETCH_CHIAVI_MAX)
-        totali = PREFETCH_CHIAVI_MAX;   /* il tetto dichiarato       */
-    motore_risposta_t *chiavi = malloc(totali * sizeof *chiavi);
+    motore_risposta_t *chiavi = NULL;
+    size_t n_chiavi = prefetch_elenco_chiavi(m, PREFETCH_CHIAVI_MAX, &chiavi);
     if (!chiavi)
         return 0;
-    size_t n_chiavi = motore_intervallo(m, "", 0, "\xff\xff\xff\xff",
-                                        4, totali, chiavi, NULL, NULL);
-    size_t n = prefetch_predici_da_chiavi(chiavi, n_chiavi, traccia,
-                                          tlen, pred, max_pred);
-    free(chiavi);
-    return n;
+    return prefetch_predici_da_chiavi(chiavi, n_chiavi, traccia, tlen, pred,
+                                      max_pred);
 }
 
 /* [P13] gli accompagnatori: definita in fondo, dichiarata qui perche' il
@@ -220,23 +293,12 @@ size_t prefetch_predici_relativo(motore_t *m,
 {
     if (!m || !traccia || !pred || max_pred == 0)
         return 0;
-    size_t totali = 0;
-    motore_intervallo(m, "", 0, "\xff\xff\xff\xff", 4, 0, NULL,
-                      &totali, NULL);
-    if (totali == 0)
-        return 0;
-    if (totali > PREFETCH_CHIAVI_MAX)
-        totali = PREFETCH_CHIAVI_MAX;
-    motore_risposta_t *chiavi = malloc(totali * sizeof *chiavi);
+    motore_risposta_t *chiavi = NULL;
+    size_t n_chiavi = prefetch_elenco_chiavi(m, PREFETCH_CHIAVI_MAX, &chiavi);
     if (!chiavi)
         return 0;
-    size_t n_chiavi = motore_intervallo(m, "", 0, "\xff\xff\xff\xff",
-                                        4, totali, chiavi, NULL, NULL);
-    size_t n = prefetch_predici_relativo_da_chiavi(chiavi, n_chiavi, lessico,
-                                                   traccia, tlen, pred,
-                                                   max_pred);
-    free(chiavi);
-    return n;
+    return prefetch_predici_relativo_da_chiavi(chiavi, n_chiavi, lessico,
+                                               traccia, tlen, pred, max_pred);
 }
 
 /* --------------------------------------------------------- [P1] esteso */
@@ -1747,20 +1809,10 @@ size_t prefetch_predici_associativo(motore_t *m, const prefetch_assoc_t *a,
 {
     if (!m)
         return 0;
-    size_t totali = 0;
-    motore_intervallo(m, "", 0, "\xff\xff\xff\xff", 4, 0, NULL,
-                      &totali, NULL);
-    if (totali == 0)
-        return 0;
-    if (totali > PREFETCH_CHIAVI_MAX)
-        totali = PREFETCH_CHIAVI_MAX;
-    motore_risposta_t *chiavi = malloc(totali * sizeof *chiavi);
+    motore_risposta_t *chiavi = NULL;
+    size_t n_chiavi = prefetch_elenco_chiavi(m, PREFETCH_CHIAVI_MAX, &chiavi);
     if (!chiavi)
         return 0;
-    size_t n_chiavi = motore_intervallo(m, "", 0, "\xff\xff\xff\xff",
-                                        4, totali, chiavi, NULL, NULL);
-    size_t n = predici_core(chiavi, n_chiavi, traccia, tlen, pred, max_pred,
-                            PREFETCH_SOGLIA_PREFILL, 1, 1, lessico, a, adesso);
-    free(chiavi);
-    return n;
+    return predici_core(chiavi, n_chiavi, traccia, tlen, pred, max_pred,
+                        PREFETCH_SOGLIA_PREFILL, 1, 1, lessico, a, adesso);
 }

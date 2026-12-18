@@ -51,6 +51,18 @@ hook must be able to read a db another process owns without opening it (see
 invariant "the producer sees everything the owner sees" instead of inventing a
 second source.
 
+Both modes end in `prefetch_elenco_chiavi()`: the whole live list, in **one
+pass** over the arena. It used to be two — count, then copy the same bytes —
+which cost +78/+79% of arena steps on 20k keys plus one `malloc` per call. The
+buffer is a **session reserve**: it grows by powers of two and stays alive, so a
+call costs one pass and no allocation once it is warm (the first call that has
+to grow pays a second pass, and that is the declared price). The gate `[P15]`
+reads the number from the engine — 64 steps for 64 keys — and was seen red with
+the two-pass version put back (128 steps). The reserve lives as long as the
+process and holds the size of the largest list seen (the `[P2]` ceiling: 65536
+keys, ~2.6 MiB, the same peak as before, now kept); keys point into the arena,
+never into the reserve.
+
 ## Staging: a promise that is kept or not made
 
 The hook **parks** its predictions in `<db>.prefetch`, a staging file keyed by
