@@ -78,6 +78,21 @@ sigma misurata da 2246 a 15220 µs sullo STESSO binario. Sentenza
 le soglie vivono nel passo "banco nudo" che gira a ogni push; il
 [silenzio] e' dichiarato, non nascosto.
 
+**La lista che non cresce da sola** — `815fec0`. Il gate dei segreti
+conosceva un solo "dataset dichiarato": `verdetti/baseline.json`, il
+corpus di cento note con dentro la rubrica finta. Il 18-12 il banco
+ha avuto il suo estratto a 120 fatti, `baseline-120.json` — stesso
+corpus, stesse caselle finte — committato **senza** aggiungerlo alla
+lista. Da quel commit il passo `igiene del repo` e' rosso: 160 email
+finte, otto per riga di tabella, per sette commit. Nessuno se n'e'
+accorto perche' il verde si guardava a occhio, e a occhio un job chiamato
+"banchi di prova" con trecento righe di log sembra sempre a posto.
+Lezione in AGENTS.md: **anche la lista delle eccezioni e' un derivato**,
+e un'eccezione che si aggiunge a mano va contata a ogni giro col suo
+nome — adesso il gate stampa quante righe ha saltato per ogni file, cosi'
+un estratto nuovo non dichiarato si vede come riga mancante e non come
+muro di rosso.
+
 ---
 
 ## Il motore e il filo

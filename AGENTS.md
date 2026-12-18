@@ -66,6 +66,14 @@ Per l'AI che ci lavora e per l'umano che la guida. Nasce da dieci capitoli
   braccio) e un gate le ricalcola confrontandole col testo: la
   tracciabilità o si committa o non si promette. In questo repo un `3 / 53`
   sbagliato è sopravvissuto per giorni perché nessuno lo ricalcolava.
+- **Anche l'elenco delle eccezioni e' un derivato.** Un gate che urla su
+  un dataset sintetico si zittisce dichiarandolo, ma la dichiarazione e'
+  una lista scritta a mano: quando il dataset cresce, la lista resta
+  indietro e il gate torna rosso **senza che nessuno lo guardi** (il
+  passo `igiene del repo` e' rimasto rosso per sette commit il 18-12,
+  `815fec0`). Ogni eccezione si stampa a ogni giro **col nome del file e
+  quante righe ha saltato**: una lista muta non si vede, una contata si'.
+
 - **Un'accusa si paga con un gate, e il gate si guarda mordere.** La lista
   dei bug di un audit esterno (o di un altro modello) è una lista di
   **ipotesi**: si verifica riga per riga sul codice di oggi, e quando

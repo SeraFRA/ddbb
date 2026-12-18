@@ -99,13 +99,21 @@ ECCEZIONI = {
         "non e' la casella di nessuno",
 }
 
-#: IL DATASET DEL BANCO. `strumenti/bench/verdetti/baseline.json` porta, per
-#: poter rimisurare la tabella della baseline, il corpus di fase 5: cento note
-#: con dentro una rubrica FINTISSIMA (i valori sono nomi e caselle generati). Un
-#: gate che grida su un dataset non protegge nessuno e insegna a ignorarlo, ma
-#: l'eccezione si dichiara e si CONTA (`scarti_dataset`, stampato a ogni giro):
-#: e' un file, non una regola generale, e nessun dominio e' stato ammesso.
-DATASET_DICHIARATI = ("strumenti/bench/verdetti/baseline.json",)
+#: I DATASET DEL BANCO. Gli estratti sotto `strumenti/bench/verdetti/` portano,
+#: per poter rimisurare le tabelle, il corpus su cui sono stati misurati: dentro
+#: c'e' una rubrica FINTISSIMA (i valori sono nomi e caselle generati). Un gate
+#: che grida su un dataset non protegge nessuno e insegna a ignorarlo, ma
+#: l'eccezione si dichiara e si CONTA — `scarti_dataset`, stampato a ogni giro
+#: con il nome del file e quante righe ha saltato, perche' la lista e' un
+#: derivato anche lei e non cresce da sola: il 18-12 il secondo estratto
+#: (`baseline-120.json`, lo stesso corpus a 120 fatti) e' stato committato senza
+#: dichiararlo, e questo passo e' rimasto rosso per sette commit mentre il verde
+#: lo si guardava a occhio. E' un elenco di FILE, non una regola generale, e
+#: nessun dominio e' stato ammesso.
+DATASET_DICHIARATI = (
+    "strumenti/bench/verdetti/baseline.json",
+    "strumenti/bench/verdetti/baseline-120.json",
+)
 
 #: una riga che PARLA di un segreto non e' un segreto: nomi di variabile,
 #: testi d'aiuto, segnaposti. Se il match e' dentro una di queste forme, la
@@ -201,8 +209,18 @@ def main() -> int:
           f"personale (accettati: {COMMIT_PERSONALI_OK})")
     print(f"(4) eccezioni dichiarate: {len(ECCEZIONI)} "
           f"({', '.join(sorted(e[1] for e in ECCEZIONI))})")
-    print(f"(5) dataset dichiarati: {', '.join(DATASET_DICHIARATI)} — "
-          f"{len(scarti_dataset)} righe saltate, tutte email della rubrica finta")
+    print(f"(5) dataset dichiarati: {len(DATASET_DICHIARATI)} — "
+          f"{len(scarti_dataset)} righe saltate, tutte email della rubrica "
+          f"finta")
+    per_file: dict = {}
+    for etichetta, _n, trovato in scarti_dataset:
+        voce = per_file.setdefault(etichetta, [0, set()])
+        voce[0] += 1
+        voce[1].add(trovato)
+    for etichetta in sorted(per_file):
+        righe, indirizzi = per_file[etichetta]
+        print(f"      {etichetta}: {righe} righe, {len(indirizzi)} indirizzi "
+              f"distinti")
     # Una soglia sul numero di righe saltate NON si mette: il corpus delle note
     # e' un dataset, e cresce quando il banco cambia. Il numero si stampa (sopra)
     # perche' un'eccezione che non si vede e' un'eccezione che si dimentica.
