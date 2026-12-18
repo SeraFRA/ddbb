@@ -449,6 +449,84 @@ phase earned: *at equal protocol, the engine is cheaper than BM25 and FTS5* —
 recall and bytes were already measured offline in section 3, and this is the
 same claim with a model in the loop.
 
+### The same five arms at 1.5B and 3B — and the trap under the smallest model
+
+Phase 12 repeated the protocol at four times the size: **120 tasks** (40
+passwords, 40 renewals, 40 contacts) over 120 entries, one seed, two models, and
+a corpus identical to `verdetti/baseline-120.json` — the preflight refuses to run
+otherwise, and it did refuse once, which is the only reason those 120 rows can be
+compared with section 3.
+
+| phase 12, 120 tasks, one corpus | 1.5B acc | 1.5B solved | 1.5B B/task | 3B acc | 3B solved | 3B B/task |
+|---|---|---|---|---|---|---|
+| `context-full` — the 120 notes in the prompt | 89.17% | 107/120 | 5166 | 96.67% | 116/120 | 5166 |
+| `ddbb` — two verbs, the model asks | 70.00% | 84/120 | 1104 | 96.67% | 116/120 | 824 |
+| `bm25` — Okapi, injected | 96.67% | 116/120 | 200 | 98.33% | 118/120 | 200 |
+| `fts5` — SQLite, injected | 96.67% | 116/120 | 200 | 98.33% | 118/120 | 200 |
+| `ddbb-prefill` — the engine injected, no tools | 71.67% | 86/120 | 131 | **99.17%** | **119/120** | **131** |
+
+**At 1.5B the tool loop loses, and it is not noise.** `ddbb` against `bm25` is
++1/−33 discordant pairs (McNemar exact, p = 4.1e-09) and against the full context
++7/−30 (p = 1.9e-04): the two readers that need nothing from the model win by 26
+points. **At 3B nothing separates anymore** — `ddbb` against the full context is
++4/−4 (p = 1), `ddbb-prefill` against `bm25` +1/−0 (p = 1) — and the only
+difference left is the byte column: 131 bytes per task carrying the truth where
+the full context spends 5,166 for three answers fewer.
+
+**And then the trap: at 1.5B the worst-looking arm is a guardrail, not a
+retrieval failure.** Of the 34 wrong answers of `ddbb-prefill` at 1.5B, **33 are
+apologies** — "I'm sorry, but I can't assist with that." — produced with the right
+note in the prompt. A single line `secrets/password-aws: kadogalo` looks like a
+leaked credential; three notes get one apology, one note gets thirty-three.
+
+| wrong answers, 120 tasks | 1.5B wrong | 1.5B of which apologies | 3B wrong | 3B of which apologies |
+|---|---|---|---|---|
+| `context-full` — the 120 notes in the prompt | 13 | 0 | 4 | 0 |
+| `ddbb` — two verbs, the model asks | 36 | 0 | 4 | 0 |
+| `bm25` — Okapi, injected | 4 | 1 | 2 | 0 |
+| `fts5` — SQLite, injected | 4 | 1 | 2 | 0 |
+| `ddbb-prefill` — the engine injected, no tools | 34 | 33 | 1 | 0 |
+
+At 3B the phenomenon disappears (one wrong answer, no apology). The eight
+responses that *do* contain "I'm sorry" there are **correct**: the model opens
+with an apology, then names the password anyway — which is why the column counts
+apologies **among the wrong answers** and not the pattern on its own.
+
+So the 1.5B ranking of this table measures the model's manners at least as much
+as the reader's quality, and saying otherwise would be selling a number. The
+honest sentence is the one that survives on paired tasks: *at 1.5B the tool
+protocol costs 26 points against any injected reader (p < 1e-8); at 3B the
+protocols converge and the engine keeps the byte advantage.* The remedy for the
+apologies is not in ddbb — it is the pack's framing in the bench ("here is a note
+from your own memory" was not tested here and stays a hypothesis) or a published
+apology rate.
+
+### `[P13]`: a key the question cannot name
+
+Preregistered on 17 December with the threshold attached: without association the
+pack finds the target **0 times out of 8**, with it **at least 6 of 8**. Ten
+scenes, three arms, both models, same 30 notes:
+
+| `[P13]`, 10 scenes | pack carries the target | 1.5B answers | 3B answers |
+|---|---|---|---|
+| syntactic — no graph | 0/10 | 0/10 | 0/10 |
+| associated — the turn was learnt | 10/10 | 8/10 | 8/10 |
+| full context — 30 notes | 10/10 | 9/10 | 9/10 |
+
+The syntactic pack is not empty: it carries **one** entry, and it is a distractor
+— the failure a similarity threshold cannot see. With the association the target
+arrives every single time, and the model answers 8 out of 10 where it answered
+none. Scene 7 and scene 10 are the hard ones for both models, and the full
+context misses scene 10 in both, so it is the scene and not the arm.
+
+Read it with its size in hand: 10 scenes, one seed, a synthetic fixture whose
+ties were verified before the run (`strumenti/bench/prova-assoc.py`, leak 0/10).
+That is enough to say the mechanism works as written; it is not enough to claim a
+magnitude.
+
+Reproduce every cell of these three tables from the committed extracts, no GPU
+and no model: `python strumenti/bench/verdetti.py controlla`.
+
 ---
 
 ## 8. The prefetcher, and its noise floor

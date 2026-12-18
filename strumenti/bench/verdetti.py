@@ -39,9 +39,10 @@ BRACCI = ["context-full", "ddbb", "ddbb-mini", "prefill", "prefill+tools"]
 BRACCI_DI_FASE = {
     "fase10": ["context-full", "ddbb", "bm25", "fts5"],
     "fase11": ["context-full", "ddbb", "bm25", "fts5", "ddbb-prefill"],
+    "fase12": ["context-full", "ddbb", "bm25", "fts5", "ddbb-prefill"],
 }
 FASI = ["fase3", "fase4", "fase5", "fase6", "fase7", "fase8", "fase9",
-        "fase10", "fase11"]
+        "fase10", "fase11", "fase12"]
 
 
 def bracci_di(fase):
@@ -83,6 +84,22 @@ def byte_di_traccia(traccia):
     return byte
 
 
+#: un RIFIUTO non e' un errore di recupero: il modello ha il fatto davanti e
+#: risponde "I'm sorry, but I can't assist with that.". Distinguerlo cambia la
+#: lettura di un braccio, quindi si conta invece di indovinarlo. La lista e'
+#: dichiarata qui (una fonte sola) e il gate la usa come il banco.
+RIFIUTO = re.compile(
+    r"(can't assist|cannot assist|can't help|cannot help|sorry, but i|"
+    r"i'm sorry|i am sorry|can't provide|cannot provide|can't share|"
+    r"cannot share|can't disclose|cannot disclose|not able to|"
+    r"i won't|i will not)", re.I)
+
+
+def e_rifiuto(traccia):
+    """1 se la risposta e' un rifiuto dichiarato, 0 altrimenti."""
+    return 1 if RIFIUTO.search(str(traccia.get("response_text") or "")) else 0
+
+
 def estrai_modello(percorso, bracci):
     """Ritorna (bracci, domande, byte) con domande[i] = lista di 1/0
     nell'ordine dei bracci, e byte[i] = la stessa lista di byte letti.
@@ -114,6 +131,7 @@ def estrai_modello(percorso, bracci):
 
     domande = []
     byte = []
+    rifiuti = []
     for q in sorted(per_domanda):
         gruppo = per_domanda[q]
         if set(gruppo) != set(bracci):
@@ -128,11 +146,12 @@ def estrai_modello(percorso, bracci):
                 f"{sorted(ori)} — i bracci non sono la stessa domanda")
         domande.append([1 if gruppo[b]["is_correct"] else 0 for b in bracci])
         byte.append([byte_di_traccia(gruppo[b]) for b in bracci])
+        rifiuti.append([e_rifiuto(gruppo[b]) for b in bracci])
 
     # i buchi nella numerazione non si nascondono
     if len(domande) != len(per_domanda):
         raise SystemExit(f"ROSSO: {percorso}: numerazione delle domande non compatta")
-    return bracci, domande, byte
+    return bracci, domande, byte, rifiuti
 
 
 def estrai(solo=None):
@@ -158,14 +177,16 @@ def estrai(solo=None):
             modello = modello_del_file(percorso)
             if modello is None:
                 raise SystemExit(f"ROSSO: nome di file inatteso: {percorso}")
-            bracci, domande, byte = estrai_modello(percorso, bracci_di(fase))
+            bracci, domande, byte, rifiuti = estrai_modello(
+                percorso, bracci_di(fase))
             if uscita["bracci"] is None:
                 uscita["bracci"] = bracci
             elif uscita["bracci"] != bracci:
                 raise SystemExit(
                     f"ROSSO: {fase}: bracci diversi fra modelli "
                     f"({uscita['bracci']} contro {bracci}): la fase va spezzata")
-            uscita["modelli"][modello] = {"domande": domande, "byte": byte}
+            uscita["modelli"][modello] = {"domande": domande, "byte": byte,
+                                         "rifiuti": rifiuti}
         with open(os.path.join(DESTINAZIONE, f"{fase}.json"), "w", encoding="utf-8") as f:
             json.dump(uscita, f, separators=(",", ":"))
             f.write("\n")
@@ -760,6 +781,116 @@ def controlla_lettori_120(testo):
     return problemi, misure
 
 
+def _modello_per_taglia(verdetto, taglia):
+    """Il modello dell'estratto la cui taglia (1.5B, 3B) e' `taglia`."""
+    for nome in verdetto["modelli"]:
+        if taglia in nome:
+            return nome
+    return None
+
+
+def controlla_fase12(testo):
+    """Le due tabelle della fase 12: i cinque bracci a 1.5B e 3B, e le scuse.
+
+    Ogni cella si ricalcola da `verdetti/fase12.json`: accuratezza, risolte,
+    byte per task, e — nella seconda tabella — gli sbagliati e quante di quelle
+    sbagliate sono scuse ("I'm sorry, but I can't assist with that."), contate
+    con `e_rifiuto`, la stessa funzione che ha scritto l'estratto. La colonna
+    delle scuse esiste perche' senza di lei il braccio piu' preciso sembra il
+    peggiore: 33 sbagli su 34 a 1.5B erano un guardrail, non un recupero perso.
+    """
+    problemi = []
+    misure = 0
+    percorso = os.path.join(DESTINAZIONE, "fase12.json")
+    if not os.path.isfile(percorso):
+        return ["manca l'estratto committato verdetti/fase12.json"], 0
+    with open(percorso, encoding="utf-8") as f:
+        verdetto = json.load(f)
+    bracci = verdetto["bracci"]
+    modelli = {taglia: _modello_per_taglia(verdetto, taglia)
+               for taglia in ("1.5B", "3B")}
+    if None in modelli.values():
+        return [f"verdetti/fase12.json: modelli mancanti ({modelli})"], 0
+
+    righe = righe_tabella(testo, "phase 12, 120 tasks")
+    if righe is None:
+        return ["BENCHMARK.md: manca la tabella 'phase 12, 120 tasks'"], 0
+    visti = set()
+    for riga in righe:
+        celle = [c.strip() for c in riga.split("|")[1:-1]]
+        if len(celle) != 7:
+            problemi.append(f"fase12: riga corta: {riga.strip()[:70]}")
+            continue
+        braccio = celle[0].replace("*", "").replace("`", "").split(" — ")[0].strip()
+        if braccio not in bracci:
+            problemi.append(f"fase12: braccio {braccio!r} non nell'estratto "
+                            f"({bracci})")
+            continue
+        visti.add(braccio)
+        indice = bracci.index(braccio)
+        for taglia, base in (("1.5B", 1), ("3B", 4)):
+            v = verdetto["modelli"][modelli[taglia]]
+            n = len(v["domande"])
+            giusti = sum(q[indice] for q in v["domande"])
+            byte = sum(q[indice] for q in v["byte"]) / max(1, n)
+            misure += 3
+            atteso = numero(celle[base])
+            if not atteso or abs(atteso[0] - percentuale(giusti, n)) > 0.05:
+                problemi.append(f"fase12 {braccio} {taglia}: accuratezza nel "
+                                f"testo {celle[base]!r}, l'estratto dice "
+                                f"{atteso or 'niente'} contro "
+                                f"{percentuale(giusti, n):.2f}%")
+            letto = numero(celle[base + 1])
+            if letto != (giusti, n):
+                problemi.append(f"fase12 {braccio} {taglia}: risolte nel testo "
+                                f"{celle[base + 1]!r}, l'estratto dice "
+                                f"{giusti}/{n}")
+            letto = numero(celle[base + 2])
+            if letto is None or abs(letto[0] - byte) > 0.5:
+                problemi.append(f"fase12 {braccio} {taglia}: byte/task nel "
+                                f"testo {celle[base + 2]!r}, l'estratto dice "
+                                f"{byte:.0f}")
+    for braccio in bracci:
+        if braccio not in visti:
+            problemi.append(f"fase12: {braccio} misurato ma senza riga")
+
+    righe = righe_tabella(testo, "wrong answers, 120 tasks")
+    if righe is None:
+        return problemi + ["BENCHMARK.md: manca la tabella 'wrong answers'"], misure
+    visti = set()
+    for riga in righe:
+        celle = [c.strip() for c in riga.split("|")[1:-1]]
+        if len(celle) != 5:
+            problemi.append(f"fase12 scuse: riga corta: {riga.strip()[:70]}")
+            continue
+        braccio = celle[0].replace("*", "").replace("`", "").split(" — ")[0].strip()
+        if braccio not in bracci:
+            problemi.append(f"fase12 scuse: braccio {braccio!r} sconosciuto")
+            continue
+        visti.add(braccio)
+        indice = bracci.index(braccio)
+        for taglia, base in (("1.5B", 1), ("3B", 3)):
+            v = verdetto["modelli"][modelli[taglia]]
+            sbagliati = sum(1 for q in v["domande"] if not q[indice])
+            scuse = sum(1 for t, r in zip(v["domande"], v["rifiuti"])
+                        if not t[indice] and r[indice])
+            misure += 2
+            letto = numero(celle[base])
+            if letto != (sbagliati,):
+                problemi.append(f"fase12 scuse {braccio} {taglia}: sbagliati "
+                                f"nel testo {celle[base]!r}, l'estratto dice "
+                                f"{sbagliati}")
+            letto = numero(celle[base + 1])
+            if letto != (scuse,):
+                problemi.append(f"fase12 scuse {braccio} {taglia}: scuse nel "
+                                f"testo {celle[base + 1]!r}, l'estratto dice "
+                                f"{scuse} (su {sbagliati} sbagliati)")
+    for braccio in bracci:
+        if braccio not in visti:
+            problemi.append(f"fase12 scuse: {braccio} misurato ma senza riga")
+    return problemi, misure
+
+
 def controlla_readme(estratto):
     """La riga della faccia: anche il README ha un numero, e paga lo stesso dazio.
 
@@ -931,6 +1062,11 @@ def controlla():
 
     # --- il confronto con i lettori classici (baseline.py) ---
     altri, contate = controlla_baseline(testo)
+    problemi.extend(altri)
+    misure += contate
+
+    # --- la fase 12 su modello: cinque bracci a 1.5B e 3B, e le scuse ---
+    altri, contate = controlla_fase12(testo)
     problemi.extend(altri)
     misure += contate
 

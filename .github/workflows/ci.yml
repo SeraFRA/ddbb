@@ -134,6 +134,13 @@ jobs:
       - name: il lettore semantico si ricontrolla senza modello
         run: python strumenti/prova-semantica.py
 
+      # Il blocco [P13] e' il numero che decide una feature: pacco 0/10 senza
+      # associazione, 10/10 con. Si ricalcola dai bit committati (dieci scene x
+      # tre bracci x due modelli), senza GPU e senza modello, e il controllo
+      # negativo (il pacco sintattico deve restare a zero) sta in testa al gate.
+      - name: l'associazione porta il bersaglio, e il sintattico no
+        run: python strumenti/prova-assoc-verdetto.py
+
       # Un segreto committato una volta e' pubblico per sempre: il gate guarda i
       # file tracciati E ogni blob della history, e non deve crescere il conto
       # dei commit firmati con un indirizzo personale.
