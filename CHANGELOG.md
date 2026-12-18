@@ -17,6 +17,19 @@ mai quella di un LLM.
 
 ## [Unreleased]
 
+- **Three accusations answered with gates, not with an opinion.** A reviewer
+  said the range call left `*totali`/`*passi_seek` stale on an inverted range,
+  that `w_fmt` could truncate without declaring it, and that `save` under a
+  marked fault could write the damage to disk. The code was already right in
+  all three (the fault lives in the derived recipe, and the loader recounts
+  from the arena), so what was missing was the proof: `[I7]` now asks for an
+  inverted range — including the `zz-prefix` versus `zz-prefix-long` case that
+  a `memcmp` over the common part would call ordered — and expects 0/0/0;
+  `[U2b]` asks for the exact boundary (cap = page size fails, cap = page size
+  + 1 succeeds); `[K2]` marks the fault, saves, reopens and expects the same
+  five keys and a coherent audit. Each was seen red with the defect put back
+  in a copy outside the tree.
+
 - **One pass over the arena to list the keys, not two.** Every producer asked
   for the full key list twice — once to count, once to copy the same bytes —
   which on 20k keys cost +78/+79% of arena steps plus a `malloc` per call.

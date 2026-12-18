@@ -533,6 +533,58 @@ static int test_intervallo(motore_t *m)
     printf("merge della coda: la nata in coda e' dentro col suo valore, "
            "l'overwrite ha il valore NUOVO, la cancellata non risorge: "
            "[I7] regge su tutti i conti\n\n");
+
+    /* IL RANGE ROVESCIATO NON E' UN ERRORE: E' VUOTO — ma "vuoto" va detto
+     * anche agli OUTPUT. Un revisore esterno aveva accusato questo punto
+     * (il 18-12): "motore_intervallo su da > a ritorna 0 prima di azzerare
+     * *totali e *passi_seek", e chi chiama si teneva i numeri di prima. Il
+     * codice era gia' sano; quello che mancava era la riga che lo prova.
+     * Due casi: un range invertito all'ingrosso, e il caso subdolo del
+     * confronto lessicografico COMPLETO — "beta" contro "b": con il solo
+     * memcmp sulla parte comune i due sembrano ordinati ("b" e' prefisso di
+     * "beta"), e la passeggiata partiva per niente. */
+    {
+        size_t tot_r = 123;
+        uint32_t passi_r = 456;
+        motore_risposta_t out_r[4];
+        size_t n_r = motore_intervallo(m, "u0009", 5, "u0001", 5, 4, out_r,
+                                       &tot_r, &passi_r);
+        if (n_r != 0 || tot_r != 0 || passi_r != 0) {
+            fprintf(stderr, "GATE [I7] ROTTO: range invertito (da > a) ->"
+                            " n=%zu totali=%zu passi=%u (attesi 0/0/0:"
+                            " il vuoto si dice anche agli output)\n",
+                    n_r, tot_r, passi_r);
+            return 1;
+        }
+        motore_put(m, "zz-prefisso", 11, "1", 1, 0);
+        motore_put(m, "zz-prefisso-lungo", 17, "2", 1, 0);
+        size_t tot_p = 777;
+        uint32_t passi_p = 888;
+        n_r = motore_intervallo(m, "zz-prefisso-lungo", 17, "zz-prefisso", 11,
+                                4, out_r, &tot_p, &passi_p);
+        if (n_r != 0 || tot_p != 0 || passi_p != 0) {
+            fprintf(stderr, "GATE [I7] ROTTO: \"...-lungo\" contro il suo"
+                            " prefisso non e' un range: n=%zu totali=%zu"
+                            " passi=%u (attesi 0/0/0 — col solo memcmp"
+                            " sulla parte comune sembrerebbe ordinato)\n",
+                    n_r, tot_p, passi_p);
+            return 1;
+        }
+        size_t tot_o = 0;
+        n_r = motore_intervallo(m, "zz-prefisso", 11, "zz-prefisso-lungo", 17,
+                                4, out_r, &tot_o, NULL);
+        if (n_r != 2 || tot_o != 2) {
+            fprintf(stderr, "GATE [I7] ROTTO: il verso giusto deve trovarle"
+                            " entrambe: n=%zu totali=%zu (attese 2)\n",
+                    n_r, tot_o);
+            return 1;
+        }
+        motore_del(m, "zz-prefisso", 11);
+        motore_del(m, "zz-prefisso-lungo", 17);
+        printf("range rovesciato: il vuoto si dichiara anche negli output"
+               " (totali e passi a 0, non i numeri di prima), e il prefisso"
+               " non inganna il confronto: [I7] regge\n\n");
+    }
     return 0;
 }
 
@@ -1104,6 +1156,55 @@ static int autotest(void)
                        " guarite dall'arena, audit 3/3: OK\n");
             }
             motore_chiudi(v);
+        }
+    }
+
+    /* K2: il guasto non entra nel FILE. `motore_salva` scrive header + arena
+     * e nient'altro: i derivati (banchi, bloom, firme, recinto) sono una
+     * ricetta, non un dato, e il loader li ricostruisce dall'arena senza
+     * fidarsi dell'header (che conta le voci, e viene ricontato). Quindi un
+     * motore con i derivati STANTII — il guasto iniettato qui — deve salvare
+     * un file che si riapre con le stesse chiavi e un audit coerente: se il
+     * guasto finisse su disco, il danno sarebbe durevole per un difetto di
+     * RAM. Accusa respinta il 18-12, ma senza questa riga era un'opinione. */
+    {
+        motore_t *v = motore_apri();
+        if (!v) {
+            printf("autotest FALLITO [K2]: apri\n");
+            errori++;
+        } else {
+            int ok = 1;
+            for (int i = 0; i < 5; i++) {
+                char k[32];
+                snprintf(k, sizeof k, "guasto/%d", i);
+                if (motore_put(v, k, strlen(k), "valore", 6, 0) != MOTORE_OK)
+                    ok = 0;
+            }
+            motore_collaudo_guasto(v);       /* derivati stantii, arena OK */
+            if (ok && motore_salva(v, "guasto_salva.db") != MOTORE_OK)
+                ok = 0;
+            motore_chiudi(v);
+            size_t scartate = 0;
+            motore_t *r = ok ? motore_apri_da("guasto_salva.db", 1,
+                                               &scartate) : NULL;
+            size_t dice = 0, con = 0;
+            uint32_t dl = 0;
+            ok = ok && r && motore_get(r, "guasto/3", 8, &dl) &&
+                 dl == 6;
+            if (r) {
+                con = motore_audit(r, &dice);
+                motore_chiudi(r);
+            }
+            remove("guasto_salva.db");
+            if (!ok || con != 5 || dice != 5) {
+                printf("autotest FALLITO [K2]: salva sotto guasto — riaperto"
+                       " %d, audit %zu/%zu (attesi 5/5)\n", ok, con, dice);
+                errori++;
+            } else {
+                printf("autotest [K2]: guasto iniettato, il file salvato si"
+                       " riapre con le sue cinque chiavi e l'audit torna"
+                       " 5/5 — il guasto vive in RAM, non su disco: OK\n");
+            }
         }
     }
 #endif

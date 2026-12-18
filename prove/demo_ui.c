@@ -198,6 +198,36 @@ int main(void)
     printf("     %zu byte (tetto %u); con 600 byte torna 0 invece di una"
            " pagina mutilata\n", hp, CAP_FIXTURE);
 
+    /* [U2b] IL CONFINE ESATTO, un byte per volta. "Torna 0" con 600 byte
+     * prova che il taglio si dichiara quando manca tanto spazio; non prova
+     * il caso che morde davvero, cioe' il confine: lo scrittore tiene
+     * sempre un byte libero per il terminatore (w_byte scrive solo se
+     * pos + 1 < cap), quindi hp byte di pagina vogliono cap = hp + 2. Con
+     * hp e con hp + 1 deve tornare 0 — "quasi giusta" vuol dire una pagina
+     * senza fine — e con hp + 2 deve tornare esattamente hp. Il revisore
+     * del 18-12 aveva segnalato il troncato di w_fmt come teorico: e'
+     * teorico (nessun formato in uso ha un %s), e questo e' il solo
+     * confine raggiungibile dall'esterno che lo tiene onesto. */
+    if (ui_html(m, &in, pagina, hp) != 0 ||
+        ui_html(m, &in, pagina, hp + 1) != 0) {
+        fprintf(stderr, "GATE [U2b] ROTTO: con cap = %zu e con cap = %zu (i"
+                        " due byte sotto il necessario) la pagina e' uscita"
+                        " lo stesso: il terminatore non e' un dettaglio\n",
+                hp, hp + 1);
+        goto rotto;
+    }
+    {
+        size_t hq = ui_html(m, &in, pagina, hp + 2);
+        if (hq != hp) {
+            fprintf(stderr, "GATE [U2b] ROTTO: con cap = %zu la pagina pesa"
+                            " %zu byte, non %zu: il confine non torna\n",
+                    hp + 2, hq, hp);
+            goto rotto;
+        }
+    }
+    printf("     confine esatto: cap = %zu e %zu -> 0, cap = %zu -> %zu"
+           " byte\n", hp, hp + 1, hp + 2, hp);
+
     /* [U1e] il JSON si ri-analizza, e dice le stesse vive */
     size_t hj = ui_json(m, &in, json, CAP_PAGINA);
     if (hj == 0) {
