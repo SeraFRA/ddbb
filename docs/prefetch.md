@@ -130,6 +130,66 @@ In the last case there is no hook at all: the bench prepends the predicted pack
 to the model's prompt itself. Same prediction, same ledger, different door — the
 `prefill` verb is exactly that door.
 
+## What is derived, and what is declared
+
+The pack is scored on two things a key says about itself, and both used to be
+mistakes hidden in the engine.
+
+**Derived — the type bridge.** Keys are written in one spelling and questions
+come in another: `subscriptions/asana-renewal` against *when does my asana
+subscription renew?*. Until 18 December the variant spellings were a table
+written by hand in `prefetch.c` — three families, which happened to be the
+three families of the bench. That is fixture wiring, and it is gone. What
+replaces it is a rule about shape: **the shorter of two words, at least four
+letters long, living inside the longer one**. `renew` inside `renewal`, `mail`
+inside `email`, `password` inside itself. Measured alone, with no table and no
+lexicon, `renew` against `renewal` recovers 6 of 6 renewal keys where the
+pre-table engine recovered none — the bug of 5 December, fixed by a rule
+instead of a list.
+
+**Derived — the house.** The first segment of a key with two or more segments is
+the *where* (`secrets/`, `in-corso/`, `clienti/`), not a *what*, and counting it
+as a theme dilutes the coverage score. The engine used to skip three names
+written by hand — again, exactly the bench's three. Now it skips the first
+segment of any key that has one, and the same rule covers `nota/`, `in-corso/`
+and every namespace a user invents later.
+
+Measured honestly, on namespaces never used for tuning (`clienti/`, `progetti/`,
+`archivio/`, `stanza/`, `officina/`): recall 10/10 with the derived rule — and
+**10/10 with the old list too**. The only difference is the minimum confidence
+among the hits, 0.779 derived against 0.565 with the house counted as a theme.
+So one of the two accusations was true in the code and nearly empty in the
+numbers: the list made the pack more *decided*, not more *right*. The reason it
+went anyway is that a list of the bench's names does not belong in the engine.
+
+**Declared — the translation.** `abbonamento` is not `renewal`: no rule about
+shape derives a translation, and pretending otherwise is how a fixture becomes a
+feature. A translation is a decision of the caller, who is the only one that
+knows what its memory is written in. So it lives outside the engine:
+
+```text
+MOTORE_LESSICO=/path/to/lessico.tsv     # the server reads it, if it exists
+```
+
+```text
+# "type variant" per line, '#' comments; the type is the word in the KEY.
+renewal   rinnovo
+renewal   abbonamento
+email     mail
+```
+
+`prefetch_lessico_*` (`prefetch.h`) is the same thing for a C caller, and a
+lexicon that fails to parse is **refused, not emptied** — a silent empty lexicon
+would quietly delete every translation, which is worse than a loud error. The
+product ships with no lexicon at all: the derived bridge is the engine, the
+translation is yours.
+
+What it is worth, measured on the twenty cases of `prove/demo_prefetch.c`: with
+the derived bridge alone the pack carries 14 of 20 targets; with the bench's
+declared lexicon, 20 of 20. The six that appear are one family, and they are the
+price of asking in Italian while storing in English. That number is now a gate
+(`[P1d]`), because a value nobody re-measures is a value that drifts.
+
 ## Association learned from use [P13]
 
 Similarity has one blind spot, and it is structural: **a key the question cannot

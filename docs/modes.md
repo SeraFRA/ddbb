@@ -19,6 +19,11 @@ and says so on stderr.) The choice is announced in
 its first call, and every `search` answer that names a mode repeats it — a log
 stays self-describing.
 
+`MOTORE_LESSICO=<file>` is a switch of the same family and the same idea: the
+server reads the caller's translations only if the caller declares them, and
+without a declaration it uses the bridge the engine derives from the shape of
+the words. See [prefetch.md](prefetch.md#what-is-derived-and-what-is-declared).
+
 ## `deterministic`
 
 Fourteen verbs, no learning. The same db, the same query, the same answer,

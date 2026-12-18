@@ -81,6 +81,21 @@ mai quella di un LLM.
   every published cell with no model and no download (seen red with one byte
   altered).
 
+- **The type bridge is derived, the translation is declared.** `prefetch.c` no
+  longer carries a hand-written table of variant spellings, and no longer skips
+  three namespaces by name: those were the bench living inside the engine. The
+  bridge is now a rule about shape — the shorter of two words, at least four
+  letters, inside the longer one (`renew` in `renewal`, `mail` in `email`) — and
+  the *house* of a key is its first segment whenever the key has more than one.
+  A translation cannot be derived, so it became an input: `prefetch_lessico_*`
+  in C, `MOTORE_LESSICO=<file>` for the server, one `type variant` per line, and
+  a file that fails to parse is **refused, never silently emptied**. The product
+  ships with no lexicon; the bench declares its own in `banco/lessico-bench.tsv`.
+  Measured on the twenty cases of `demo_prefetch`: 14/20 targets with the derived
+  bridge alone, 20/20 with the declared lexicon, and the namespaces never used
+  for tuning stay at 10/10 either way — so one of the two accusations was true
+  in the code and nearly empty in the numbers, and this entry says which.
+
 ## [0.2.0] - 2026-12-17
 
 - **The wall is a policy now** (eviction, `[I14]`). At the arena ceiling the

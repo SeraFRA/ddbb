@@ -125,6 +125,21 @@ Per l'AI che ci lavora e per l'umano che la guida. Nasce da dieci capitoli
   mortem): il gate in `demo_mcp` `[M16]` punto 5 lo tiene fermo con due chiavi
   greche scritte in escape C11.
 - L'orologio è del chiamante: niente tempo da muro dentro le decisioni.
+  Lo stesso vale per il **lessico**: il ponte dei tipi si DEDUCE dalla forma
+  (`renew` dentro `renewal`; la casa di una chiave è il suo primo segmento),
+  ma una **traduzione** non si deduce da niente, ed è una decisione di chi
+  conosce la propria memoria. Fino al 18-12 quella decisione era una tabella
+  scritta a mano dentro `prefetch.c` — tre famiglie, esattamente quelle del
+  banco — e accanto, in `copertura_e_servizio`, tre namespace saltati per nome,
+  gli stessi tre. Il cablaggio sulla fixture, invisibile a chi leggeva i numeri.
+  Ora è il lessico del chiamante (`prefetch_lessico_*`, `MOTORE_LESSICO`) e il
+  prodotto, senza dichiarazione, usa il ponte dedotto. Misurato: dedotto 14/20
+  sul banco, col lessico del banco 20/20 (la differenza è la traduzione, sei
+  casi); sui namespace mai tarati 10/10 in entrambi i modi, con la sola
+  differenza della confidenza minima (0,779 contro 0,565). La lezione:
+  **ciò che si deduce si deduce, ciò che è una decisione la dichiara chi
+  chiama** — e un elenco scritto a mano dentro il motore è la fixture che si
+  misura addosso.
 - Il formato su disco è un contratto: si cambia solo con un loader che
   legge entrambe le versioni.
 
