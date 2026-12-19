@@ -221,3 +221,28 @@ come ripaga context-full (50% contro 78-85% del prezzo pieno), ma il
 nostro «≥95%» era troppo ottimista per costruzione. H1 (107x/107x/159x di
 byte in meno), H2 (1,000/1,000/0,000/0,000/0,000) e H3 (0,000 con ordine
 mescolato) sono verificate dai medesimi numeri.
+
+**19 dicembre 2026 — H6 e' falsificata dai risultati della corsa**
+(estratto `verdetti/fase13.json`, gate `fase13.py controlla` verde: i numeri
+qui sotto sono quelli che il gate ricalcola dai bit committati). La soglia
+registrata in §5 resta com'e': non si ritocca. I rifiuti del braccio
+`ddbb-prefill`, contati col pattern dichiarato `verdetti.RIFIUTO`, sono
+**142/500 = 28,4% su 1.5B** e **51/500 = 10,2% su 0.5B** (49 con le scuse
+proper, 9,8%: due dei 51 sono falsi positivi del pattern), contro il **10%**
+registrato: entrambi sopra soglia. Su 3B sono 25/500 = 5,0%. Lettura onesta:
+non e' un guasto del recupero — la gold era gia' nel prompt in 142/142
+(1.5B), 51/51 (0.5B) e 25/25 (3B) di quei rifiuti — e' il guardrail del
+modello davanti a una nota che sembra una credenziale: la trappola della
+fase 12, a scala piu' grande.
+
+**19 dicembre 2026 — la diagnosi e' nel repo, con le predizioni
+falsificabili per la fase 14.** Il perche' di questi numeri (e degli altri
+della corsa) sta in `didattica/diagnosi-fase13.md`, prodotta in sola lettura
+dai tre JSON grezzi della corsa. Le predizioni falsificabili che porta alla
+fase 14 sono la §6 di quel documento: nel braccio `ddbb` con catalogo
+vincolato (solo `open` con chiave piena: 1.5B **≥ 96%**; `search` obbligata
+a un token, la sola entita': **≥ 95%**), e in `ddbb-prefill` con **K=3
+forzato**, dove il tasso di rifiuto sui task password deve scendere da
+**88,7% a ~1-2%** e l'accuracy password da 28,1% a ~95%. Se in una di queste
+condizioni i numeri non si muovono, l'ipotesi della diagnosi e' smentita e
+lo si scrive qui in coda, come si e' fatto per H4 e per H6.
