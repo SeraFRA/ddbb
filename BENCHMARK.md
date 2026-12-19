@@ -509,9 +509,10 @@ The phase-12 protocol at four times the size, preregistered before the run
 corpus, the same five arms in the same order, one seed (`20261129`), one
 generation per task, temperature 0, three models. failed_requests = 0 on all
 three models, 2,500 samples each. Every cell below is recomputed from the
-committed extract `strumenti/bench/verdetti/fase13.json` — one right/wrong bit
-and one refusal bit per task per arm — by `python strumenti/bench/fase13.py
-controlla`, which also runs inside `verdetti.py controlla` in CI;
+committed extract `strumenti/bench/verdetti/fase13.json` — one right/wrong bit,
+one refusal bit and one correct-but-refused bit per task per arm — by `python
+strumenti/bench/fase13.py controlla`, which also runs inside
+`verdetti.py controlla` in CI;
 `fase13.py estrai` rebuilds the extract from the raw runs and `fase13.py
 tabelle` prints these tables from it, so no cell is typed by hand.
 
@@ -563,6 +564,24 @@ false positives (verbose non-answers that match «cannot provide»), so apologie
 proper are 49; and **H6 is falsified** — the preregistration allowed refusals
 up to 10% of samples on no arm, and `ddbb-prefill` on 1.5B sits at 28.4%
 (10.2% on 0.5B by the declared pattern, 9.8% counting apologies proper).
+
+**The ruler has a blind spot, and the blind spot is ours.** The bench's
+ruler (`banco/righello.py`) counts a response correct when the gold string
+appears in it, so **a refusal that quotes the note with the gold is counted
+correct**: on `ddbb-prefill` that is 31 samples on 0.5B, 23 on 1.5B and 25
+on 3B, and 23 of the 23 on 1.5B quote the gold string in the response. The
+difference on 1.5B `ddbb-prefill` is 4.6 points, from 76.0% to 71.4%. In the
+table below «bench» is the accuracy as the bench counts it and «without»
+excludes exactly the samples that are both `is_correct` and a refusal — the
+third committed bit — for every arm and model:
+
+| phase 13, two rulers on the same bits, 500 tasks | 0.5B bench | 0.5B without | 1.5B bench | 1.5B without | 3B bench | 3B without |
+|---|---|---|---|---|---|---|
+| `context-full` — the 501 notes in the prompt | 29.4% | 29.4% | 69.6% | 69.6% | 57.0% | 57.0% |
+| `ddbb` — two verbs, the model asks | 91.0% | 91.0% | 79.8% | 79.8% | 96.8% | 96.8% |
+| `bm25` — Okapi, injected | 71.8% | 71.6% | 98.0% | 98.0% | 98.4% | 98.4% |
+| `fts5` — SQLite, injected | 72.2% | 72.0% | 98.0% | 98.0% | 98.4% | 98.4% |
+| `ddbb-prefill` — the engine injected, no tools | 89.8% | 83.6% | 76.0% | 71.4% | 99.6% | 94.6% |
 
 What scale changed: the full context **collapses** as the corpus grows (the
 `context-full` row above), while every injected arm holds up; the

@@ -7,11 +7,14 @@ PERCHE' ESISTE. La regola del repo (AGENTS.md): «un numero scritto a mano e'
 un derivato senza gate». La fase 13 ha prodotto 7500 generazioni su Kaggle;
 i grezzi (~48 MB) stanno in `gbench-study/`, gitignorato. Qui si estrae il
 minimo che basta a *ricontrollare ogni numero pubblicato*: per ogni modello,
-ogni domanda, ogni braccio, UN bit di correctness (giusto/sbagliato) e UN bit
-di rifiuto — 3 modelli x 500 task x 5 bracci x 2 bit. Da quei bit si
-ricalcolano accuratezza, coppie discordanti, p esatto di McNemar e conto dei
-rifiuti; il gate li confronta con le tabelle di BENCHMARK.md, soglia per
-soglia, ed esce 1 se anche una sola cella diverge.
+ogni domanda, ogni braccio, UN bit di correctness (giusto/sbagliato), UN bit
+di rifiuto e un TERZO bit «giusto ma rifiutato» (correctness E rifiuto: i
+rifiuti che il righello gold-in-risposta ha contato come giusti) —
+3 modelli x 500 task x 5 bracci x 3 bit. Da quei bit si ricalcolano
+l'accuratezza come la conta il banco e quella senza i giusti-ma-rifiutati,
+le coppie discordanti, il p esatto di McNemar e il conto dei rifiuti; il
+gate li confronta con le tabelle di BENCHMARK.md, soglia per soglia, ed esce
+1 se anche una sola cella diverge.
 
 USO
   python strumenti/bench/fase13.py estrai       # grezzo -> verdetti/fase13.json
@@ -30,8 +33,10 @@ CONTRATTI VERIFICATI IN estrai (si fallisce ad alta voce, non si indovina)
 
 UNA FONTE SOLA. Il bit di rifiuto e' `verdetti.e_rifiuto` (la regex dichiarata
 in verdetti.py, la stessa della colonna «of which apologies» della fase 12);
-il p esatto di McNemar e' `verdetti.mcnemar_esatto`; il parsing delle celle e'
-quello di verdetti.py. Qui non si ridefinisce niente.
+il TERZO bit e' la congiunzione dei primi due (correctness E rifiuto) e il
+gate ne verifica la coerenza su OGNI campione; il p esatto di McNemar e'
+`verdetti.mcnemar_esatto`; il parsing delle celle e' quello di verdetti.py.
+Qui non si ridefinisce niente.
 
 GLI AGGREGATI NELL'ESTRATTO (rigenerati dal medesimo comando, non a mano)
   - failed_requests, campioni: da testa del run grezzo (H7);
@@ -42,7 +47,11 @@ GLI AGGREGATI NELL'ESTRATTO (rigenerati dal medesimo comando, non a mano)
     contengono alcuna parola di scusa («sorry»): sono i falsi positivi del
     pattern (non-risposte verbose che matchano "cannot provide"), contati
     perche' la nota onesta pubblicata su di loro sia un numero con il gate,
-    non un'affermazione a occhio.
+    non un'affermazione a occhio;
+  - giusti_ma_rifiutati_con_gold[braccio]: quanti dei campioni «giusto ma
+    rifiutato» (terzo bit) citano la gold_answer nel response_text — la
+    misura del righello gold-in-risposta che li ha contati come giusti,
+    distinta da rifiuti_con_gold_nel_prompt (gold gia' nel prompt).
 """
 
 from __future__ import annotations
@@ -107,6 +116,16 @@ def _oro_nel_prompt(traccia) -> bool:
     return False
 
 
+def _oro_nella_risposta(traccia) -> bool:
+    """1 se la gold_answer compare nel response_text del campione: e' la
+    misura del righello gold-in-risposta («un rifiuto che cita la gold viene
+    contato giusto»), distinta da _oro_nel_prompt (gold gia' nel prompt)."""
+    gold = str(traccia.get("gold_answer") or "")
+    if not gold:
+        return False
+    return gold in str(traccia.get("response_text") or "")
+
+
 def estrai_modello(percorso):
     """Un run grezzo -> il blocco del modello per l'estratto.
 
@@ -141,9 +160,10 @@ def estrai_modello(percorso):
     if len(gruppi) * len(BRACCI) != len(tracce):
         raise SystemExit(f"ROSSO: {percorso}: {len(tracce)} campioni non "
                          f"formano gruppi completi da {len(BRACCI)}")
-    domande, rifiuti = [], []
+    domande, rifiuti, giusti_ma_rifiutati = [], [], []
     gold_nel_prompt = {b: 0 for b in BRACCI}
     senza_scusa = {b: 0 for b in BRACCI}
+    gm_r_con_gold = {b: 0 for b in BRACCI}
     for q in sorted(gruppi):
         gruppo = gruppi[q]
         if set(gruppo) != set(BRACCI):
@@ -153,27 +173,38 @@ def estrai_modello(percorso):
         if len(ori) != 1:
             raise SystemExit(f"ROSSO: {percorso}: la domanda {q} ha gold "
                              f"diverse {sorted(ori)}: non e' la stessa domanda")
-        domande.append([1 if gruppo[b].get("is_correct") else 0
-                        for b in BRACCI])
+        riga_domande = [1 if gruppo[b].get("is_correct") else 0
+                        for b in BRACCI]
+        domande.append(riga_domande)
         riga_rifiuti = []
-        for b in BRACCI:
+        riga_gm_r = []
+        for i, b in enumerate(BRACCI):
             t = gruppo[b]
             r = verdetti.e_rifiuto(t)
             riga_rifiuti.append(r)
+            # il TERZO bit: giusto E rifiuto — il rifiuto che il righello
+            # gold-in-risposta ha contato come giusto
+            gm = 1 if (riga_domande[i] and r) else 0
+            riga_gm_r.append(gm)
+            if gm and _oro_nella_risposta(t):
+                gm_r_con_gold[b] += 1
             if r:
                 if _oro_nel_prompt(t):
                     gold_nel_prompt[b] += 1
                 if not SCUSA.search(str(t.get("response_text") or "")):
                     senza_scusa[b] += 1
         rifiuti.append(riga_rifiuti)
+        giusti_ma_rifiutati.append(riga_gm_r)
 
     return modello, {
         "failed_requests": j.get("failed_requests"),
         "campioni": len(tracce),
         "domande": domande,
         "rifiuti": rifiuti,
+        "giusti_ma_rifiutati": giusti_ma_rifiutati,
         "rifiuti_con_gold_nel_prompt": gold_nel_prompt,
         "rifiuti_senza_scusa": senza_scusa,
+        "giusti_ma_rifiutati_con_gold": gm_r_con_gold,
     }
 
 
@@ -207,9 +238,9 @@ def estrai() -> int:
     uscita = {
         "fase": "fase13",
         "descrizione": "verdetti della fase 13: 500 task x 5 bracci x 3 "
-                       "modelli; un bit di correctness e un bit di rifiuto "
-                       "per domanda e braccio, piu' gli aggregati dichiarati "
-                       "in testa a fase13.py",
+                       "modelli; tre bit per domanda e braccio (correctness, "
+                       "rifiuto, giusto-ma-rifiutato), piu' gli aggregati "
+                       "dichiarati in testa a fase13.py",
         "bracci": BRACCI,
         "accoppiamento": "domanda = source_sample_idx // 5; braccio = "
                          "source_sample_idx % 5 nell'ordine di 'bracci' "
@@ -298,6 +329,18 @@ def tabelle(estratto):
     for b in BRACCI:
         celle = [str(_rifiuti(estratto, modelli[t])[b]) for t in TAGLIE]
         righe.append(f"| {etichette[b]} | " + " | ".join(celle) + " |")
+    righe.append("")
+    righe.append("| phase 13, two rulers on the same bits, 500 tasks | " +
+                 " | ".join(f"{t} bench | {t} without" for t in TAGLIE) + " |")
+    righe.append("|---|" + "---|" * (2 * len(TAGLIE)))
+    for b in BRACCI:
+        celle = []
+        for t in TAGLIE:
+            giuste, n = _giuste(estratto, modelli[t])
+            gm = _giusti_ma_rifiutati(estratto, modelli[t])
+            celle.append(f"{verdetti.percentuale(giuste[b], n):.1f}%")
+            celle.append(f"{verdetti.percentuale(giuste[b] - gm[b], n):.1f}%")
+        righe.append(f"| {etichette[b]} | " + " | ".join(celle) + " |")
     return "\n".join(righe)
 
 
@@ -319,6 +362,13 @@ def _giuste(estratto, modello):
 def _rifiuti(estratto, modello):
     v = estratto["modelli"][modello]
     return {b: sum(r[i] for r in v["rifiuti"]) for i, b in enumerate(BRACCI)}
+
+
+def _giusti_ma_rifiutati(estratto, modello):
+    """{braccio: quanti campioni sono giusti E rifiuti}, dal terzo bit."""
+    v = estratto["modelli"][modello]
+    return {b: sum(r[i] for r in v["giusti_ma_rifiutati"])
+            for i, b in enumerate(BRACCI)}
 
 
 def _verdetto_h5(delta_punti, p):
@@ -369,7 +419,7 @@ def _controlla_struttura(estratto, problemi):
             problemi.append(f"fase13: nessun modello {taglia} nell'estratto")
             continue
         v = estratto["modelli"][modello]
-        for campo in ("domande", "rifiuti"):
+        for campo in ("domande", "rifiuti", "giusti_ma_rifiutati"):
             righe = v.get(campo) or []
             if len(righe) != 500:
                 problemi.append(f"fase13 {modello}: {campo} ha {len(righe)} "
@@ -379,6 +429,27 @@ def _controlla_struttura(estratto, problemi):
                     problemi.append(f"fase13 {modello}: {campo}[{i}] non e' "
                                     f"una riga di {len(BRACCI)} bit")
                     break
+        # il terzo bit deve essere la congiunzione dei primi due, campione
+        # per campione: un estratto che la viola non e' coerente con se stesso
+        d = v.get("domande") or []
+        r = v.get("rifiuti") or []
+        g = v.get("giusti_ma_rifiutati") or []
+        for i, (rd, rr, rg) in enumerate(zip(d, r, g)):
+            if min(len(rd), len(rr), len(rg)) < len(BRACCI):
+                break  # riga malformata: gia' segnalata dal giro sopra
+            for j in range(len(BRACCI)):
+                atteso = 1 if (rd[j] and rr[j]) else 0
+                if rg[j] != atteso:
+                    problemi.append(f"fase13 {modello}: terzo bit[{i}][{j}]="
+                                    f"{rg[j]} ma correctness={rd[j]} e "
+                                    f"rifiuto={rr[j]}: non e' la loro "
+                                    f"congiunzione")
+                    break
+        aggregato = v.get("giusti_ma_rifiutati_con_gold") or {}
+        if set(aggregato) != set(BRACCI):
+            problemi.append(f"fase13 {modello}: aggregato "
+                            f"giusti_ma_rifiutati_con_gold con chiavi "
+                            f"{sorted(aggregato)}, attese {BRACCI}")
 
 
 def controlla(testo, percorso_estratto=ESTRATTO):
@@ -565,6 +636,48 @@ def controlla(testo, percorso_estratto=ESTRATTO):
             problemi.append(f"fase13: bracci senza riga in tabella 3: "
                             f"{sorted(mancanti)}")
 
+    # --- tabella 4: i due righelli — accuratezza come la conta il banco e
+    # senza i campioni «giusto ma rifiutato» (terzo bit), per braccio e modello
+    righe = verdetti.righe_tabella(testo, "phase 13, two rulers")
+    if righe is None:
+        problemi.append("BENCHMARK.md: manca la tabella 'phase 13, two "
+                        "rulers'")
+    else:
+        visti = set()
+        for riga in righe:
+            celle = [c.strip() for c in riga.split("|")[1:-1]]
+            if len(celle) != 7:
+                problemi.append(f"fase13 due righelli: riga corta: "
+                                f"{riga.strip()[:70]}")
+                continue
+            braccio = celle[0].replace("*", "").replace("`", "") \
+                             .split(" — ")[0].strip()
+            if braccio not in BRACCI:
+                problemi.append(f"fase13 due righelli: braccio {braccio!r} "
+                                f"sconosciuto")
+                continue
+            visti.add(braccio)
+            for k, taglia in enumerate(TAGLIE):
+                giuste, n = _giuste(estratto, modelli[taglia])
+                gm = _giusti_ma_rifiutati(estratto, modelli[taglia])
+                misure += 2
+                atteso = verdetti.percentuale(giuste[braccio], n)
+                letto = verdetti.numero(celle[1 + 2 * k])
+                if letto is None or abs(letto[0] - atteso) > TOLLERANZA_ACC:
+                    problemi.append(f"fase13 due righelli {braccio} {taglia}: "
+                                    f"bench nel testo {celle[1 + 2 * k]!r}, "
+                                    f"i bit dicono {atteso}%")
+                atteso = verdetti.percentuale(giuste[braccio] - gm[braccio], n)
+                letto = verdetti.numero(celle[2 + 2 * k])
+                if letto is None or abs(letto[0] - atteso) > TOLLERANZA_ACC:
+                    problemi.append(f"fase13 due righelli {braccio} {taglia}: "
+                                    f"without nel testo {celle[2 + 2 * k]!r}, "
+                                    f"i bit dicono {atteso}%")
+        mancanti = set(BRACCI) - visti
+        if mancanti:
+            problemi.append(f"fase13: bracci senza riga nella tabella dei "
+                            f"due righelli: {sorted(mancanti)}")
+
     # --- le righe di prose che portano numeri: ricostruite dai bit, cercate
     # nel testo. Se i dati cambiano e la prosa no, il gate lo dice.
     prefill = "ddbb-prefill"
@@ -638,6 +751,38 @@ def controlla(testo, percorso_estratto=ESTRATTO):
         if frammento not in piatto:
             problemi.append(f"fase13: la riga onesta non porta {cosa}: "
                             f"atteso {frammento!r}")
+
+    # --- il terzo bit in prosa: quanti campioni il banco conta come giusti
+    # pur essendo rifiuti (ddbb-prefill, per taglia), quanti di quelli citano
+    # la gold nella risposta, le due accuracy e la differenza in punti su 1.5B
+    gmr = {t: _giusti_ma_rifiutati(estratto, modelli[t])[prefill]
+           for t in TAGLIE}
+    misure += 1
+    frammento = (f"{gmr['0.5B']} samples on 0.5B, {gmr['1.5B']} on 1.5B "
+                 f"and {gmr['3B']} on 3B")
+    if frammento not in piatto:
+        problemi.append(f"fase13: il conteggio dei giusti-ma-rifiutati non "
+                        f"torna: atteso {frammento!r}")
+    v15c = estratto["modelli"][modelli["1.5B"]]
+    citano = (v15c.get("giusti_ma_rifiutati_con_gold") or {}).get(prefill)
+    misure += 1
+    frammento = f"{citano} of the {gmr['1.5B']} on 1.5B quote the gold"
+    if frammento not in piatto:
+        problemi.append(f"fase13: il conteggio di chi cita la gold non "
+                        f"torna: atteso {frammento!r}")
+    giuste15c, n15c = _giuste(estratto, modelli["1.5B"])
+    banco15 = verdetti.percentuale(giuste15c[prefill], n15c)
+    senza15 = verdetti.percentuale(giuste15c[prefill] - gmr["1.5B"], n15c)
+    misure += 1
+    frammento = f"from {banco15:.1f}% to {senza15:.1f}%"
+    if frammento not in piatto:
+        problemi.append(f"fase13: le due accuracy in prosa non tornano: "
+                        f"atteso {frammento!r}")
+    misure += 1
+    frammento = f"is {100.0 * gmr['1.5B'] / n15c:.1f} points"
+    if frammento not in piatto:
+        problemi.append(f"fase13: la differenza del righello in punti non "
+                        f"torna: atteso {frammento!r}")
 
     return problemi, misure
 
