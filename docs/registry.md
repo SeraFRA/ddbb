@@ -64,8 +64,8 @@ in [BENCHMARK.md](../BENCHMARK.md).
 
 | bundle | identifier (download URL) | fileSha256 (computed) |
 |---|---|---|
-| `ddbb-mcp-0.2.0-linux-x86_64.mcpb` | https://github.com/SeraFRA/ddbb/releases/download/v0.2.0/ddbb-mcp-0.2.0-linux-x86_64.mcpb | `ee36d4950302f6cb98e3276ca3cd826542463f56b3fe29bf2564e67a262022d6` |
-| `ddbb-mcp-0.2.0-windows-x86_64.mcpb` | https://github.com/SeraFRA/ddbb/releases/download/v0.2.0/ddbb-mcp-0.2.0-windows-x86_64.mcpb | `fbc1dbe3c8641b6948dee835766281f58fac572cb29c36cbcbd8a4e7e9f643c4` |
+| `ddbb-mcp-0.3.0-linux-x86_64.mcpb` | https://github.com/SeraFRA/ddbb/releases/download/v0.3.0/ddbb-mcp-0.3.0-linux-x86_64.mcpb | `1d1dd98f1133054e3e8245ff750e7b479029fc544121c8571c6666e8308d7d66` |
+| `ddbb-mcp-0.3.0-windows-x86_64.mcpb` | https://github.com/SeraFRA/ddbb/releases/download/v0.3.0/ddbb-mcp-0.3.0-windows-x86_64.mcpb | `85735f717777caaf595a47ae1f58ac9a4c88eb34cfef8c4b0c7d70b1af41bc99` |
 
 Every identifier contains the string `mcp`, which the registry requires
 for `mcpb` packages, and every `fileSha256` is the SHA-256 of the bundle
@@ -86,5 +86,5 @@ file computed at generation time. The gate recomputes both.
 - At release time `server.json` must be regenerated from the bundles CI
   actually attached (`genera --artefatti <dir>`): a local build never has
   the same bytes as the CI build, so a hash generated locally describes
-  local bundles only. This copy describes version 0.2.0 of io.github.SeraFRA/ddbb as
+  local bundles only. This copy describes version 0.3.0 of io.github.SeraFRA/ddbb as
   built from the bundles listed above.

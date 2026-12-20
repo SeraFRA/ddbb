@@ -112,8 +112,17 @@ def cmd_pack(args: argparse.Namespace) -> int:
 
     # il nome dentro lo zip e' quello del rilascio, derivato dal file vero:
     # l'estensione (.exe su Windows, nulla altrove) la porta il binario.
+    # Path.suffix NON basta: in un nome senza estensione i punti della
+    # versione (mcp_server-0.3.0-linux-x86_64) gli fanno credere che
+    # l'estensione sia ".0-linux-x86_64", e la voce dello zip veniva
+    # raddoppiata — visto rosso in pack prima del fix, con entry
+    # "server/mcp_server-0.3.0-linux-x86_64.0-linux-x86_64"; il workflow di
+    # rilascio battezza i binari col nome versionato, quindi il difetto
+    # sarebbe entrato negli asset linux/macos del prossimo tag. L'unica
+    # estensione che i binari di questo progetto portano e' .exe.
+    estensione = ".exe" if binario.name.lower().endswith(".exe") else ""
     interno = (f"{args.nome_binario}-{versione}-{args.sistema}-"
-               f"{args.arch}{binario.suffix}")
+               f"{args.arch}{estensione}")
     comando = f"server/{interno}"
     manifest = costruisci_manifest(args.nome, versione, descrizione, comando)
     testo_manifest = (json.dumps(manifest, indent=2, ensure_ascii=True)

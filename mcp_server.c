@@ -587,7 +587,7 @@
  * wire") prima che lo scoprisse un lettore. Ora `ci.yml` confronta questa
  * riga con VERSION a ogni push: un derivato senza gate e' un derivato che
  * invecchia — di nuovo. */
-#define SERVER_VERSIONE "0.2.0"
+#define SERVER_VERSIONE "0.3.0"
 
 #define CHIEDI_K_MAX        8   /* il TOPLIM del motore: dichiarato   */
 #define INTERVALLO_K_MAX   64  /* il cap del batch: token, non RAM   */

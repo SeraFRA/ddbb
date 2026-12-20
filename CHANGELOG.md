@@ -17,6 +17,15 @@ mai quella di un LLM.
 
 ## [Unreleased]
 
+This section fills with the next work; the released history stays below, dated.
+
+## [0.3.0] - 2026-12-20
+
+This release teaches the memory to learn from use: keys touched in the same turn light each other up ([P13] association, learned with a counter, no embeddings), and being served buys permanence ([I15] promotion to the durable register, a pure function of the counters).
+The semantic index is sized to the data instead of costing 16 MiB on every open ([I16]: 21.9 MB to 5.8 MB of working set on an empty db), and `realpath` is declared on every glibc (`_XOPEN_SOURCE 700` in `custode.c`).
+The MCP monolith is split into custode, catalogo and ricerca, and `docs/memory-recipe.md` is the recipe for agent memory that survives an ephemeral sandbox.
+The official MCP registry preparation lands: `server.json` generated from its sources with a gate, and MCPB packing in the release workflow.
+
 - **`realpath` declared on every glibc, not only where Ubuntu's fortify hides
   it.** `custode.c` now defines `_XOPEN_SOURCE 700` before the first system
   include, POSIX only (`#ifndef _WIN32`): glibc declares `realpath` in
