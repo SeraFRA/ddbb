@@ -1,0 +1,24 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.SeraFRA/ddbb",
+  "description": "Small-LLM memory: 0.5B 91.0% vs full context 29.4%; 1.5B BM25 98.0% beats ddbb 79.8% (BENCHMARK.md)",
+  "version": "0.2.0",
+  "packages": [
+    {
+      "registryType": "mcpb",
+      "identifier": "https://github.com/SeraFRA/ddbb/releases/download/v0.2.0/ddbb-mcp-0.2.0-linux-x86_64.mcpb",
+      "fileSha256": "ee36d4950302f6cb98e3276ca3cd826542463f56b3fe29bf2564e67a262022d6",
+      "transport": {
+        "type": "stdio"
+      }
+    },
+    {
+      "registryType": "mcpb",
+      "identifier": "https://github.com/SeraFRA/ddbb/releases/download/v0.2.0/ddbb-mcp-0.2.0-windows-x86_64.mcpb",
+      "fileSha256": "fbc1dbe3c8641b6948dee835766281f58fac572cb29c36cbcbd8a4e7e9f643c4",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}
