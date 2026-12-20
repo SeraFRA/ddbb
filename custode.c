@@ -28,6 +28,21 @@
  * e penna, e i pid si riciclano); e il registro in-process tiene al massimo
  * PADRONI_MAX db.
  */
+#ifndef _WIN32
+/* realpath e' POSIX.1-2008, ma glibc la dichiara in <stdlib.h> solo se e'
+ * attiva __USE_MISC oppure __USE_XOPEN_EXTENDED: il solo
+ * _POSIX_C_SOURCE=200809L attiva __USE_XOPEN2K8, che per realpath non
+ * basta, e senza questa riga la build muore in percorso_canonico con
+ * "implicit declaration of function 'realpath'" (segnalato da
+ * SeraFRA/business il 19-12, glibc 2.41/gcc 14; riprodotto in WSL su
+ * glibc 2.43 senza -O: a -O2 lo maschera il _FORTIFY_SOURCE di default
+ * della gcc Ubuntu, che la dichiara dal blocco fortify di bits/stdlib.h).
+ * _XOPEN_SOURCE=700 accende __USE_XOPEN_EXTENDED in features.h, catena
+ * presente in ogni glibc: la dichiarazione non dipende piu' dal
+ * toolchain. Storia completa in didattica/post-mortem.md. Su MinGW non
+ * cambia nulla: il ramo _WIN32 qui sotto usa GetFullPathNameA. */
+#define _XOPEN_SOURCE 700
+#endif
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
