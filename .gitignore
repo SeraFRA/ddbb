@@ -70,6 +70,10 @@ mcp_server-linux-wsl
 # committano (un sorgente che si ricompila vale piu' di un blob)
 dist/
 
+# i bundle MCPB sono artefatti di build come i binari: si allegano alla
+# release, non si committano (server.json ne porta l'hash calcolato)
+*.mcpb
+
 # il libro: il PDF e' un derivato (si compila con una riga, vedi
 # didattica/libro/README.md) e il gate dei caratteri legge solo testo
 didattica/libro/*.pdf

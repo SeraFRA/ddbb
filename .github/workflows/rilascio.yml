@@ -73,17 +73,52 @@ jobs:
             archivio: zip
           - sistema: macos
             arch: arm64
-            runner: macos-latest  # Apple Silicon. `macos-14` NON e' offerto a
-                                  # questo account ("configuration
-                                  # macos-14-arm64-us-default is not
-                                  # supported"): il job veniva cancellato senza
-                                  # mai partire, e il rilascio era rosso per
-                                  # infra, non per codice
+            # Apple Silicon ospitato. La catena delle prove (dicembre 2026),
+            # perche' un label non si cambia a occhio:
+            # - il label che mori' il 6-12 era `macos-14`: GitHub ha ritirato
+            #   le immagini macOS 14 il 2026-11-02, e l'errore pubblico e'
+            #   identico ("configuration macos-14-arm64-us-default is not
+            #   supported"); sostituito in 4d3d9da con `macos-latest`.
+            # - `macos-latest` e' il label documentato per Apple Silicon, e su
+            #   QUESTO account e' provato che funziona: la release v0.1.3
+            #   (16-12) e' uscita CON gli asset macos (il corpo elenca "linux
+            #   windows macos", generato dai file presenti).
+            # - la release v0.2.0 (17-12) e' uscita SENZA macos con lo STESSO
+            #   identico file di workflow: la causa sta nel log di quel run
+            #   (solo CI la puo' leggere), non nel label. Il passo qui sotto
+            #   stampa l'identita' del runner e sbarra le armi se l'arch non
+            #   e' quella che il nome dell'asset promette.
+            runner: macos-latest
             cc: clang
             ext: ""
             archivio: tar.gz
     steps:
       - uses: actions/checkout@v4
+
+      # Il runner deve essere quello che il nome dell'asset promette: un
+      # allegato "macos-arm64" compilato su un runner Intel sarebbe una bugia
+      # confezionata. Si stampa l'identita' dell'immagine (nel log del run si
+      # legge quale runner GitHub ha dato davvero) e si sbarra se l'arch non
+      # coincide con la matrice.
+      - name: il runner e' quello che il nome promette (identita' + arch)
+        shell: bash
+        run: |
+          echo "ImageOS=${ImageOS:-sconosciuta} ImageVersion=${ImageVersion:-sconosciuto}"
+          uname -a
+          arch=$(uname -m)
+          echo "arch del runner: $arch — attesa dalla matrice: ${{ matrix.arch }}"
+          case "${{ matrix.arch }}" in
+            x86_64) atti="x86_64 amd64" ;;
+            arm64)  atti="arm64 aarch64" ;;
+            *) echo "ROTTO: arch della matrice sconosciuta: ${{ matrix.arch }}"; exit 1 ;;
+          esac
+          ok=0
+          for a in $atti; do [ "$arch" = "$a" ] && ok=1; done
+          if [ "$ok" -ne 1 ]; then
+            echo "ROTTO: il runner e' $arch ma l'asset si chiamera' ${{ matrix.sistema }}-${{ matrix.arch }}: nome bugiardo, ci si ferma qui"
+            exit 1
+          fi
+          if [ "${{ matrix.sistema }}" = "macos" ]; then sw_vers; fi
 
       # MinGW non e' detto che sia nel PATH del runner: l'azione ufficiale lo
       # mette dove serve, poi glielo si dice esplicitamente (la shell dei passi
@@ -236,6 +271,22 @@ jobs:
             exit 1
           fi
 
+      # Il bundle MCPB per il registry ufficiale: zip deterministico con
+      # manifest.json + il binario gia' verificato sul filo, e il nome col
+      # "mcp" (il registry lo richiede nell'URL dell'asset). La descrizione
+      # non si digita: la genera BENCHMARK.md via genera-server-json.py.
+      - name: il bundle MCPB (manifest.json + binario, nome col "mcp")
+        shell: bash
+        run: |
+          DESC=$(python strumenti/genera-server-json.py descrizione)
+          python strumenti/mcpb.py pack \
+            --binario "dist/bin/mcp_server-$VERSIONE-${{ matrix.sistema }}-${{ matrix.arch }}${{ matrix.ext }}" \
+            --sistema "${{ matrix.sistema }}" --arch "${{ matrix.arch }}" \
+            --versione "$VERSIONE" --descrizione "$DESC" \
+            --out dist/mcpb
+          python strumenti/mcpb.py verifica dist/mcpb/*.mcpb
+          ls -l dist/mcpb
+
       - name: l'archivio del pacchetto
         shell: bash
         run: |
@@ -257,6 +308,7 @@ jobs:
           path: |
             dist/bin/*
             dist/ddbb-*
+            dist/mcpb/*
 
   pubblica:
     needs: compila
@@ -278,7 +330,8 @@ jobs:
           merge-multiple: true
 
       # upload-artifact@v4 conserva i PERCORSI RELATIVI alla radice comune
-      # dei file caricati: `dist/bin/*` + `dist/ddbb-*` hanno radice `dist`,
+      # dei file caricati: `dist/bin/*` + `dist/ddbb-*` + `dist/mcpb/*` hanno
+      # radice `dist`,
       # quindi dentro l'artefatto i binari arrivano in `bin/`. Il primo run
       # del tag v0.1.1 si e' fermato proprio qui: il guardiano cercava
       # `scaricati/mcp_server-*` e trovava `scaricati/bin/mcp_server-*`.
@@ -323,8 +376,10 @@ jobs:
           cd scaricati
           ls -l
           # i binari sciolti sono quelli che `ddbb scarica` prende, e la loro
-          # riga in SHA256SUMS e' l'unica cosa che rende il download sicuro
-          sha256sum ddbb-* mcp_server-* mcp_gateway-* prefetch_hook-* \
+          # riga in SHA256SUMS e' l'unica cosa che rende il download sicuro;
+          # i bundle .mcpb stanno nella stessa lista: il registry verifica
+          # fileSha256 contro questa impronta
+          sha256sum ddbb-* mcp_server-* mcp_gateway-* prefetch_hook-* *.mcpb \
             > "SHA256SUMS-${VERSIONE}.txt"
           cat "SHA256SUMS-${VERSIONE}.txt"
 
@@ -342,6 +397,11 @@ jobs:
             (`ping` + `tools/list`, almeno 14 verbi) prima di essere allegato, e
             le impronte sono in `SHA256SUMS-${{ env.VERSIONE }}.txt`.
 
+            Ogni piattaforma allega anche il bundle MCPB
+            `ddbb-mcp-${{ env.VERSIONE }}-<piattaforma>.mcpb` (manifest.json +
+            binario, nome col "mcp") per il registry MCP ufficiale, con la
+            sua impronta in `SHA256SUMS-${{ env.VERSIONE }}.txt`.
+
             Il racconto della versione e' in CHANGELOG.md; il metodo e i numeri
             in didattica/README.md e didattica/preregistrazione.md.
           files: |
@@ -349,5 +409,6 @@ jobs:
             scaricati/mcp_server-*
             scaricati/mcp_gateway-*
             scaricati/prefetch_hook-*
+            scaricati/*.mcpb
             scaricati/SHA256SUMS-*.txt
           fail_on_unmatched_files: true
