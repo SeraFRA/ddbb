@@ -64,8 +64,9 @@ in [BENCHMARK.md](../BENCHMARK.md).
 
 | bundle | identifier (download URL) | fileSha256 (computed) |
 |---|---|---|
-| `ddbb-mcp-0.3.0-linux-x86_64.mcpb` | https://github.com/SeraFRA/ddbb/releases/download/v0.3.0/ddbb-mcp-0.3.0-linux-x86_64.mcpb | `1d1dd98f1133054e3e8245ff750e7b479029fc544121c8571c6666e8308d7d66` |
-| `ddbb-mcp-0.3.0-windows-x86_64.mcpb` | https://github.com/SeraFRA/ddbb/releases/download/v0.3.0/ddbb-mcp-0.3.0-windows-x86_64.mcpb | `85735f717777caaf595a47ae1f58ac9a4c88eb34cfef8c4b0c7d70b1af41bc99` |
+| `ddbb-mcp-0.3.0-linux-x86_64.mcpb` | https://github.com/SeraFRA/ddbb/releases/download/v0.3.0/ddbb-mcp-0.3.0-linux-x86_64.mcpb | `2b2df958ee4350dd4c6ab416bd0ee51abc192a7389c894bc61704ef59c193283` |
+| `ddbb-mcp-0.3.0-macos-arm64.mcpb` | https://github.com/SeraFRA/ddbb/releases/download/v0.3.0/ddbb-mcp-0.3.0-macos-arm64.mcpb | `56827e6fb5ede879bb83b31d18d9e25914715c2aad2f2ce3ad64dbe23daf0ca0` |
+| `ddbb-mcp-0.3.0-windows-x86_64.mcpb` | https://github.com/SeraFRA/ddbb/releases/download/v0.3.0/ddbb-mcp-0.3.0-windows-x86_64.mcpb | `d3f54ff7ab161554e6219d6e6c2e1d6e4bcaeb2dea17a6e6443d84135d4fe909` |
 
 Every identifier contains the string `mcp`, which the registry requires
 for `mcpb` packages, and every `fileSha256` is the SHA-256 of the bundle
