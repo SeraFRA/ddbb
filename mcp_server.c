@@ -901,6 +901,7 @@ static const char *msg_motore(int codice)
     case MOTORE_ERR_IO:      return "I/O error";
     case MOTORE_ERR_FORMATO: return "invalid file format";
     case MOTORE_ERR_TTL:     return "ttl beyond the window of the ring (4096)";
+    case MOTORE_ERR_ESISTE:  return "the destination already exists: unpack creates a new file and never overwrites";
     default:                 return "engine error";
     }
 }
@@ -1805,6 +1806,179 @@ int tool_salva(mcp_t *s, const jval_t *arg, jbuf_t *out)
         }
     }
     JBUF_LIT(out, "{\"" FILO_K_SAVED "\":true}");
+    return 0;
+}
+
+/* ------------------------------------- [PA] l'archivio portabile */
+
+/* pack: il motore impacchetta la PROPRIA memoria aperta dal padrone.
+ * Stessa risoluzione dei nomi di `save` (assente -> <db>.ddbp;
+ * relativo -> cartella del db), con la guard [PA4] in piu': un
+ * archivio non sovrascrive il db aperto che lo contiene. Il WAL non
+ * si tocca: pack non e' un save [PA7]. */
+int tool_pack(mcp_t *s, const jval_t *arg, jbuf_t *out)
+{
+    const jval_t *jv = json_get(arg, FILO_A_NAME);
+    if (jv && jv->tipo == J_NULL) {
+        jv = NULL;                       /* null = "non l'ho dato" */
+    } else if (jv && (jv->tipo != J_STR || jv->str_len == 0)) {
+        payload_errore_arg(out, FILO_A_NAME,
+                           "a non-empty string, or nothing to pack"
+                           " into <db>.ddbp", jv);
+        return 1;
+    }
+    char risolto[1024];
+    const char *nome = NULL;
+    if (!jv) {
+        if (!s->percorso_db[0]) {
+            payload_errore(out, -32602,
+                           "this db lives in memory and has no file: give me a"
+                           " name (pack name=...)");
+            return 1;
+        }
+        if (snprintf(risolto, sizeof risolto, "%s.ddbp", s->percorso_db)
+                >= (int)sizeof risolto) {
+            payload_errore(out, -32602,
+                           "the db path is too long to derive the archive"
+                           " name: give me a name (pack name=...)");
+            return 1;
+        }
+        nome = risolto;
+    } else {
+        nome = nome_di_salvataggio(s, jv->str, risolto, sizeof risolto);
+    }
+    /* [PA4] l'archivio e' un derivato: non sovrascrive la fonte */
+    if (s->percorso_db[0]) {
+        char canonico[512], canonico_db[512];
+        if (percorso_canonico(nome, canonico, sizeof canonico) == 0 &&
+            percorso_canonico(s->percorso_db, canonico_db,
+                              sizeof canonico_db) == 0 &&
+            strcmp(canonico, canonico_db) == 0) {
+            payload_errore(out, -32602,
+                           "the archive would overwrite the open db itself:"
+                           " pack writes a DERIVATIVE, never the source");
+            return 1;
+        }
+    }
+    /* [S3] come in `save`: la tabella dei giudizi viaggia nel db PRIMA
+     * dell'archivio, cosi' l'archivio porta i giudizi di oggi */
+    if (s->ric) {
+        static char logbuf[64 * 1024];
+        size_t bl = ricerca_serializza(s->ric, logbuf, sizeof logbuf);
+        if (bl > 0)
+            (void)motore_put(s->mo, RICERCA_LOG_CHIAVE,
+                             RICERCA_LOG_CHIAVE_LEN, logbuf, bl, 0);
+        else
+            (void)motore_del(s->mo, RICERCA_LOG_CHIAVE,
+                             RICERCA_LOG_CHIAVE_LEN);
+    }
+    motore_archivio_t info;
+    int r = motore_pack(s->mo, nome, &info);
+    if (r != MOTORE_OK) {
+        payload_errore(out, r, msg_motore(r));
+        return 1;
+    }
+    char esadecimali[65];
+    for (int i = 0; i < 32; i++)
+        snprintf(esadecimali + 2 * i, 3, "%02x", info.sha256[i]);
+    JBUF_LIT(out, "{\"" FILO_K_PACKED "\":true,\"" FILO_K_FILE "\":\"");
+    jbuf_testo(out, nome, strlen(nome));
+    JBUF_LIT(out, "\",\"" FILO_K_ENTRIES "\":");
+    jbuf_num(out, (double)info.voci);
+    JBUF_LIT(out, ",\"" FILO_K_PAYLOAD_BYTES "\":");
+    jbuf_num(out, (double)info.byte_payload);
+    JBUF_LIT(out, ",\"" FILO_K_TICK "\":");
+    jbuf_num(out, (double)info.tick);
+    JBUF_LIT(out, ",\"" FILO_K_SHA256 "\":\"");
+    jbuf_add(out, esadecimali, 64);
+    JBUF_LIT(out, "\"}");
+    return 0;
+}
+
+/* unpack: verifica l'archivio e crea un file db NUOVO. [PA4] rifiuta
+ * la destinazione esistente o posseduta: il lucchetto della
+ * destinazione resta trattenuto per TUTTA la creazione, cosi' la
+ * finestra fra controllo e creazione si chiude per ogni processo che
+ * rispetta il contratto [I11]. Il tick richiesto e' quello corrente
+ * del motore del server (l'orologio e' del chiamante [I8]: il
+ * chiamante del motore e' questo layer); vale il massimo fra lui e il
+ * tick del file [PA5]. */
+int tool_unpack(mcp_t *s, const jval_t *arg, jbuf_t *out)
+{
+    const jval_t *ja = json_get(arg, FILO_A_ARCHIVE);
+    const jval_t *jn = json_get(arg, FILO_A_NAME);
+    if (!ja || ja->tipo != J_STR || ja->str_len == 0) {
+        payload_errore_arg(out, FILO_A_ARCHIVE,
+                           "a non-empty string (the .ddbp archive)", ja);
+        return 1;
+    }
+    if (!jn || jn->tipo != J_STR || jn->str_len == 0) {
+        payload_errore_arg(out, FILO_A_NAME,
+                           "a non-empty string (the new db file)", jn);
+        return 1;
+    }
+    char risolto_a[1024], risolto_n[1024];
+    const char *archivio = nome_di_salvataggio(s, ja->str, risolto_a,
+                                                sizeof risolto_a);
+    const char *nome = nome_di_salvataggio(s, jn->str, risolto_n,
+                                           sizeof risolto_n);
+    /* [PA4] la destinazione non e' il db aperto: unpack crea, non
+     * sovrascrive */
+    char canonico_n[512];
+    if (percorso_canonico(nome, canonico_n, sizeof canonico_n) != 0) {
+        payload_errore(out, -32602,
+                       "the destination path cannot be normalized");
+        return 1;
+    }
+    if (s->percorso_db[0]) {
+        char canonico_db[512];
+        if (percorso_canonico(s->percorso_db, canonico_db,
+                              sizeof canonico_db) == 0 &&
+            strcmp(canonico_n, canonico_db) == 0) {
+            payload_errore(out, -32602,
+                           "the destination is the open db itself: unpack"
+                           " creates a NEW file, it never overwrites");
+            return 1;
+        }
+    }
+    /* [PA4][I11] il lucchetto trattenuto per tutta la creazione */
+    void *hdl = NULL;
+    if (custode_trattieni(canonico_n, &hdl) != 0) {
+        payload_errore(out, -32602,
+                       "the destination is already owned (one db, one"
+                       " owner): choose another name or close the owner");
+        return 1;
+    }
+    size_t scartate = 0;
+    motore_archivio_t info;
+    int r = motore_unpack(archivio, canonico_n, motore_adesso(s->mo),
+                          &scartate, &info);
+    custode_rilascia(canonico_n, hdl);
+    if (r == MOTORE_ERR_FORMATO) {
+        payload_errore(out, r,
+                       "the archive failed the integrity chain (magic,"
+                       " format version, manifest seal or payload sha256):"
+                       " it is tampered or not an archive");
+        return 1;
+    }
+    if (r != MOTORE_OK) {
+        payload_errore(out, r, msg_motore(r));
+        return 1;
+    }
+    char esadecimali[65];
+    for (int i = 0; i < 32; i++)
+        snprintf(esadecimali + 2 * i, 3, "%02x", info.sha256[i]);
+    JBUF_LIT(out, "{\"" FILO_K_UNPACKED "\":true,\"" FILO_K_FILE "\":\"");
+    jbuf_testo(out, canonico_n, strlen(canonico_n));
+    JBUF_LIT(out, "\",\"" FILO_K_ENTRIES "\":");
+    jbuf_num(out, (double)info.voci);
+    JBUF_LIT(out, ",\"" FILO_K_TICK "\":");
+    jbuf_num(out, (double)info.tick);
+    JBUF_LIT(out, ",\"" FILO_K_DISCARDED "\":");
+    jbuf_num(out, (double)scartate);
+    JBUF_LIT(out, ",\"" FILO_K_SHA256 "\":\"");
+    jbuf_add(out, esadecimali, 64);
+    JBUF_LIT(out, "\"}");
     return 0;
 }
 

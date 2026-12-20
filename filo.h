@@ -56,6 +56,9 @@
 #define FILO_V_FORGET       "forget"
 #define FILO_V_OPEN         "open"
 #define FILO_V_REMEMBER     "remember"
+/* [PA] l'archivio portabile (0.4): nati in inglese, nessun alias 0.1 */
+#define FILO_V_PACK         "pack"
+#define FILO_V_UNPACK       "unpack"
 
 /* -------------------------------------------------- gli argomenti [M14] */
 #define FILO_A_KEY          "key"
@@ -76,6 +79,8 @@
 #define FILO_A_MODE         "mode"
 #define FILO_A_RESOLVE      "resolve"
 #define FILO_A_USEFUL       "useful"
+/* [PA] l'archivio portabile: il file .ddbp da spacchettare */
+#define FILO_A_ARCHIVE      "archive"
 
 /* -------------------------------------------- le chiavi di payload [M2] */
 #define FILO_K_WRITTEN      "written"
@@ -175,5 +180,13 @@
 #define FILO_K_HINT         "hint"
 #define FILO_K_MODE         "mode"
 #define FILO_K_DB_MODE      "db_mode"
+
+/* [PA] le risposte di pack e unpack (l'archivio portabile) */
+#define FILO_K_PACKED       "packed"
+#define FILO_K_UNPACKED     "unpacked"
+#define FILO_K_FILE         "file"
+#define FILO_K_PAYLOAD_BYTES "payload_bytes"
+#define FILO_K_SHA256       "sha256"
+#define FILO_K_DISCARDED    "discarded"
 
 #endif /* FILO_H */

@@ -355,6 +355,54 @@ const tool_t CATALOGO[] = {
   "\"lifetime in ticks; 0 = forever (default 0)\"}"
   "},\"required\":[\"key\",\"value\"]}",
   tool_ricorda },
+
+/* [PA] l'archivio portabile: due verbi nati in inglese (nessun alias
+ * 0.1), serviti nei modi pieni come `save` (il profilo di default),
+ * non in small. */
+{ FILO_V_PACK,
+  "Packs the OPEN db into a portable, verifiable archive file "
+  "(.ddbp): the engine compacts its own memory (live entries only, "
+  "canonical key order) and writes a deterministic file -- same "
+  "content, same bytes, same sha256. The manifest carries the format "
+  "version, the engine version, the tick, the live key count and the "
+  "sha256 of the payload, sealed by a second sha256 over the manifest "
+  "itself: any flipped byte anywhere is refused on load. name "
+  "(optional) is where the archive goes: absent = the db file plus "
+  ".ddbp, a relative name resolves in the db's folder. The db itself "
+  "is not modified and the WAL is not truncated: the archive is a "
+  "DERIVATIVE, never a second source of truth. DECLARED LIMITS: heat "
+  "does not travel (RAM only, a reopen starts cold); the tick travels "
+  "with the file as in PDB2; the archive contains VALUES, credentials "
+  "included -- treat it like the db. Refuses to overwrite the open db "
+  "file itself.",
+  "{\"type\":\"object\",\"properties\":{"
+  "\"name\":{\"type\":\"string\",\"description\":"
+  "\"where to write the archive; absent = <db>.ddbp\"}"
+  "}}",
+  tool_pack },
+
+{ FILO_V_UNPACK,
+  "Unpacks a .ddbp archive into a NEW db file (native PDB2 snapshot): "
+  "the archive is transport, the unpacked db is a first-class file "
+  "any PDB2 reader can open. The whole integrity chain is verified "
+  "first (magic, format version, manifest seal, payload sha256): a "
+  "tampered archive is refused whole, out loud. REFUSES if the "
+  "destination already exists or is owned by another process (one "
+  "db, one owner): it never overwrites. archive (required) is the "
+  ".ddbp file, name (required) is the new db file; relative names "
+  "resolve in the db's folder. The tick travels with the file as in "
+  "PDB2: the new db starts at the maximum of the server's current "
+  "tick and the archive's tick, and entries expired in between are "
+  "dropped and counted (discarded). DECLARED LIMITS: heat does not "
+  "travel (the reopen starts cold); the unpacked file contains "
+  "VALUES, credentials included.",
+  "{\"type\":\"object\",\"properties\":{"
+  "\"archive\":{\"type\":\"string\",\"description\":"
+  "\"the .ddbp archive to unpack\"},"
+  "\"name\":{\"type\":\"string\",\"description\":"
+  "\"the new db file to create (must not exist)\"}"
+  "},\"required\":[\"archive\",\"name\"]}",
+  tool_unpack },
 };
 
 /* il conto: sizeof su un array dichiarato `extern` non e' un

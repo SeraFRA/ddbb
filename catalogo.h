@@ -57,6 +57,8 @@ int tool_giudica(mcp_t *s, const jval_t *arg, jbuf_t *out);
 int tool_dimentica(mcp_t *s, const jval_t *arg, jbuf_t *out);
 int tool_apri(mcp_t *s, const jval_t *arg, jbuf_t *out);
 int tool_ricorda(mcp_t *s, const jval_t *arg, jbuf_t *out);
+int tool_pack(mcp_t *s, const jval_t *arg, jbuf_t *out);
+int tool_unpack(mcp_t *s, const jval_t *arg, jbuf_t *out);
 
 /* il catalogo e il suo conto. N_TOOL e' una variabile e non una macro
  * perche' `sizeof` su un array dichiarato `extern` (tipo incompleto) non e'

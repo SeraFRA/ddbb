@@ -38,4 +38,13 @@ int  custode_prendi(mcp_t *s, const char *percorso_db);
  * (e un altro processo puo' prenderlo). */
 void custode_lascia(mcp_t *s);
 
+/* [PA4][I11] trattiene il lucchetto OS di <percorso_db>.lock SENZA
+ * prenderne la proprieta': serve a unpack, che crea un file nuovo e
+ * deve escludere che qualcun altro lo possieda nel frattempo. 0 =
+ * lucchetto in *hdl (da restituire con custode_rilascia), -1 =
+ * posseduto (registro in-process o OS altrui) o impossibile — la riga
+ * l'ha gia' detta ad alta voce su stderr. */
+int  custode_trattieni(const char *percorso_db, void **hdl);
+void custode_rilascia(const char *percorso_db, void *hdl);
+
 #endif /* CUSTODE_H */

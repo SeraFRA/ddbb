@@ -45,6 +45,7 @@
 #endif
 #include <stdlib.h>
 #include <stdio.h>
+#include <stdint.h>
 #include <string.h>
 
 #ifdef _WIN32
@@ -208,6 +209,89 @@ static void custode_annuncia_occupato(const char *percorso_lock,
                     " apri un altro file\n", percorso_db, pid);
 }
 
+/* ------------------------------------- il lucchetto dell'OS, una fonte sola
+ *
+ * Lo prendono DUE porta con due scopi diversi, e la meccanica e' UNA:
+ *  - custode_prendi   -> il PADRONE del db [I11];
+ *  - custode_trattieni-> chi CREA un file nuovo (unpack [PA4]) e deve
+ *    essere certa che nessun altro lo possieda nel frattempo.
+ * Ritorna 0 = lucchetto in *hdl, -1 = il file di lucchetto non si
+ * crea/apre, -2 = la porta e' chiusa (luchetto altrui). */
+static int lucchetto_OS_prendi(const char *percorso_lock, void **hdl)
+{
+#ifdef _WIN32
+    HANDLE h = CreateFileA(percorso_lock, GENERIC_READ | GENERIC_WRITE,
+                           FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
+                           OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (h == INVALID_HANDLE_VALUE)
+        return -1;
+    /* si chiude SOLO la testa del file (16 byte): il cartellino a
+     * offset 64 resta leggibile al secondo che arrivera' */
+    OVERLAPPED ov;
+    memset(&ov, 0, sizeof ov);
+    if (!LockFileEx(h, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY,
+                    0, 16, 0, &ov)) {
+        CloseHandle(h);
+        return -2;
+    }
+    *hdl = (void *)h;
+#else
+    int fd = open(percorso_lock, O_RDWR | O_CREAT, 0644);
+    if (fd < 0)
+        return -1;
+    /* fcntl, non flock: e' POSIX del 1990, dichiarato con
+     * -std=c11 + _POSIX_C_SOURCE, e i conflitti sono per processo —
+     * il registro qui sopra copre il caso dentro questo processo.
+     * TRAPPOLA (catturata dal banco due-processi in CI): i lock
+     * fcntl muoiono quando il processo chiude UN fd qualunque dello
+     * stesso file — quindi dopo di qui il cartellino va scritto
+     * col MEDESIMO fd, mai con una fopen/fclose che chiuderebbe
+     * la porta appena chiusa */
+    struct flock lk;
+    memset(&lk, 0, sizeof lk);
+    lk.l_type = F_WRLCK;
+    lk.l_whence = SEEK_SET;
+    lk.l_start = 0;
+    lk.l_len = 16;                      /* la testa: il resto si legge */
+    if (fcntl(fd, F_SETLK, &lk) == -1) {
+        close(fd);
+        return -2;
+    }
+    *hdl = (void *)(intptr_t)fd;
+#endif
+    return 0;
+}
+
+static void lucchetto_OS_lascia(void *hdl)
+{
+#ifdef _WIN32
+    CloseHandle((HANDLE)hdl);
+#else
+    close((int)(intptr_t)hdl);
+#endif
+}
+
+/* il cartellino col pid, scritto col MEDESIMO manico del lucchetto
+ * (la trappola fcntl di sopra vale anche qui) */
+static void cartellino_scrivi(void *hdl)
+{
+    char pid_buf[32];
+    int n = snprintf(pid_buf, sizeof pid_buf, "%lu\n", pid_nostro());
+#ifdef _WIN32
+    LARGE_INTEGER pos;
+    DWORD scritti = 0;
+    pos.QuadPart = CARTELLINO_OFFSET;
+    if (SetFilePointerEx((HANDLE)hdl, pos, NULL, FILE_BEGIN))
+        WriteFile((HANDLE)hdl, pid_buf, (DWORD)n, &scritti, NULL);
+#else
+    if (lseek((int)(intptr_t)hdl, CARTELLINO_OFFSET, SEEK_SET) != (off_t)-1 &&
+            write((int)(intptr_t)hdl, pid_buf, (size_t)n) < 0) {
+        /* muto di proposito: il cartellino e' diagnostica, il
+         * lucchetto e' il contratto */
+    }
+#endif
+}
+
 /* prende il lucchetto: 0 = padrone, -1 = la porta era chiusa (e la
  * riga l'ha gia' detto ad alta voce). Al SO tocca il resto: chi muore
  * rilascia da solo, il crash incluso [I11] */
@@ -244,77 +328,27 @@ int custode_prendi(mcp_t *s, const char *percorso_db)
         fprintf(stderr, "[I11] percorso del lucchetto troppo lungo\n");
         return -1;
     }
-#ifdef _WIN32
-    HANDLE h = CreateFileA(percorso_lock, GENERIC_READ | GENERIC_WRITE,
-                           FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
-                           OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
-    if (h == INVALID_HANDLE_VALUE) {
+    void *hdl = NULL;
+    int esito_lucchetto = lucchetto_OS_prendi(percorso_lock, &hdl);
+    if (esito_lucchetto == -1) {
         fprintf(stderr, "[I11] il lucchetto \"%s\" non si crea/apro:"
                         " niente proprieta', niente server\n",
                 percorso_lock);
         return -1;
     }
-    /* si chiude SOLO la testa del file (16 byte): il cartellino a
-     * offset 64 resta leggibile al secondo che arrivera' */
-    OVERLAPPED ov;
-    memset(&ov, 0, sizeof ov);
-    if (!LockFileEx(h, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY,
-                    0, 16, 0, &ov)) {
-        CloseHandle(h);
+    if (esito_lucchetto == -2) {
         custode_annuncia_occupato(percorso_lock, percorso_db);
         return -1;
     }
     /* il cartellino, col MEDESIMO manico del lucchetto: qui un
      * secondo handle aperto/chiuso non libererebbe nulla (LockFileEx
      * e' per-handle), ma il cammino unico evita di trascinare
-     * l'analoga trappola POSIX di sotto */
-    {
-        char pid_buf[32];
-        int n = snprintf(pid_buf, sizeof pid_buf, "%lu\n", pid_nostro());
-        LARGE_INTEGER pos;
-        DWORD scritti = 0;
-        pos.QuadPart = CARTELLINO_OFFSET;
-        if (SetFilePointerEx(h, pos, NULL, FILE_BEGIN))
-            WriteFile(h, pid_buf, (DWORD)n, &scritti, NULL);
-    }
-    s->lucchetto = (void *)h;
+     * l'analoga trappola POSIX */
+    cartellino_scrivi(hdl);
+#ifdef _WIN32
+    s->lucchetto = hdl;
 #else
-    int fd = open(percorso_lock, O_RDWR | O_CREAT, 0644);
-    if (fd < 0) {
-        fprintf(stderr, "[I11] il lucchetto \"%s\" non si crea/apro:"
-                        " niente proprieta', niente server\n",
-                percorso_lock);
-        return -1;
-    }
-    /* fcntl, non flock: e' POSIX del 1990, dichiarato con
-     * -std=c11 + _POSIX_C_SOURCE, e i conflitti sono per processo —
-     * il registro qui sopra copre il caso dentro questo processo.
-     * TRAPPOLA (catturata dal banco due-processi in CI): i lock
-     * fcntl muoiono quando il processo chiude UN fd qualunque dello
-     * stesso file — quindi dopo di qui il cartellino va scritto
-     * col MEDESIMO fd, mai con una fopen/fclose che chiuderebbe
-     * la porta appena chiusa */
-    struct flock lk;
-    memset(&lk, 0, sizeof lk);
-    lk.l_type = F_WRLCK;
-    lk.l_whence = SEEK_SET;
-    lk.l_start = 0;
-    lk.l_len = 16;                      /* la testa: il resto si legge */
-    if (fcntl(fd, F_SETLK, &lk) == -1) {
-        close(fd);
-        custode_annuncia_occupato(percorso_lock, percorso_db);
-        return -1;
-    }
-    {
-        char pid_buf[32];
-        int n = snprintf(pid_buf, sizeof pid_buf, "%lu\n", pid_nostro());
-        if (lseek(fd, CARTELLINO_OFFSET, SEEK_SET) != (off_t)-1 &&
-                write(fd, pid_buf, (size_t)n) < 0) {
-            /* muto di proposito: il cartellino e' diagnostica, il
-             * lucchetto e' il contratto */
-        }
-    }
-    s->lucchetto = fd;
+    s->lucchetto = (int)(intptr_t)hdl;
 #endif
     snprintf(padroni[buco], sizeof padroni[buco], "%s", percorso_db);
     padroni_vivi[buco] = 1;
@@ -329,12 +363,12 @@ void custode_lascia(mcp_t *s)
         return;
 #ifdef _WIN32
     if (s->lucchetto) {
-        CloseHandle((HANDLE)s->lucchetto);
+        lucchetto_OS_lascia(s->lucchetto);
         s->lucchetto = NULL;
     }
 #else
     if (s->lucchetto >= 0) {
-        close(s->lucchetto);
+        lucchetto_OS_lascia((void *)(intptr_t)s->lucchetto);
         s->lucchetto = -1;
     }
 #endif
@@ -347,4 +381,58 @@ void custode_lascia(mcp_t *s)
             }
         }
     }
+}
+
+/* ----------------------- [PA4][I11] trattenere una destinazione che deve nascere
+ *
+ * unpack CREA un file nuovo e deve essere certa che nessun altro lo
+ * possieda fra il controllo e la creazione: trattiene il lucchetto OS
+ * di <dest>.lock per TUTTA l'operazione, SENZA registrarne la
+ * proprieta' (il server non possiede la destinazione: la crea e
+ * basta, il padrone sara' chi la aprira'). Il registro in-process si
+ * controlla lo stesso: fcntl non blocca mai un processo contro se'
+ * stesso (POSIX), e due mcp_t vivi nello stesso processo sono il caso
+ * del banco. 0 = lucchetto in *hdl (da restituire con
+ * custode_rilascia); -1 = posseduto o impossibile — la riga l'ha gia'
+ * detta ad alta voce. Finestra residua dichiarata: uno scrittore che
+ * non prende il lucchetto (un `cp`) resta fuori contratto, come in
+ * [I11]. */
+int custode_trattieni(const char *percorso_db, void **hdl)
+{
+    if (!percorso_db || !hdl)
+        return -1;
+    *hdl = NULL;
+    for (int i = 0; i < PADRONI_MAX; i++) {
+        if (padroni_vivi[i] && strcmp(padroni[i], percorso_db) == 0) {
+            fprintf(stderr, "[I11] \"%s\" e' gia' posseduto da QUESTO"
+                            " processo: un db, un solo padrone\n",
+                    percorso_db);
+            return -1;
+        }
+    }
+    char percorso_lock[512 + 8];
+    if ((size_t)snprintf(percorso_lock, sizeof percorso_lock,
+                         "%s.lock", percorso_db) >= sizeof percorso_lock) {
+        fprintf(stderr, "[I11] percorso del lucchetto troppo lungo\n");
+        return -1;
+    }
+    int esito = lucchetto_OS_prendi(percorso_lock, hdl);
+    if (esito == -1) {
+        fprintf(stderr, "[I11] il lucchetto \"%s\" non si crea/apro:\n"
+                        " niente creazione sicura, niente unpack\n",
+                percorso_lock);
+        return -1;
+    }
+    if (esito == -2) {
+        custode_annuncia_occupato(percorso_lock, percorso_db);
+        return -1;
+    }
+    return 0;
+}
+
+void custode_rilascia(const char *percorso_db, void *hdl)
+{
+    (void)percorso_db;      /* il registro non e' stato toccato */
+    if (hdl)
+        lucchetto_OS_lascia(hdl);
 }

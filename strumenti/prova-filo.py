@@ -672,11 +672,23 @@ GIRO_SMALL = [
 #: I modi col giro COMPLETO sono quelli su cui si pretende che ogni campo
 #: letto da un consumatore compaia da qualche parte (in `small` il giro e'
 #: corto per costruzione, e non potrebbe emettere i campi di `metrics`).
+#: [PA] pack e unpack stanno in coda ai modi completi, con nomi DIVERSI per
+#: modo: unpack RIFIUTA una destinazione esistente [PA4], quindi due modi
+#: non possono condividere il file di destinazione (e pack sovrascrive
+#: atomicamente, ma i nomi distinti tengono il giro leggibile). Sono le
+#: uniche chiamate del giro che scrivono file oltre al db: vivono nella
+#: cartella temporanea del gate, che si cancella in coda.
 GIRO_PER_MODO = {
-    "deterministic": GIRO_BASE + [("forget", {})],
+    "deterministic": GIRO_BASE + [("forget", {}),
+                                  ("pack", {"name": "giro-deterministic.ddbp"}),
+                                  ("unpack", {"archive": "giro-deterministic.ddbp",
+                                              "name": "giro-deterministic-riaperto.db"})],
     "trained": GIRO_BASE + [("judge", {"key": "nota/gate-filo", "useful": True,
                                        "query": "nota gate"}),
-                            ("forget", {})],
+                            ("forget", {}),
+                            ("pack", {"name": "giro-trained.ddbp"}),
+                            ("unpack", {"archive": "giro-trained.ddbp",
+                                        "name": "giro-trained-riaperto.db"})],
     "small": GIRO_SMALL,
 }
 MODI_COMPLETI = ("deterministic", "trained")
