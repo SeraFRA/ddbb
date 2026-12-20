@@ -181,6 +181,16 @@
 static const uint8_t MAGIA_V1[4] = { 'P', 'D', 'B', '1' };
 static const uint8_t MAGIA_V2[4] = { 'P', 'D', 'B', '2' };
 
+/* [PA] il formato archivio .ddbp: il contratto completo e' in motore.h.
+ * Manifesto fisso di 100 byte (campi u32 little-endian ESPLICITI), poi
+ * il payload: i record PDB2 verbatim in ordine canonico di chiave. */
+#define DDBP_VERSIONE     1u
+#define DDBP_HEADER       100u  /* manifesto + sigillo                  */
+#define DDBP_SIGILLO_OFF  68u   /* sha256 dei primi 68 byte             */
+#define DDBP_VERSIONE_MOTORE_OFF 8u   /* 16 byte ASCII zero-padded      */
+#define DDBP_VERSIONE_MOTORE_DIM 16u
+static const uint8_t MAGIA_DDBP[4] = { 'D', 'D', 'B', 'P' };
+
 typedef struct {
     uint32_t fp;
     uint32_t id1;     /* SLOT_TOMBSTONE / 0 vuoto / voce id + 1 */
@@ -369,6 +379,142 @@ static void scrivi_ttl(uint8_t *data, size_t off, uint32_t ttl)
     s = crc32_aggiorna(s, e, 20);
     s = crc32_aggiorna(s, e + DIM_HEADER, (size_t)kl + vl);
     scrivi_u32(e + 20, crc32_fine(s));
+}
+
+/* ------------------------------------- [PA1] little-endian ESPLICITO
+ * Il manifesto dell'archivio .ddbp si scrive byte per byte: il
+ * determinismo ("stesso input -> stessi byte") non deve dipendere
+ * dall'endianness della macchina che packa. I record del payload
+ * restano il layout PDB2 (u32 nativi, little-endian su ogni target
+ * supportato: limite ereditato e dichiarato in motore.h). */
+static uint32_t leggi_u32_le(const uint8_t *p)
+{
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
+           ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+static void scrivi_u32_le(uint8_t *p, uint32_t v)
+{
+    p[0] = (uint8_t)(v & 0xFFu);
+    p[1] = (uint8_t)((v >> 8) & 0xFFu);
+    p[2] = (uint8_t)((v >> 16) & 0xFFu);
+    p[3] = (uint8_t)((v >> 24) & 0xFFu);
+}
+
+/* ------------------------------------------------------------- [PA3] SHA-256
+ * Scritto in casa perche' la stdlib non ce l'ha e il contratto e' zero
+ * dipendenze: FIPS 180-4, niente di piu'. NON e' un hash di fantasia: il
+ * gate [PACK] H6 lo verifica contro i vettori noti (sha256("") e
+ * sha256("abc")), e un gate che non ha mai visto rosso non e' un gate.
+ * Serve alla catena di integrita' dell'archivio: sigillo del manifesto
+ * + digest del payload. */
+static uint32_t rotr32(uint32_t x, unsigned n) { return (x >> n) | (x << (32u - n)); }
+
+static void sha256_blocco(uint32_t h[8], const uint8_t *p)
+{
+    static const uint32_t K[64] = {
+        0x428a2f98u, 0x71374491u, 0xb5c0fbcfu, 0xe9b5dba5u,
+        0x3956c25bu, 0x59f111f1u, 0x923f82a4u, 0xab1c5ed5u,
+        0xd807aa98u, 0x12835b01u, 0x243185beu, 0x550c7dc3u,
+        0x72be5d74u, 0x80deb1feu, 0x9bdc06a7u, 0xc19bf174u,
+        0xe49b69c1u, 0xefbe4786u, 0x0fc19dc6u, 0x240ca1ccu,
+        0x2de92c6fu, 0x4a7484aau, 0x5cb0a9dcu, 0x76f988dau,
+        0x983e5152u, 0xa831c66du, 0xb00327c8u, 0xbf597fc7u,
+        0xc6e00bf3u, 0xd5a79147u, 0x06ca6351u, 0x14292967u,
+        0x27b70a85u, 0x2e1b2138u, 0x4d2c6dfcu, 0x53380d13u,
+        0x650a7354u, 0x766a0abbu, 0x81c2c92eu, 0x92722c85u,
+        0xa2bfe8a1u, 0xa81a664bu, 0xc24b8b70u, 0xc76c51a3u,
+        0xd192e819u, 0xd6990624u, 0xf40e3585u, 0x106aa070u,
+        0x19a4c116u, 0x1e376c08u, 0x2748774cu, 0x34b0bcb5u,
+        0x391c0cb3u, 0x4ed8aa4au, 0x5b9cca4fu, 0x682e6ff3u,
+        0x748f82eeu, 0x78a5636fu, 0x84c87814u, 0x8cc70208u,
+        0x90befffau, 0xa4506cebu, 0xbef9a3f7u, 0xc67178f2u
+    };
+    uint32_t w[64];
+    for (int i = 0; i < 16; i++)
+        w[i] = ((uint32_t)p[4 * i] << 24) | ((uint32_t)p[4 * i + 1] << 16) |
+               ((uint32_t)p[4 * i + 2] << 8) | (uint32_t)p[4 * i + 3];
+    for (int i = 16; i < 64; i++) {
+        uint32_t s0 = rotr32(w[i - 15], 7) ^ rotr32(w[i - 15], 18) ^ (w[i - 15] >> 3);
+        uint32_t s1 = rotr32(w[i - 2], 17) ^ rotr32(w[i - 2], 19) ^ (w[i - 2] >> 10);
+        w[i] = w[i - 16] + s0 + w[i - 7] + s1;
+    }
+    uint32_t a = h[0], b = h[1], c = h[2], d = h[3],
+             e = h[4], f = h[5], g = h[6], hh = h[7];
+    for (int i = 0; i < 64; i++) {
+        uint32_t S1 = rotr32(e, 6) ^ rotr32(e, 11) ^ rotr32(e, 25);
+        uint32_t ch = (e & f) ^ (~e & g);
+        uint32_t t1 = hh + S1 + ch + K[i] + w[i];
+        uint32_t S0 = rotr32(a, 2) ^ rotr32(a, 13) ^ rotr32(a, 22);
+        uint32_t maj = (a & b) ^ (a & c) ^ (b & c);
+        uint32_t t2 = S0 + maj;
+        hh = g; g = f; f = e; e = d + t1;
+        d = c; c = b; b = a; a = t1 + t2;
+    }
+    h[0] += a; h[1] += b; h[2] += c; h[3] += d;
+    h[4] += e; h[5] += f; h[6] += g; h[7] += hh;
+}
+
+typedef struct {
+    uint32_t h[8];
+    uint8_t  coda[64];
+    size_t   coda_n;
+    uint64_t totale;
+} sha256_t;
+
+static void sha256_inizio(sha256_t *s)
+{
+    static const uint32_t H0[8] = {
+        0x6a09e667u, 0xbb67ae85u, 0x3c6ef372u, 0xa54ff53au,
+        0x510e527fu, 0x9b05688cu, 0x1f83d9abu, 0x5be0cd19u
+    };
+    memcpy(s->h, H0, sizeof H0);
+    s->coda_n = 0;
+    s->totale = 0;
+}
+
+static void sha256_aggiorna(sha256_t *s, const uint8_t *p, size_t n)
+{
+    s->totale += n;
+    while (n > 0) {
+        size_t spazio = 64 - s->coda_n;
+        size_t prendo = n < spazio ? n : spazio;
+        memcpy(s->coda + s->coda_n, p, prendo);
+        s->coda_n += prendo;
+        p += prendo;
+        n -= prendo;
+        if (s->coda_n == 64) {
+            sha256_blocco(s->h, s->coda);
+            s->coda_n = 0;
+        }
+    }
+}
+
+static void sha256_fine(sha256_t *s, uint8_t out[32])
+{
+    uint64_t bit = s->totale * 8u;
+    uint8_t uno = 0x80;
+    sha256_aggiorna(s, &uno, 1);
+    uint8_t zero = 0;
+    while (s->coda_n != 56)
+        sha256_aggiorna(s, &zero, 1);
+    uint8_t lung[8];
+    for (int i = 0; i < 8; i++)
+        lung[i] = (uint8_t)((bit >> (56 - 8 * i)) & 0xFFu);
+    sha256_aggiorna(s, lung, 8);
+    for (int i = 0; i < 8; i++) {
+        out[4 * i]     = (uint8_t)((s->h[i] >> 24) & 0xFFu);
+        out[4 * i + 1] = (uint8_t)((s->h[i] >> 16) & 0xFFu);
+        out[4 * i + 2] = (uint8_t)((s->h[i] >> 8) & 0xFFu);
+        out[4 * i + 3] = (uint8_t)(s->h[i] & 0xFFu);
+    }
+}
+
+static void sha256_una_tantum(const uint8_t *p, size_t n, uint8_t out[32])
+{
+    sha256_t s;
+    sha256_inizio(&s);
+    sha256_aggiorna(&s, p, n);
+    sha256_fine(&s, out);
 }
 
 /* ------------------------------------- bigrammi posizionali (file 7) */
@@ -1665,6 +1811,319 @@ int motore_salva(motore_t *m, const char *nome)
     return MOTORE_OK;
 }
 
+/* ------------------------------------------- [PA] l'archivio .ddbp */
+
+/* [PA3] la catena di integrita' di un archivio, UNA funzione sola:
+ * loader e unpack la chiamano (due porte, una verifica). Controlla
+ * magia, versione del formato, sigillo del manifesto (sha256 dei primi
+ * 68 byte), dimensione esatta del file e sha256 del payload. 0 =
+ * archivio valido; -1 = manomesso o non un archivio. Gli output sono
+ * scritti solo sul valido. */
+static int verifica_archivio(const uint8_t *raw, size_t dim,
+                             uint32_t *tick_file, uint32_t *dichiara,
+                             size_t *payload_off, size_t *payload_dim)
+{
+    if (dim < DDBP_HEADER)
+        return -1;
+    if (memcmp(raw, MAGIA_DDBP, 4) != 0)
+        return -1;
+    if (leggi_u32_le(raw + 4) != DDBP_VERSIONE)
+        return -1;
+    uint8_t sigillo[32];
+    sha256_una_tantum(raw, DDBP_SIGILLO_OFF, sigillo);
+    if (memcmp(sigillo, raw + DDBP_SIGILLO_OFF, 32) != 0)
+        return -1;                   /* manifesto manomesso */
+    uint32_t pdim = leggi_u32_le(raw + 32);
+    if ((uint64_t)DDBP_HEADER + pdim != (uint64_t)dim)
+        return -1;                   /* byte in piu' o in meno */
+    uint8_t digest[32];
+    sha256_una_tantum(raw + DDBP_HEADER, pdim, digest);
+    if (memcmp(digest, raw + 36, 32) != 0)
+        return -1;                   /* payload manomesso */
+    if (tick_file)
+        *tick_file = leggi_u32_le(raw + 24);
+    if (dichiara)
+        *dichiara = leggi_u32_le(raw + 28);
+    if (payload_off)
+        *payload_off = DDBP_HEADER;
+    if (payload_dim)
+        *payload_dim = pdim;
+    return 0;
+}
+
+/* pack: il motore impacchetta la PROPRIA memoria. [PA2] la
+ * «compattazione» e' motore_compatta (solo vive, ordine canonico di
+ * chiave) — non una compressione byte-level: il compressore scritto a
+ * mano resta nell'obitorio col motivo scritto (preregistrazione-pack).
+ * [PA1] deterministico: nessun timestamp da muro, campi LE espliciti,
+ * payload = byte dell'arena compattata. [I12] tmp + trittico [W2] +
+ * una mossa; sovrascrive atomicamente un archivio esistente (e' un
+ * derivato, come lo snapshot che salva sovrascrive il db). */
+int motore_pack(motore_t *m, const char *nome, motore_archivio_t *out)
+{
+    crc_init();
+    if (motore_compatta(m) != MOTORE_OK)
+        return MOTORE_ERR_MEMORIA;
+
+    /* il conto delle vive si legge dall'arena (la verita' [I1]), non
+     * da un contatore derivato: una passeggiata, zero allocazioni */
+    size_t vive = 0, off = 0;
+    while (off < m->usato) {
+        vive++;
+        off += entry_dim(m->data + off);
+    }
+
+    size_t nlun = strlen(nome);
+    char *nometmp = malloc(nlun + 8);
+    if (!nometmp)
+        return MOTORE_ERR_MEMORIA;
+    memcpy(nometmp, nome, nlun);        /* regola sola: nome + ".tmp" */
+    memcpy(nometmp + nlun, ".tmp", 5);
+
+    FILE *f = fopen(nometmp, "wb");
+    if (!f) {
+        free(nometmp);
+        return MOTORE_ERR_IO;
+    }
+
+    /* il manifesto [PA1]: u32 little-endian ESPLICITI, versione del
+     * motore dalla fonte sola (MOTORE_VERSIONE, controllata dalla CI
+     * contro VERSION), nessuna data da muro */
+    uint8_t header[DDBP_HEADER];
+    memset(header, 0, sizeof header);
+    memcpy(header, MAGIA_DDBP, 4);
+    scrivi_u32_le(header + 4, DDBP_VERSIONE);
+    size_t vl = strlen(MOTORE_VERSIONE);
+    if (vl > DDBP_VERSIONE_MOTORE_DIM)
+        vl = DDBP_VERSIONE_MOTORE_DIM;
+    memcpy(header + DDBP_VERSIONE_MOTORE_OFF, MOTORE_VERSIONE, vl);
+    scrivi_u32_le(header + 24, m->adesso);
+    scrivi_u32_le(header + 28, (uint32_t)vive);
+    scrivi_u32_le(header + 32, (uint32_t)m->usato);
+    sha256_una_tantum(m->data, m->usato, header + 36);
+    sha256_una_tantum(header, DDBP_SIGILLO_OFF, header + DDBP_SIGILLO_OFF);
+
+    if (fwrite(header, 1, sizeof header, f) != sizeof header ||
+        fwrite(m->data, 1, m->usato, f) != m->usato) {
+        fclose(f);
+        remove(nometmp);
+        free(nometmp);
+        return MOTORE_ERR_IO;
+    }
+    /* il trittico ridotto del [W2]: fflush consegna al kernel,
+     * sincronizza al disco */
+    if (fflush(f) != 0 || sincronizza(fileno_di(f)) != 0) {
+        fclose(f);
+        remove(nometmp);
+        free(nometmp);
+        return MOTORE_ERR_IO;
+    }
+    if (fclose(f) != 0) {
+        remove(nometmp);
+        free(nometmp);
+        return MOTORE_ERR_IO;
+    }
+
+#ifdef _WIN32
+    int sostituito = 0;
+    for (int i = 0; i < 50 && !sostituito; i++) {
+        if (MoveFileExA(nometmp, nome,
+                       MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+            sostituito = 1;
+        else
+            Sleep(10);
+    }
+    if (!sostituito) {
+        remove(nometmp);
+        free(nometmp);
+        return MOTORE_ERR_IO;
+    }
+#else
+    if (rename(nometmp, nome) != 0) {
+        remove(nometmp);
+        free(nometmp);
+        return MOTORE_ERR_IO;
+    }
+#endif
+    if (out) {
+        out->tick = m->adesso;
+        out->voci = vive;
+        out->byte_payload = m->usato;
+        memcpy(out->sha256, header + 36, 32);
+    }
+    free(nometmp);
+    return MOTORE_OK;
+}
+
+/* unpack: verifica l'archivio (tutta la catena [PA3]) e crea un file
+ * db NUOVO in PDB2 nativo. [PA4] rifiuta la destinazione esistente
+ * (MOTORE_ERR_ESISTE, senza toccarla di un byte) e l'archivio
+ * manomesso (MOTORE_ERR_FORMATO). [PA5] tick = max(richiesto, file).
+ * Scrive solo i record validi al tick efficace — lo stesso filtro del
+ * loader — verbatim e nell'ordine del payload (canonico). atomicita':
+ * <dest>.tmp + trittico + una mossa, con ri-controllo della
+ * destinazione; su Windows la mossa SENZA replace fallisce se la
+ * destinazione e' comparsa nel frattempo, su POSIX il ri-controllo
+ * restringe la finestra (il lucchetto lo trattiene il layer: qui il
+ * motore non sa di lock). */
+int motore_unpack(const char *archivio, const char *destinazione,
+                  uint32_t adesso, size_t *scartate, motore_archivio_t *out)
+{
+    crc_init();
+    FILE *f = fopen(archivio, "rb");
+    if (!f)
+        return MOTORE_ERR_IO;
+    if (fseek(f, 0, SEEK_END) != 0)
+        { fclose(f); return MOTORE_ERR_IO; }
+    long dim_file = ftell(f);
+    if (dim_file < 0)
+        { fclose(f); return MOTORE_ERR_IO; }
+    rewind(f);
+    uint8_t *raw = malloc((size_t)dim_file ? (size_t)dim_file : 1);
+    if (!raw)
+        { fclose(f); return MOTORE_ERR_MEMORIA; }
+    if (fread(raw, 1, (size_t)dim_file, f) != (size_t)dim_file)
+        { free(raw); fclose(f); return MOTORE_ERR_IO; }
+    fclose(f);
+
+    uint32_t tick_file = 0, dich = 0;
+    size_t poff = 0, pdim = 0;
+    if (verifica_archivio(raw, (size_t)dim_file, &tick_file, &dich,
+                          &poff, &pdim) != 0) {
+        free(raw);
+        return MOTORE_ERR_FORMATO;
+    }
+    (void)dich;   /* il conteggio dichiarato si confronta col validato
+                   * dal loader che riaprira' il file: qui si scrive
+                   * cio' che la validazione ha davvero accettato */
+
+    /* [PA4] la destinazione non deve esistere */
+    FILE *gia = fopen(destinazione, "rb");
+    if (gia) {
+        fclose(gia);
+        free(raw);
+        return MOTORE_ERR_ESISTE;
+    }
+
+    /* [PA5][I13] il piu' avanzato fra il tick richiesto e quello del
+     * file, e lo si dichiara */
+    uint32_t adesso_eff = adesso;
+    if (tick_file > adesso) {
+        fprintf(stderr, "[motore] l'archivio dichiara tick %u, il "
+               "chiamante chiede %u: parto da %u [I13]\n",
+               tick_file, adesso, tick_file);
+        adesso_eff = tick_file;
+    }
+
+    /* PASSO 1: valida e conta (lo stesso filtro del loader) */
+    const uint8_t *dati = raw + poff;
+    size_t size = pdim;
+    size_t off = 0, vive = 0, scartate_n = 0;
+    int fermati = 0;
+    while (off < size) {
+        size_t de;
+        int esito = valida_entry(dati + off, size - off, adesso_eff, &de);
+        if (esito == E_STOP) {
+            fermati = 1;
+            break;
+        }
+        if (esito == E_VALIDA)
+            vive++;
+        else
+            scartate_n++;
+        off += de;
+    }
+    if (fermati) {
+        /* sha intatto ma record non valido: il pack non lo scriverebbe
+         * mai; e' un bug o una manomissione che la catena non copre —
+         * si rifiuta invece di scrivere un db parziale in silenzio */
+        free(raw);
+        return MOTORE_ERR_FORMATO;
+    }
+
+    /* PASSO 2: componi il PDB2 in <dest>.tmp ([I12]) */
+    size_t nlun = strlen(destinazione);
+    char *nometmp = malloc(nlun + 8);
+    if (!nometmp)
+        { free(raw); return MOTORE_ERR_MEMORIA; }
+    memcpy(nometmp, destinazione, nlun);
+    memcpy(nometmp + nlun, ".tmp", 5);
+
+    FILE *g = fopen(nometmp, "wb");
+    if (!g) {
+        free(nometmp);
+        free(raw);
+        return MOTORE_ERR_IO;
+    }
+    uint8_t header[HEADER_V2];
+    memcpy(header, MAGIA_V2, 4);
+    scrivi_u32(header + 4, FORMATO_VERSIONE);
+    scrivi_u32(header + 8, (uint32_t)vive);
+    scrivi_u32(header + 12, adesso_eff);
+
+    int rotto = 0;
+    if (fwrite(header, 1, sizeof header, g) != sizeof header)
+        rotto = 1;
+    off = 0;
+    while (!rotto && off < size) {
+        size_t de = 0;
+        int esito = valida_entry(dati + off, size - off, adesso_eff, &de);
+        if (esito == E_STOP)
+            break;               /* impossibile dopo il passo 1: difesa */
+        if (esito == E_VALIDA &&
+            fwrite(dati + off, 1, de, g) != de)
+            rotto = 1;
+        off += de;
+    }
+    if (!rotto && (fflush(g) != 0 || sincronizza(fileno_di(g)) != 0))
+        rotto = 1;
+    if (fclose(g) != 0)
+        rotto = 1;
+    if (rotto) {
+        remove(nometmp);
+        free(nometmp);
+        free(raw);
+        return MOTORE_ERR_IO;
+    }
+
+    /* [PA4] ri-controllo: la destinazione non deve essere comparsa */
+    gia = fopen(destinazione, "rb");
+    if (gia) {
+        fclose(gia);
+        remove(nometmp);
+        free(nometmp);
+        free(raw);
+        return MOTORE_ERR_ESISTE;
+    }
+#ifdef _WIN32
+    /* senza REPLACE_EXISTING: se e' comparsa nel frattempo, fallisce */
+    if (!MoveFileExA(nometmp, destinazione, MOVEFILE_WRITE_THROUGH)) {
+        remove(nometmp);
+        free(nometmp);
+        free(raw);
+        return MOTORE_ERR_IO;
+    }
+#else
+    if (rename(nometmp, destinazione) != 0) {
+        remove(nometmp);
+        free(nometmp);
+        free(raw);
+        return MOTORE_ERR_IO;
+    }
+#endif
+    if (scartate)
+        *scartate = scartate_n;
+    if (out) {
+        out->tick = adesso_eff;
+        out->voci = vive;
+        out->byte_payload = pdim;
+        memcpy(out->sha256, raw + 36, 32);
+    }
+    free(nometmp);
+    free(raw);
+    return MOTORE_OK;
+}
+
 /* e' gia' tutto in ordine? (file del decimo: no; del motore: si') */
 static int arena_gia_ordinata(const motore_t *m)
 {
@@ -1701,24 +2160,57 @@ motore_t *motore_apri_da(const char *nome, uint32_t adesso, size_t *scartate)
         { free(raw); fclose(f); return NULL; }
     fclose(f);
 
-    /* [I13] quale formato e' questo? Il file si dichiara con la MAGIA.
-     * Il tick c'e' solo dal v2; il v1 si legge ancora, e chi lo apre
-     * lo deve sapere (motore_tick_salvato() = 0) */
+    /* [I13][PA8] quale formato e' questo? Il file si dichiara con la
+     * MAGIA. Il tick c'e' solo dal v2 e dal DDBP; il v1 si legge
+     * ancora, e chi lo apre lo deve sapere (motore_tick_salvato()=0).
+     * Il formato su disco e' un contratto: il loader legge TUTTE le
+     * versioni che esistono, non solo l'ultima. */
     size_t header_dim;
     uint32_t tick_file = 0;
+    uint32_t dichiara = 0;
     if (memcmp(raw, MAGIA_V2, 4) == 0) {
         if (dim_file < (long)HEADER_V2) { free(raw); return NULL; }
         header_dim = HEADER_V2;
         tick_file  = leggi_u32(raw + 12);
+        if (leggi_u32(raw + 4) != FORMATO_VERSIONE)
+            { free(raw); return NULL; }
+        dichiara = leggi_u32(raw + 8);
     } else if (memcmp(raw, MAGIA_V1, 4) == 0) {
         header_dim = HEADER_V1;
+        if (leggi_u32(raw + 4) != FORMATO_VERSIONE)
+            { free(raw); return NULL; }
+        dichiara = leggi_u32(raw + 8);
+    } else if (memcmp(raw, MAGIA_DDBP, 4) == 0) {
+        /* [PA3] l'archivio: tutta la catena di integrita' PRIMA di
+         * fidarsi di un byte. Un archivio manomesso non e' un db
+         * parziale: e' rifiutato intero, ad alta voce. */
+        size_t poff = 0, pdim = 0;
+        if (verifica_archivio(raw, (size_t)dim_file, &tick_file,
+                              &dichiara, &poff, &pdim) != 0) {
+            fprintf(stderr, "[motore] archivio DDBP rifiutato: catena "
+                   "di integrita' rotta (magia, versione, sigillo o "
+                   "sha256 del payload) [PA3]\n");
+            free(raw);
+            return NULL;
+        }
+        header_dim = poff;
+        /* la versione del motore e' diagnostica, non un refusal: la
+         * portabilita' fra versioni e' il punto dell'archivio */
+        uint8_t attesa[DDBP_VERSIONE_MOTORE_DIM];
+        memset(attesa, 0, sizeof attesa);
+        size_t vl = strlen(MOTORE_VERSIONE);
+        if (vl > sizeof attesa)
+            vl = sizeof attesa;
+        memcpy(attesa, MOTORE_VERSIONE, vl);
+        if (memcmp(raw + DDBP_VERSIONE_MOTORE_OFF, attesa,
+                   sizeof attesa) != 0)
+            fprintf(stderr, "[motore] archivio scritto dal motore %.16s, "
+                   "questo e' %s: si apre lo stesso (diagnostica) [PA8]\n",
+                   raw + DDBP_VERSIONE_MOTORE_OFF, MOTORE_VERSIONE);
     } else {
         free(raw);
         return NULL;
     }
-    if (leggi_u32(raw + 4) != FORMATO_VERSIONE)
-        { free(raw); return NULL; }
-    uint32_t dichiara = leggi_u32(raw + 8);
 
     /* [I13] la regola: si parte dal piu' avanzato dei due tick, e si
      * dice cosa si e' fatto. Un file che dichiara un tempo che il

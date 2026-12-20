@@ -46,8 +46,14 @@ enum {
     MOTORE_ERR_MANCA   = -3,   /* chiave assente alla delete         */
     MOTORE_ERR_IO      = -4,
     MOTORE_ERR_FORMATO = -5,
-    MOTORE_ERR_TTL     = -6    /* ttl oltre la finestra dell'anello  */
+    MOTORE_ERR_TTL     = -6,   /* ttl oltre la finestra dell'anello  */
+    MOTORE_ERR_ESISTE  = -7    /* la destinazione dell'unpack c'e' gia' */
 };
+
+/* la versione del motore: la stessa di VERSION, e la CI lo controlla
+ * (il manifesto dell'archivio [PA1] la porta con se', e un numero
+ * scritto a mano senza gate e' un derivato che prima o poi mente) */
+#define MOTORE_VERSIONE "0.3.0"
 
 /* i bytes puntati vivono nell'arena del motore: validi fino alla
  * prossima put/compattazione (le realloc della verita' girano) */
@@ -115,6 +121,83 @@ motore_t *motore_apri_da(const char *nome, uint32_t adesso,
  * sempre <= motore_adesso(): il motore parte dal piu' avanzato fra il
  * tick chiesto e questo. */
 uint32_t motore_tick_salvato(const motore_t *m);
+
+/* ------------------------------------------- [PA] l'archivio portabile
+ *
+ * PACK/UNPACK: «una sorta di zip sul file binario per trasportarla
+ * altrove, fatto da noi» — non uno zip: nessuna compressione byte-level
+ * (zero dipendenze oltre la stdlib; il compressore scritto a mano resta
+ * nell'obitorio col motivo scritto, vedi didattica/preregistrazione-pack.md).
+ * La «compattazione» e' quella che il motore sa gia' fare:
+ * motore_compatta (solo voci vive, arena ordinata per chiave).
+ *
+ * IL FORMATO .ddbp (magia DDBP) e' deterministico [PA1]: stesso
+ * contenuto -> stessi byte -> stesso sha256. Nessun timestamp da muro,
+ * ordine canonico di chiave, campi u32 little-endian ESPLICITI. Layout
+ * (100 byte di manifesto, poi il payload):
+ *
+ *   0..4   magia 'D','D','B','P'
+ *   4..8   versione del FORMATO (u32 LE, oggi 1)
+ *   8..24  versione del MOTORE (16 byte ASCII zero-padded, MOTORE_VERSIONE)
+ *   24..28 tick del pack (u32 LE)
+ *   28..32 chiavi vive dichiarate (u32 LE)
+ *   32..36 byte del payload (u32 LE)
+ *   36..68 sha256 del payload (32 byte)
+ *   68..100 sigillo: sha256 dei primi 68 byte (32 byte)
+ *   100..  payload: i record PDB2 verbatim, in ordine canonico di chiave
+ *
+ * La catena di integrita' [PA3]: il sigillo copre il manifesto (magia,
+ * versioni, tick, conteggi, sha del payload), lo sha copre il payload.
+ * Un byte flippato OVUNQUE — manifesto o payload — rompe la catena e
+ * loader e unpack rifiutano. I record nel payload sono il layout PDB2
+ * (u32 nativi: little-endian su ogni target supportato, limite
+ * ereditato da PDB2 e dichiarato).
+ *
+ * DICHIARAZIONI OBBLIGATORIE [PA5][PA6][PA7][PA9]: il tick VIAGGIA col
+ * file come in PDB2 e all'unpack vale il massimo fra tick richiesto e
+ * tick del file; il calore NON viaggia (RAM only [I14], chi riapre
+ * riparte freddo); l'archivio e' un DERIVATO, mai una seconda fonte di
+ * verita' (il db aperto comanda, il WAL non si tocca); privacy: un
+ * archivio contiene i VALORI, credenziali comprese — va trattato come
+ * il db.
+ */
+typedef struct {
+    uint32_t tick;         /* il tick con cui e' stato fatto il pack   */
+    size_t   voci;         /* chiavi vive nell'archivio                */
+    size_t   byte_payload; /* byte del payload (i record)              */
+    uint8_t  sha256[32];   /* il digest del payload                    */
+} motore_archivio_t;
+
+/* pack: il motore impacchetta la PROPRIA memoria aperta dal padrone e
+ * scrive un file .ddbp nuovo. Compatta prima (solo vive, ordine
+ * canonico: e' la compattazione del motore, non una compressione), poi
+ * scrive in <nome>.tmp con il trittico [W2] (fflush + sincronizza) e
+ * sostituisce con UNA mossa [I12]. Sovrascrive atomicamente un archivio
+ * esistente (e' un derivato, come lo snapshot); il layer rifiuta se la
+ * destinazione e' il file del db aperto [PA4]. Ritorna MOTORE_OK,
+ * MOTORE_ERR_MEMORIA o MOTORE_ERR_IO; in *out (se non NULL) i numeri
+ * del manifesto. */
+int motore_pack(motore_t *m, const char *nome, motore_archivio_t *out);
+
+/* unpack: verifica l'archivio (tutta la catena [PA3]) e crea un file
+ * db NUOVO in PDB2 nativo alla destinazione — l'archivio e' trasporto,
+ * il db spacchettato e' un cittadino di prima classe. RIFIUTA [PA4]:
+ * destinazione esistente (MOTORE_ERR_ESISTE, e il file esistente non
+ * viene toccato di un byte), archivio illeggibile o manomesso
+ * (MOTORE_ERR_FORMATO). Scrive solo i record validi al tick efficace
+ * (stesso filtro del loader) con tick = max(adesso, tick del file)
+ * [PA5]; in *scartate (se non NULL) quante voci sono cadute. atomicita':
+ * <dest>.tmp + trittico + una mossa, con ri-controllo che la
+ * destinazione non esista. Il lucchetto della destinazione lo trattiene
+ * il LAYER (custode), non il motore: qui il motore non sa di lock. */
+int motore_unpack(const char *archivio, const char *destinazione,
+                  uint32_t adesso, size_t *scartate, motore_archivio_t *out);
+
+/* il loader legge SIA PDB1/PDB2 SIA il nuovo archivio DDBP [PA8]: il
+ * formato su disco e' un contratto, e si cambia solo leggendo entrambe
+ * le versioni. Un DDBP si apre come un db qualunque (tick dal
+ * manifesto, calore freddo [PA6]); salvarci sopra scrive PDB2, come
+ * ogni save. */
 
 /* --------------------------------------------------- [I14] calore e tetto
  *
