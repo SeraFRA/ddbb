@@ -526,15 +526,16 @@ int main(void)
     printf("[M8] tools/list: i limiti dichiarati nella description...\n");
     r = chiama(s, "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}");
     const jval_t *tools = json_get(json_get(r, "result"), "tools");
-    /* il numero CABLATO e' il contratto: QUATTORDICI verbi ELENCATI nel
-     * modo DETERMINISTICO — i dodici del capitolo 11-15, cerca [M16] e
-     * dimentica [S2][S5]. `giudica` NON c'e' [S7]: dove l'apprendimento
-     * e' spento il verbo che insegna non si serve (nel modo addestrata
-     * sono quindici, e lo pretende il gate [S7]). `prefill` non entra
-     * nel conto in NESSUN modo: e' un verbo di SERVIZIO [M18], servito
+    /* il numero CABLATO e' il contratto: SEDICI verbi ELENCATI nel
+     * modo DETERMINISTICO — i quattordici di prima (i dodici del
+     * capitolo 11-15, cerca [M16] e dimentica [S2][S5]) piu' pack e
+     * unpack [PA], l'archivio portabile. `giudica` NON c'e' [S7]: dove
+     * l'apprendimento e' spento il verbo che insegna non si serve (nel
+     * modo addestrata sono diciassette). `prefill` non entra nel
+     * conto in NESSUN modo: e' un verbo di SERVIZIO [M18], servito
      * e mai elencato — la prova sta nel gate [M18] (f). */
-    if (!tools || tools->tipo != J_ARR || tools->n != 14) {
-        fprintf(stderr, "GATE ROTTO: attesi 15 tool in modo deterministico,"
+    if (!tools || tools->tipo != J_ARR || tools->n != 16) {
+        fprintf(stderr, "GATE ROTTO: attesi 16 tool in modo deterministico,"
                         " trovati %zu\n", tools ? tools->n : (size_t)0);
         return 1;
     }
@@ -2619,14 +2620,14 @@ int main(void)
             if (n && strcmp(n, "metrics") == 0)
                 elencato = 1;
         }
-        if (!tl || tl->tipo != J_ARR || tl->n != 14 || elencato) {
-            fprintf(stderr, "GATE [M19] ROTTO: tools/list deve elencare 14"
+        if (!tl || tl->tipo != J_ARR || tl->n != 16 || elencato) {
+            fprintf(stderr, "GATE [M19] ROTTO: tools/list deve elencare 16"
                             " verbi e nessun `metriche` (elenca %zu, elencato"
                             " %d)\n", tl ? tl->n : (size_t)0, elencato);
             return 1;
         }
         json_libera(elenco);
-        printf("     (e) verbo di servizio: 14 elencati, `metriche` non c'e'"
+        printf("     (e) verbo di servizio: 16 elencati, `metriche` non c'e'"
                " e risponde lo stesso [M18]\n");
 
         /* (f) la misura non prende ordini: due risposte identiche */
@@ -4704,6 +4705,207 @@ int main(void)
         remove("vicino_mcp.db");
         remove("vicino_mcp.db.wal");
         remove("vicino_mcp.db.lock");
+    }
+
+    /* ---- [M24][PA] pack e unpack sul filo ---------------------------
+     * H7 del preregistro (3/3 comportamenti attesi) piu' le guard [PA4]:
+     * pack sul db aperto rifiutato, unpack su destinazione posseduta
+     * rifiutato, archivio manomesso rifiutato con l'errore che insegna.
+     * I letterali sono del banco: e' il cliente esterno. */
+    printf("\n[M24] pack/unpack sul filo: l'archivio portabile e"
+           " verificabile...\n");
+    {
+        mcp_t *sv = mcp_apri("pack_mcp.db", 0, NULL);
+        if (!sv) {
+            fprintf(stderr, "GATE [M24] ROTTO: il db di prova non si apre\n");
+            return 1;
+        }
+        int ie = 0;
+        jval_t *p = tool(sv, "put", "{\"key\":\"pack/uno\","
+                                    "\"value\":\"valore uno\"}");
+        json_libera(p);
+        p = tool(sv, "put", "{\"key\":\"pack/due\","
+                            "\"value\":\"valore due\"}");
+        json_libera(p);
+
+        /* H7.1: pack senza isError, packed:true, sha256 di 64 esadecimali,
+         * entries 2 (soglia: 3/3 campi esatti) */
+        p = tool_e(sv, "pack", "{\"name\":\"pack_mcp.ddbp\"}", &ie);
+        size_t sl = 0;
+        const char *sha = json_str(json_get(p, "sha256"), &sl);
+        const jval_t *jen = json_get(p, "entries");
+        int h71 = !ie && e_vero(p, "packed") && sha && sl == 64 &&
+                  jen && jen->tipo == J_NUM && jen->num == 2;
+        if (!h71) {
+            fprintf(stderr, "GATE [M24] ROTTO H7.1: pack non ha risposto"
+                            " come atteso (ie=%d packed=%d sha_len=%zu)\n",
+                    ie, e_vero(p, "packed"), sl);
+            json_libera(p);
+            mcp_chiudi(sv);
+            return 1;
+        }
+        json_libera(p);
+        printf("     H7.1: pack -> packed:true, sha256 di 64 esadecimali,"
+               " entries 2\n");
+
+        /* H7.2: unpack sul file appena packtato -> unpacked:true */
+        p = tool_e(sv, "unpack", "{\"archive\":\"pack_mcp.ddbp\","
+                                 "\"name\":\"pack_mcp_new.db\"}", &ie);
+        int h72 = !ie && e_vero(p, "unpacked");
+        if (!h72) {
+            fprintf(stderr, "GATE [M24] ROTTO H7.2: unpack non ha"
+                            " spacchettato (ie=%d)\n", ie);
+            json_libera(p);
+            mcp_chiudi(sv);
+            return 1;
+        }
+        json_libera(p);
+        printf("     H7.2: unpack -> unpacked:true sul file appena"
+               " packtato\n");
+
+        /* H7.3: unpack con destinazione ESISTENTE -> isError che insegna */
+        p = tool_e(sv, "unpack", "{\"archive\":\"pack_mcp.ddbp\","
+                                 "\"name\":\"pack_mcp_new.db\"}", &ie);
+        jbuf_t tm;
+        if (jbuf_init(&tm) != 0) { fprintf(stderr, "memoria\n"); return 1; }
+        json_scrivi(&tm, p);
+        int h73 = ie && tm.p && strstr(tm.p, "already exists") != NULL;
+        jbuf_libera(&tm);
+        json_libera(p);
+        if (!h73) {
+            fprintf(stderr, "GATE [M24] ROTTO H7.3: la destinazione"
+                            " esistente non e' stata rifiutata con"
+                            " l'errore che insegna\n");
+            mcp_chiudi(sv);
+            return 1;
+        }
+        printf("     H7.3: unpack su destinazione esistente -> isError"
+               " che insegna (3/3 comportamenti H7)\n");
+
+        /* [PA4] pack sul db APERTO -> rifiutato (l'archivio e' un
+         * derivato, non sovrascrive la fonte) */
+        p = tool_e(sv, "pack", "{\"name\":\"pack_mcp.db\"}", &ie);
+        if (jbuf_init(&tm) != 0) { fprintf(stderr, "memoria\n"); return 1; }
+        json_scrivi(&tm, p);
+        int guard1 = ie && tm.p && strstr(tm.p, "DERIVATIVE") != NULL;
+        jbuf_libera(&tm);
+        json_libera(p);
+        if (!guard1) {
+            fprintf(stderr, "GATE [M24] ROTTO [PA4]: pack sul db aperto"
+                            " non rifiutato\n");
+            mcp_chiudi(sv);
+            return 1;
+        }
+        printf("     [PA4]: pack sul db aperto rifiutato (derivato, non"
+               " fonte)\n");
+
+        /* [PA4][I11] unpack su destinazione POSSEDUTA (da un altro mcp_t
+         * di questo processo: il registro in-process la vede, fcntl no) */
+        mcp_t *altra = mcp_apri("pack_mcp_owned.db", 0, NULL);
+        if (!altra) {
+            fprintf(stderr, "GATE [M24] ROTTO: il secondo db non si apre\n");
+            mcp_chiudi(sv);
+            return 1;
+        }
+        p = tool_e(sv, "unpack", "{\"archive\":\"pack_mcp.ddbp\","
+                                 "\"name\":\"pack_mcp_owned.db\"}", &ie);
+        if (jbuf_init(&tm) != 0) { fprintf(stderr, "memoria\n"); return 1; }
+        json_scrivi(&tm, p);
+        int guard2 = ie && tm.p && strstr(tm.p, "owned") != NULL;
+        jbuf_libera(&tm);
+        json_libera(p);
+        mcp_chiudi(altra);
+        if (!guard2) {
+            fprintf(stderr, "GATE [M24] ROTTO [PA4]: unpack su"
+                            " destinazione posseduta non rifiutato\n");
+            mcp_chiudi(sv);
+            return 1;
+        }
+        printf("     [PA4][I11]: unpack su destinazione posseduta"
+               " rifiutato (un db, un padrone)\n");
+
+        /* archivio MANOMESSO (copia con un byte flippato) -> isError con
+         * la catena di integrita' nominata */
+        {
+            FILE *in = fopen("pack_mcp.ddbp", "rb");
+            FILE *out = fopen("pack_mcp_bad.ddbp", "wb");
+            if (!in || !out) {
+                fprintf(stderr, "GATE [M24] ROTTO: copia impossibbile\n");
+                if (in) fclose(in);
+                if (out) fclose(out);
+                mcp_chiudi(sv);
+                return 1;
+            }
+            int c;
+            while ((c = fgetc(in)) != EOF)
+                fputc(c, out);
+            fclose(in);
+            fclose(out);
+            FILE *b = fopen("pack_mcp_bad.ddbp", "r+b");
+            if (!b || fseek(b, 120, SEEK_SET) != 0) {
+                fprintf(stderr, "GATE [M24] ROTTO: flip impossibbile\n");
+                if (b) fclose(b);
+                mcp_chiudi(sv);
+                return 1;
+            }
+            int byte = fgetc(b);
+            fseek(b, 120, SEEK_SET);
+            fputc(byte ^ 0x5A, b);
+            fclose(b);
+        }
+        p = tool_e(sv, "unpack", "{\"archive\":\"pack_mcp_bad.ddbp\","
+                                 "\"name\":\"pack_mcp_bad.db\"}", &ie);
+        if (jbuf_init(&tm) != 0) { fprintf(stderr, "memoria\n"); return 1; }
+        json_scrivi(&tm, p);
+        int guard3 = ie && tm.p && strstr(tm.p, "integrity chain") != NULL;
+        jbuf_libera(&tm);
+        json_libera(p);
+        FILE *mai = fopen("pack_mcp_bad.db", "rb");
+        if (mai) fclose(mai);
+        if (!guard3 || mai) {
+            fprintf(stderr, "GATE [M24] ROTTO: archivio manomesso non"
+                            " rifiutato (guard3=%d, file creato=%d)\n",
+                    guard3, mai != NULL);
+            mcp_chiudi(sv);
+            return 1;
+        }
+        printf("     archivio manomesso: rifiutato con la catena di"
+               " integrita' nominata, nessun file creato\n");
+
+        /* la prova che conta: il db spacchettato si riapre col contenuto
+         * giusto (un gate che prova un cammino solo non e' un gate) */
+        mcp_chiudi(sv);
+        mcp_t *sv2 = mcp_apri("pack_mcp_new.db", 1, NULL);
+        if (!sv2) {
+            fprintf(stderr, "GATE [M24] ROTTO: il db spacchettato non si"
+                            " riapre\n");
+            return 1;
+        }
+        p = tool(sv2, "get", "{\"key\":\"pack/uno\"}");
+        size_t vl = 0;
+        const char *v = json_str(json_get(p, "value"), &vl);
+        int tornato = v && vl == 10 && strcmp(v, "valore uno") == 0;
+        json_libera(p);
+        mcp_chiudi(sv2);
+        if (!tornato) {
+            fprintf(stderr, "GATE [M24] ROTTO: il valore non e' tornato"
+                            " dal db spacchettato\n");
+            return 1;
+        }
+        printf("     il db spacchettato si riapre col valore giusto\n");
+
+        remove("pack_mcp.db");
+        remove("pack_mcp.db.wal");
+        remove("pack_mcp.db.lock");
+        remove("pack_mcp.ddbp");
+        remove("pack_mcp_new.db");
+        remove("pack_mcp_new.db.wal");
+        remove("pack_mcp_new.db.lock");
+        remove("pack_mcp_owned.db");
+        remove("pack_mcp_owned.db.wal");
+        remove("pack_mcp_owned.db.lock");
+        remove("pack_mcp_bad.ddbp");
+        remove("pack_mcp_bad.db");
     }
 
     printf("\nTUTTI I GATE VERDI: il motore e' uno strumento onesto.\n");

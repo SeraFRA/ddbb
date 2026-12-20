@@ -641,6 +641,442 @@ static int ripiega_a_v1(const char *sorgente, const char *destinazione)
     return ok ? 0 : -1;
 }
 
+/* ------------------------------------------------- [PACK] il gate dell'archivio
+ *
+ * Le ipotesi H1-H8 di didattica/preregistrazione-pack.md. Ogni
+ * asserzione quantitativa ha la sua soglia numerata stampata; un gate
+ * che salta incrementa errori e l'EXIT del banco diventa != 0. I file
+ * vivi e le COPIE manomesse stanno in <temp>/ddbb_pack_gate, FUORI
+ * dall'albero di lavoro: la regola di casa vuole il rosso visto su una
+ * copia fuori, non sull'originale.
+ */
+
+static void via_temp(char *out, size_t cap, const char *dir, const char *nome)
+{
+#ifdef _WIN32
+    snprintf(out, cap, "%s\\%s", dir, nome);
+#else
+    snprintf(out, cap, "%s/%s", dir, nome);
+#endif
+}
+
+/* 1 = i due file sono byte-identici (stessa dimensione, stesso contenuto) */
+static int file_identici(const char *a, const char *b)
+{
+    long da = dimensione_file(a), db = dimensione_file(b);
+    if (da < 0 || db < 0 || da != db)
+        return 0;
+    FILE *fa = fopen(a, "rb"), *fb = fopen(b, "rb");
+    if (!fa || !fb) {
+        if (fa) fclose(fa);
+        if (fb) fclose(fb);
+        return 0;
+    }
+    int identici = 1;
+    for (long i = 0; i < da; i++) {
+        if (fgetc(fa) != fgetc(fb)) { identici = 0; break; }
+    }
+    fclose(fa);
+    fclose(fb);
+    return identici;
+}
+
+/* legge n byte da offset off; 0 = ok, -1 = non li ha letti */
+static int leggi_da(const char *nome, long off, uint8_t *buf, size_t n)
+{
+    FILE *f = fopen(nome, "rb");
+    if (!f)
+        return -1;
+    if (fseek(f, off, SEEK_SET) != 0) { fclose(f); return -1; }
+    size_t letti = fread(buf, 1, n, f);
+    fclose(f);
+    return letti == n ? 0 : -1;
+}
+
+static int gate_pack(void)
+{
+    int errori = 0;
+    char tmp[512], dir[600];
+#ifdef _WIN32
+    DWORD n = GetTempPathA((DWORD)sizeof tmp, tmp);
+    if (n == 0 || n >= sizeof tmp)
+        snprintf(tmp, sizeof tmp, ".");
+#else
+    const char *t = getenv("TMPDIR");
+    snprintf(tmp, sizeof tmp, "%s", (t && *t) ? t : "/tmp");
+#endif
+    via_temp(dir, sizeof dir, tmp, "ddbb_pack_gate");
+    crea_dir(dir);
+
+    char p_vuoto[700], p_uno[700], p_a[700], p_b[700], p_rt[700],
+         p_db[700], p_new[700], p_new2[700], p_copia[700], p_copia2[700],
+         p_ines[700], p_tick[700], p_new3[700], p_new4[700], p_x[700];
+    via_temp(p_vuoto, sizeof p_vuoto, dir, "vuoto.ddbp");
+    via_temp(p_uno, sizeof p_uno, dir, "uno.ddbp");
+    via_temp(p_a, sizeof p_a, dir, "a.ddbp");
+    via_temp(p_b, sizeof p_b, dir, "b.ddbp");
+    via_temp(p_rt, sizeof p_rt, dir, "roundtrip.ddbp");
+    via_temp(p_db, sizeof p_db, dir, "snapshot.db");
+    via_temp(p_new, sizeof p_new, dir, "nuovo.db");
+    via_temp(p_new2, sizeof p_new2, dir, "nuovo2.db");
+    via_temp(p_copia, sizeof p_copia, dir, "copia_payload.ddbp");
+    via_temp(p_copia2, sizeof p_copia2, dir, "copia_manifesto.ddbp");
+    via_temp(p_ines, sizeof p_ines, dir, "esistente.db");
+    via_temp(p_tick, sizeof p_tick, dir, "tick.ddbp");
+    via_temp(p_new3, sizeof p_new3, dir, "nuovo3.db");
+    via_temp(p_new4, sizeof p_new4, dir, "nuovo4.db");
+    via_temp(p_x, sizeof p_x, dir, "mai_nato.db");
+
+    printf("\n[PACK] l'archivio portabile .ddbp: determinismo, catena di"
+           " integrita', refusal — le ipotesi H1-H8 del preregistro\n");
+
+    /* ---- H6: lo sha256 e' VERO, non un hash di fantasia ------------
+     * Vettori calcolati con un'implementazione INDIPENDENTE (hashlib di
+     * Python) e scritti qui a letterale: i banchi restano a letterali
+     * di proposito. Soglia: 32/32 byte esatti per digest, 26/26 per il
+     * payload del vettore. */
+    {
+        static const uint8_t SHA_VUOTO[32] = {
+            0xe3,0xb0,0xc4,0x42,0x98,0xfc,0x1c,0x14,0x9a,0xfb,0xf4,0xc8,
+            0x99,0x6f,0xb9,0x24,0x27,0xae,0x41,0xe4,0x64,0x9b,0x93,0x4c,
+            0xa4,0x95,0x99,0x1b,0x78,0x52,0xb8,0x55 };
+        static const uint8_t PAYLOAD_UNO[26] = {
+            0xea,0x38,0x0c,0xee, 0x01,0x00,0x00,0x00, 0x01,0x00,0x00,0x00,
+            0x00,0x00,0x00,0x00, 0x07,0x00,0x00,0x00, 0xb2,0xf8,0x39,0x2d,
+            0x6b,0x76 };
+        static const uint8_t SHA_UNO[32] = {
+            0xe6,0xbb,0xdb,0x66,0xb0,0xc7,0x98,0xcc,0x83,0x11,0xfd,0x28,
+            0xef,0x60,0xbc,0xb0,0x33,0xb2,0xee,0x8c,0xd0,0xdf,0xb6,0x6c,
+            0x6a,0xe6,0xc2,0x23,0x6c,0xf0,0x40,0x8f };
+        uint8_t buf[32];
+        int giusti = 0;
+
+        motore_t *e = motore_apri();
+        motore_avanza(e, 7);
+        if (motore_pack(e, p_vuoto, NULL) == MOTORE_OK &&
+            leggi_da(p_vuoto, 36, buf, 32) == 0 &&
+            memcmp(buf, SHA_VUOTO, 32) == 0)
+            giusti++;
+        else
+            printf("ERRORE [PACK] H6: sha256 del payload vuoto diverso da"
+                   " sha256(\"\") noto\n");
+        motore_chiudi(e);
+
+        motore_t *u = motore_apri();
+        motore_avanza(u, 7);
+        motore_put(u, "k", 1, "v", 1, 0);
+        if (motore_pack(u, p_uno, NULL) == MOTORE_OK &&
+            leggi_da(p_uno, 100, buf, 26) == 0 &&
+            memcmp(buf, PAYLOAD_UNO, 26) == 0 &&
+            leggi_da(p_uno, 36, buf, 32) == 0 &&
+            memcmp(buf, SHA_UNO, 32) == 0)
+            giusti++;
+        else
+            printf("ERRORE [PACK] H6: payload o digest del vettore di una"
+                   " chiave diversi dai valori attesi (hashlib)\n");
+        motore_chiudi(u);
+
+        if (giusti != 2) {
+            printf("ERRORE [PACK] H6 ROTTO: %d/2 vettori esatti (soglia"
+                   " 2/2)\n", giusti);
+            errori++;
+        } else {
+            printf("     H6: sha256 vero — 2/2 vettori esatti (payload"
+                   " vuoto = sha256(\"\"), una chiave = digest hashlib)\n");
+        }
+    }
+
+    /* ---- H2, H1, H5, H8: il giro completo su un db sporco ---------- */
+    {
+        motore_t *m = motore_apri();
+        motore_avanza(m, 100);
+        motore_put(m, "pack/alpha", 10, "A", 1, 0);
+        motore_put(m, "pack/beta", 9, "B", 1, 0);
+        motore_put(m, "pack/gamma", 10, "C", 1, 10);   /* muore a 110 */
+        motore_put(m, "pack/alpha", 10, "A2", 2, 0);   /* spazzatura */
+        motore_del(m, "pack/beta", 9);                 /* tombstone */
+        for (int i = 0; i < 50; i++)                   /* calore [I14] */
+            motore_get(m, "pack/gamma", 10, NULL);
+
+        /* la misura dello spam (decision 1): byte arena prima della
+         * compattazione contro byte del payload — dichiarato, non un
+         * gate */ 
+        motore_metriche_t met;
+        motore_metriche(m, &met);
+        motore_archivio_t info_a, info_b, info_u;
+        size_t scartate = 99;
+
+        if (motore_pack(m, p_a, &info_a) != MOTORE_OK) {
+            printf("ERRORE [PACK]: il pack non riesce\n");
+            errori++;
+            motore_chiudi(m);
+            return errori;
+        }
+        printf("     spam dichiarato: arena %zu byte (di cui %zu"
+               " spazzatura) -> payload %zu byte, %zu voci vive\n",
+               met.usato, met.spazzatura, info_a.byte_payload, info_a.voci);
+
+        /* H2: due pack di fila -> byte-identici (soglia: 0 byte diversi) */
+        if (motore_pack(m, p_b, &info_b) != MOTORE_OK ||
+            !file_identici(p_a, p_b) ||
+            memcmp(info_a.sha256, info_b.sha256, 32) != 0) {
+            printf("ERRORE [PACK] H2 ROTTO: due pack dello stesso db non"
+                   " sono byte-identici (soglia 0 byte diversi)\n");
+            errori++;
+        } else {
+            printf("     H2: due pack di fila byte-identici (0 byte"
+                   " diversi, stesso sha256)\n");
+        }
+
+        /* H1: pack -> unpack (tick richiesto = tick del file) ->
+         * riapri -> pack: byte-identico (soglia: 0 byte diversi) */
+        if (motore_unpack(p_a, p_new, 100, &scartate, &info_u) != MOTORE_OK) {
+            printf("ERRORE [PACK] H1: l'unpack non riesce\n");
+            errori++;
+        } else {
+            motore_t *n = motore_apri_da(p_new, 100, NULL);
+            if (!n) {
+                printf("ERRORE [PACK] H1: il db spacchettato non si riapre\n");
+                errori++;
+            } else {
+                /* H8: il calore NON viaggia — si legge PRIMA di qualsiasi
+                 * get, che toccherebbe la chiave. Soglia: tocchi == 1,
+                 * il tocco di NASCE del loader (derivo: «nasce calda di
+                 * un tocco»), IDENTICO a una riapertura PDB2 — verificato
+                 * sul comportamento esistente: 50 tocchi prima del salva,
+                 * 1 dopo la riapertura. La storia (51) non viaggia. */
+                uint32_t tocchi = 99, ultimo = 99;
+                int presente = motore_calore(n, "pack/gamma", 10,
+                                             &tocchi, &ultimo);
+                if (!presente || tocchi != 1) {
+                    printf("ERRORE [PACK] H8 ROTTO: tocchi=%u dopo la"
+                           " riapertura (soglia 1 = il tocco di nascita"
+                           " del loader, come da PDB2; la storia di 50"
+                           " tocchi non deve viaggiare)\n", tocchi);
+                    errori++;
+                } else {
+                    printf("     H8: il calore non viaggia (50 tocchi"
+                           " prima del pack, 1 dopo la riapertura — il"
+                           " tocco di nascita del loader, come da PDB2)\n");
+                }
+                uint32_t vl = 0;
+                const uint8_t *v = motore_get(n, "pack/alpha", 10, &vl);
+                int alpha_ok = v && vl == 2 && memcmp(v, "A2", 2) == 0;
+                v = motore_get(n, "pack/gamma", 10, &vl);
+                int gamma_ok = v && vl == 1 && memcmp(v, "C", 1) == 0;
+                int beta_ok = motore_get(n, "pack/beta", 9, NULL) == NULL;
+                if (!alpha_ok || !gamma_ok || !beta_ok) {
+                    printf("ERRORE [PACK] H1: il contenuto non e' tornato"
+                           " (alpha=%d gamma=%d beta-assente=%d)\n",
+                           alpha_ok, gamma_ok, beta_ok);
+                    errori++;
+                }
+                if (motore_tick_salvato(n) != 100) {
+                    printf("ERRORE [PACK] H5: il tick del file non e'"
+                           " 100 (e' %u)\n", motore_tick_salvato(n));
+                    errori++;
+                }
+                if (motore_pack(n, p_rt, NULL) != MOTORE_OK ||
+                    !file_identici(p_a, p_rt)) {
+                    printf("ERRORE [PACK] H1 ROTTO: il roundtrip non e'"
+                           " byte-identico (soglia 0 byte diversi)\n");
+                    errori++;
+                } else {
+                    printf("     H1: roundtrip pack->unpack->pack"
+                           " byte-identico (0 byte diversi)\n");
+                }
+                motore_chiudi(n);
+            }
+        }
+
+        /* H5: il loader legge ENTRAMBI i formati — lo stesso contenuto
+         * come PDB2 (salva) e come DDBP (pack), aperto direktamente.
+         * Soglia: N/N chiavi uguali, 0 divergenze. */
+        if (motore_salva(m, p_db) != MOTORE_OK) {
+            printf("ERRORE [PACK] H5: il salva non riesce\n");
+            errori++;
+        } else {
+            motore_t *da_pdb2 = motore_apri_da(p_db, 100, NULL);
+            motore_t *da_ddbp = motore_apri_da(p_a, 100, NULL);
+            if (!da_pdb2 || !da_ddbp) {
+                printf("ERRORE [PACK] H5 ROTTO: il loader non apre entrambi"
+                       " i formati (PDB2=%p DDBP=%p)\n",
+                       (void *)da_pdb2, (void *)da_ddbp);
+                errori++;
+            } else {
+                const char *chiavi[] = { "pack/alpha", "pack/gamma" };
+                int divergenze = 0;
+                for (size_t i = 0; i < 2; i++) {
+                    uint32_t v1 = 0, v2 = 0;
+                    const uint8_t *a = motore_get(da_pdb2, chiavi[i],
+                                                  strlen(chiavi[i]), &v1);
+                    const uint8_t *b = motore_get(da_ddbp, chiavi[i],
+                                                  strlen(chiavi[i]), &v2);
+                    if (!a || !b || v1 != v2 || memcmp(a, b, v1) != 0)
+                        divergenze++;
+                }
+                if (divergenze != 0 ||
+                    motore_tick_salvato(da_ddbp) != 100) {
+                    printf("ERRORE [PACK] H5 ROTTO: %d divergenze fra PDB2"
+                           " e DDBP (soglia 0)\n", divergenze);
+                    errori++;
+                } else {
+                    printf("     H5: il loader legge entrambi i formati"
+                           " (2/2 chiavi uguali, tick 100 da entrambi)\n");
+                }
+                motore_chiudi(da_pdb2);
+                motore_chiudi(da_ddbp);
+            }
+        }
+        motore_chiudi(m);
+    }
+
+    /* ---- H3: unpack rifiuta la destinazione esistente ---------------
+     * Soglia: 1 refusal su 1, e il file esistente resta byte-identico
+     * (0 byte toccati). */
+    {
+        FILE *f = fopen(p_ines, "wb");
+        if (!f || fwrite("SENTINEL", 1, 8, f) != 8) {
+            printf("ERRORE [PACK] H3: non riesco a preparare la"
+                   " destinazione\n");
+            errori++;
+            if (f) fclose(f);
+        } else {
+            fclose(f);
+            size_t sc = 0;
+            int r = motore_unpack(p_a, p_ines, 100, &sc, NULL);
+            uint8_t buf[8];
+            int intatto = leggi_da(p_ines, 0, buf, 8) == 0 &&
+                          memcmp(buf, "SENTINEL", 8) == 0;
+            if (r != MOTORE_ERR_ESISTE || !intatto) {
+                printf("ERRORE [PACK] H3 ROTTO: r=%d (atteso %d), file"
+                       " intatto=%d (soglia: refusal + 0 byte toccati)\n",
+                       r, MOTORE_ERR_ESISTE, intatto);
+                errori++;
+            } else {
+                printf("     H3: unpack rifiuta la destinazione esistente"
+                       " (codice %d) e il file resta intatto\n",
+                       MOTORE_ERR_ESISTE);
+            }
+        }
+    }
+
+    /* ---- H4: unpack e loader rifiutano l'archivio manomesso --------
+     * Su COPIE fuori dall'albero: (a) byte flippato nel payload,
+     * (b) byte flippato nel manifesto. Soglia: 2/2 refusal di unpack,
+     * 2/2 NULL del loader, 0 file creati; l'originale funziona ancora. */
+    {
+        int refusal = 0, loader_null = 0, files_creati = 0;
+        FILE *in = fopen(p_a, "rb"), *out = fopen(p_copia, "wb");
+        if (in && out) {
+            int c;
+            while ((c = fgetc(in)) != EOF)
+                fputc(c, out);
+        }
+        if (in) fclose(in);
+        if (out) fclose(out);
+        in = fopen(p_a, "rb"); out = fopen(p_copia2, "wb");
+        if (in && out) {
+            int c;
+            while ((c = fgetc(in)) != EOF)
+                fputc(c, out);
+        }
+        if (in) fclose(in);
+        if (out) fclose(out);
+
+        corrompi_byte(p_copia, 100 + 5);      /* nel payload */
+        corrompi_byte(p_copia2, 30);          /* nel manifesto (tick) */
+
+        size_t sc = 0;
+        if (motore_unpack(p_copia, p_x, 100, &sc, NULL) == MOTORE_ERR_FORMATO)
+            refusal++;
+        if (motore_unpack(p_copia2, p_x, 100, &sc, NULL) == MOTORE_ERR_FORMATO)
+            refusal++;
+        if (!motore_apri_da(p_copia, 100, NULL))
+            loader_null++;
+        if (!motore_apri_da(p_copia2, 100, NULL))
+            loader_null++;
+        if (dimensione_file(p_x) >= 0)
+            files_creati++;
+        /* l'originale intatto deve ancora funzionare */
+        int originale_ok = motore_unpack(p_a, p_new2, 100, &sc, NULL)
+                           == MOTORE_OK;
+        if (refusal != 2 || loader_null != 2 || files_creati != 0 ||
+            !originale_ok) {
+            printf("ERRORE [PACK] H4 ROTTO: refusal=%d/2 loader_null=%d/2"
+                   " file_creati=%d originale_ok=%d (soglia 2/2, 2/2, 0,"
+                   " 1)\n", refusal, loader_null, files_creati, originale_ok);
+            errori++;
+        } else {
+            printf("     H4: byte flippato nel payload e nel manifesto"
+                   " rifiutati (2/2 unpack, 2/2 loader, 0 file creati);"
+                   " l'originale funziona\n");
+        }
+    }
+
+    /* ---- H5b: il tick viaggia e non torna indietro [PA5] -----------
+     * Soglia: unpack a tick 200 su archivio di tick 100 -> tick 200,
+     * 1 voce scaduta contata; unpack a tick 50 -> tick 100 (mai
+     * indietro). */
+    {
+        motore_t *m = motore_apri();
+        motore_avanza(m, 100);
+        motore_put(m, "effimera/1", 10, "x", 1, 5);   /* muore a 105 */
+        motore_put(m, "durevole/1", 10, "y", 1, 0);
+        if (motore_pack(m, p_tick, NULL) != MOTORE_OK) {
+            printf("ERRORE [PACK] H5b: il pack non riesce\n");
+            errori++;
+        } else {
+            size_t sc = 0, sc1 = 0;
+            motore_archivio_t info;
+            int r1 = motore_unpack(p_tick, p_new3, 200, &sc1, &info);
+            motore_t *n3 = r1 == MOTORE_OK ? motore_apri_da(p_new3, 200, NULL)
+                                           : NULL;
+            int r2 = motore_unpack(p_tick, p_new4, 50, &sc, NULL);
+            motore_t *n4 = r2 == MOTORE_OK ? motore_apri_da(p_new4, 50, NULL)
+                                           : NULL;
+            int ok_avanti = r1 == MOTORE_OK && n3 && sc1 == 1 &&
+                            info.tick == 200 &&
+                            motore_tick_salvato(n3) == 200 &&
+                            motore_get(n3, "effimera/1", 10, NULL) == NULL &&
+                            motore_get(n3, "durevole/1", 10, NULL) != NULL;
+            int ok_indietro = r2 == MOTORE_OK && n4 &&
+                              motore_tick_salvato(n4) == 100;
+            if (!ok_avanti || !ok_indietro) {
+                printf("ERRORE [PACK] H5b ROTTO: avanti=%d indietro=%d"
+                       " (soglia: tick 200 con 1 scartata; tick 100 mai"
+                       " indietro)\n", ok_avanti, ok_indietro);
+                errori++;
+            } else {
+                printf("     H5b: il tick viaggia e non torna indietro"
+                       " (200 con 1 scaduta contata; richiesto 50 -> 100)\n");
+            }
+            if (n3) motore_chiudi(n3);
+            if (n4) motore_chiudi(n4);
+        }
+        motore_chiudi(m);
+    }
+
+    /* pulizia: i file del gate non restano in giro */
+    {
+        const char *nomi[] = { "vuoto.ddbp", "uno.ddbp", "a.ddbp", "b.ddbp",
+            "roundtrip.ddbp", "snapshot.db", "nuovo.db", "nuovo2.db",
+            "copia_payload.ddbp", "copia_manifesto.ddbp", "esistente.db",
+            "tick.ddbp", "nuovo3.db", "nuovo4.db", "mai_nato.db" };
+        char p[700];
+        for (size_t i = 0; i < sizeof nomi / sizeof nomi[0]; i++) {
+            via_temp(p, sizeof p, dir, nomi[i]);
+            remove(p);
+        }
+        rimuovi_dir(dir);
+    }
+
+    if (!errori)
+        printf("autotest [PACK]: archivio deterministico, catena di"
+               " integrita' che morde, refusal dichiarati — H1-H8 OK\n");
+    return errori;
+}
+
 static int autotest(void)
 {
     static char kbuf[32], vbuf[32];
@@ -1704,6 +2140,14 @@ static int autotest(void)
                    " cresce coi dati) e la ricostruzione non perde chiavi:"
                    " OK\n");
     }
+
+    /* ---- [PACK] l'archivio portabile .ddbp -------------------------
+     * Le ipotesi H1-H8 di didattica/preregistrazione-pack.md, ognuna
+     * col suo numero e la sua soglia. I file vivi (e le COPIE
+     * manomesse) stanno in una cartella temporanea FUORI dall'albero:
+     * un gate che non si e' visto mordere su una copia fuori non e'
+     * un gate. */
+    errori += gate_pack();
 
     if (errori)
         return errori;
