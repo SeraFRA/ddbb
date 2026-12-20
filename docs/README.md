@@ -25,6 +25,7 @@ the agent will ask next.
 | [prefetch.md](prefetch.md) | The `pre_agent` hook, the trace, the staging file, the honest hit rate. |
 | [gateway.md](gateway.md) | One owner, N clients, the port file, the lock, the viewer. |
 | [python-client.md](python-client.md) | Install, commands, environment variables, cache, troubleshooting. |
+| [memory-recipe.md](memory-recipe.md) | Agent memory that survives an ephemeral sandbox: clear-text seed in git, derived gitignored db, the write→export→diff→commit loop, roundtrip gates, and the honest warnings. |
 
 ## Sixty seconds from zero
 
