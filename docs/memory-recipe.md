@@ -125,6 +125,29 @@ These are not hypotheticals; each one has happened.
    copy a live one around: the `.lock`/`.wal` semantics assume one owner per
    file, and a copied db is a second owner waiting to happen.
 
+## The recipe's gates
+
+A recipe without gates is a story. The companion implementation
+(`SeraFRA/business`, `prove/test_seme.py`) runs these, and each has been seen
+red by injecting its defect:
+
+1. **Format and structure of the seed.** A key outside the declared namespace
+   prefix, a repeated key, a malformed record: the load fails loudly, with the
+   line number, instead of silently dropping the note.
+2. **Personal data in a note.** An email address in a seed line fails the
+   gate. This is the gate that matters most, because the seed is the one
+   artifact of this pattern that ever enters git.
+3. **A missing state record.** The seed must carry the record that says where
+   the work stood; its absence fails the load.
+4. **Export → import → export is identical.** The roundtrip through the db
+   must reproduce the seed byte for byte; a lossy export fails.
+
+One limitation, declared the way the companion repo declares it: the roundtrip
+gate that uses a **real ddbb binary** cannot run where ddbb is not built, and
+there it is skipped. In this repo it can run — CI already compiles
+`mcp_server` — so the roundtrip gate should build the binary first and point
+`DDBB_BIN` at it, rather than being skipped.
+
 ## Where the invariants live
 
 - One source of truth, derivatives rebuild: [engine.md](engine.md).
