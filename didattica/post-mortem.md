@@ -1299,7 +1299,7 @@ suo lessico lo chiude in `mcp_chiudi`.
 **realpath, il difetto che il -O2 maschera** — 20-12-2026, `custode.c`.
 Segnalato da SeraFRA/business il 19-12: su glibc 2.41 con gcc 14 la build si
 ferma in `custode.c:92` con "implicit declaration of function 'realpath'",
-perche' il solo `-D_POSIX_C_SOURCE=200809L` non la declara li'; il loro
+perche' il solo `-D_POSIX_C_SOURCE=200809L` non la dichiara li'; il loro
 rimedio e' `-D_XOPEN_SOURCE=700`. L'errore era stato visto **una volta**
 anche qui, con comando identico, e non era stato piu' riprodotto — e la
 conclusione affrettata era "sul mio WSL compila perche' __USE_XOPEN2K8 e'
