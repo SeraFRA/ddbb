@@ -111,7 +111,7 @@ EVAL_NAME = "ddbb_fase14"
 #: Il kernel clona da GitHub: finche' quel commit non e' la', la corsa non
 #: puo' partire (dichiarato in preregistrazione §6). Si pinna DOPO il push
 #: autorizzato dall'umano, copiando lo sha qui sotto.
-COMMIT = "9682834fe670d6dbe392c821424b7463e433bd22"
+COMMIT = "948b939b34a90f720227d8970c387722036465b7"
 
 #: quanta storia portarsi dietro nel clone: il pin deve stare dentro.
 PROFONDITA = 60
