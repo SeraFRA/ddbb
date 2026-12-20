@@ -271,3 +271,51 @@ VERDE dopo il fix. **P1-P3 NON sono giudicate**: non esiste nessun numero
 di questa corsa da leggere. Le soglie di §5 restano intatte e quanto
 sopra non e' stato ritoccato. Il rilancio attende l'autorita' dell'umano
 (push, pin del commit del fix, regen del notebook).
+
+**20 dicembre 2026, 22:43 in Italia (21:43 UTC) — la corsa rifatta (versione
+3, col fix dell'import) e' COMPLETE: 7500/7500 generazioni, e P1-P3 si
+giudicano.** I tre JSON di eval hanno `status=success`, `failed_requests=0`,
+2500 campioni ciascuno (0.5B, 1.5B, 3B: nessuno manca). Contratti verificati
+sui dati PRIMA di leggere i numeri, con `strumenti/bench/fase14.py estrai`
+che fallisce ad alta voce se qualcosa non torna: mapping `braccio =
+source_sample_idx % 5` / `task = source_sample_idx // 5` verificato su OGNI
+campione (0 violazioni su 7500), 500 gruppi completi con la stessa gold,
+corpus riga per riga contro `verdetti/baseline-500.json` (0 violazioni:
+prompt e gold di ogni campione), famiglie 167 password + 167 rinnovi + 166
+contatti. Numeri pubblicati in BENCHMARK.md (§7, «Fase 14») SOLO col gate
+verde: `fase14.py controlla` VERDE (119 misure, 0 divergenze), agganciato a
+`verdetti.py controlla` in CI; il gate morde: su una COPIA dell'estratto fuori
+dall'albero con un bit flippato esce ROSSO (exit 1, 8 divergenze).
+
+**P1 VERIFICATA.** Su 1.5B `ddbb-open` raggiunge 96,2% (481/500) e `ddbb-1tok`
+96,6% (483/500) col righello del banco: ENTRAMBE sopra la soglia del 95%
+(475/500); il controllo `ddbb` era 79,0% (395/500). La forma della query era
+il collo di bottiglia del braccio a tool su 1.5B.
+
+**P2 VERIFICATA.** Con `ddbb-prefill-k3` su 1.5B: (a) tasso di rifiuto nei
+task password 3/167 = 1,8% (pattern `verdetti.RIFIUTO`), sotto la soglia del
+5% — il controllo `ddbb-prefill` era 142/167 = 85,0%; (b) accuracy col secondo
+righello 95,0% (475/500, zero giusti-ma-rifiutati), sopra il 71,4% del
+controllo. Il rifiuto era indotto dalla forma del prompt (1 nota), non dal
+contenuto.
+
+**P3 NON FALSIFICATA.** Entrambi i confronti accoppiati su 1.5B superano la
+regola H5 nella direzione «batte»: `ddbb-open` vs `ddbb` 94/8 discordanti,
++17,2 punti, p esatto di McNemar 9,4e-20; `ddbb-1tok` vs `ddbb` 102/14,
++17,6 punti, p 1,1e-17. Poiche' almeno uno (qui: tutti e due) batteva `ddbb`
+di >= 5 punti con p < 0,05, la condizione di falsificazione («nessuno dei
+due») non scatta: l'ipotesi della forma dell'interazione resta in piedi.
+
+**Note oneste, pubblicate coi numeri.** Il braccio controllo `ddbb-prefill`
+riproduce la fase 13 BIT PER BIT su tutti e tre i modelli (0 bit diversi su
+500 in correctness, rifiuto e giusto-ma-rifiutato); il braccio a tool `ddbb`
+differisce di 4/500 bit di correctness su 0.5B e su 1.5B (0 su 3B):
+non-determinismo del tool loop a temperatura 0, pubblicato invece che
+nascosto. Le braccia nuove NON sono una cura universale: su 0.5B `ddbb-open`
+perde 22,0 punti contro `ddbb` (18/128, p < 1e-10) e su 3B `ddbb-1tok` ne
+perde 18,2 (10/101, p < 1e-10); su 0.5B `ddbb-prefill-k3` sta SOTTO il
+controllo col secondo righello (79,0% contro 83,6%). Su 1.5B, che e' quello
+che P1-P3 preregistravano, entrambi i bracci nuovi superano la soglia.
+
+Le soglie di §5 non sono state ritoccate: quanto sopra si aggiunge in coda,
+come da contratto del registro.
