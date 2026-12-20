@@ -253,3 +253,21 @@ col pattern dichiarato.
 
 (Nessuna voce: questo file e' committato prima della corsa. Le voci si
 aggiungono in coda, con la data, senza ritoccare quanto sopra.)
+
+**20 dicembre 2026 — la corsa e' fallita prima di iniziare: 0/7500
+generazioni, un typo in un import differito.** I tre JSON di eval della
+corsa Kaggle hanno `status=error` («No module named 'gbench.runners.eval_suite'»)
+e nessuna generazione e' partita (0/7500: 500 task x 5 bracci x 3 modelli).
+Causa radice: `banco/ddbb_fase14.py` importava `gbench.runners.eval_suite.base`
+(SINGOLARE) dentro `_run_eval_suite`, mentre il modulo esiste solo al
+PLURALE (`gbench/runners/eval_suites/base.py`, la forma che i plugin della
+fase 13 usano). La preflight non l'ha intercettato perche' l'import e'
+differito dentro una funzione: importare il modulo del plugin non lo fa
+scattare. Fix: typo corretto e gate nuovo in preflight
+(`strumenti/bench/controlla-import.py`, chiamato con l'interprete della
+corsa) che risolve OGNI import del sorgente del plugin, differiti inclusi,
+e fallisce se un modulo non esiste — visto ROSSO sul mutant fuori albero e
+VERDE dopo il fix. **P1-P3 NON sono giudicate**: non esiste nessun numero
+di questa corsa da leggere. Le soglie di §5 restano intatte e quanto
+sopra non e' stato ritoccato. Il rilancio attende l'autorita' dell'umano
+(push, pin del commit del fix, regen del notebook).
