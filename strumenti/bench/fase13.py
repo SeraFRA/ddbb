@@ -513,7 +513,6 @@ def controlla(testo, percorso_estratto=ESTRATTO):
                 problemi.append(f"fase13: braccio {braccio!r} sconosciuto")
                 continue
             visti.add(braccio)
-            i = BRACCI.index(braccio)
             for k, taglia in enumerate(TAGLIE):
                 giuste, n = _giuste(estratto, modelli[taglia])
                 misure += 2
