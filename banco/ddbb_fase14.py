@@ -74,7 +74,7 @@ from typing import Any, Dict, List, Optional, Tuple
 # che gira in locale senza gbench installato. Stesso motivo di
 # `ddbb_baseline.py` e `ddbb_memory.py`.
 def _run_eval_suite(*args, **kwargs):
-    from gbench.runners.eval_suite.base import run_eval_suite
+    from gbench.runners.eval_suites.base import run_eval_suite
     return run_eval_suite(*args, **kwargs)
 
 # la fixture, i lettori e il righello vivono dove stanno sempre; il plugin

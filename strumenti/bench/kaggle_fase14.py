@@ -161,6 +161,38 @@ def sh(*comando, **kwargs):
     return subprocess.run(list(comando), check=True, **kwargs)
 
 
+def _interprete_della_corsa():
+    """L'interprete con gbench installato: quello in cui la corsa girera'.
+
+    Ordine: DDBB_GBENCH_PY (override esplicito), poi sys.executable (su
+    Kaggle il pip di cella 1 ci ha installato gbench), poi il venv di
+    gbench-study in locale (gbench-study/ e' gitignorato: nel clone di
+    Kaggle non c'e'). La sonda non importa gbench (find_spec): su Windows
+    gbench.runners non si importa nemmeno (UnixStreamServer in quality.py),
+    ma gbench e' installato e i suoi file sono quelli che la corsa vedra'.
+    """
+    candidati = []
+    override = os.environ.get("DDBB_GBENCH_PY")
+    if override:
+        candidati.append(override)
+    candidati.append(sys.executable)
+    for relativo in (("gbench-study", ".venv", "Scripts", "python.exe"),
+                     ("gbench-study", ".venv", "bin", "python")):
+        candidati.append(os.path.join(REPO, *relativo))
+    sonda = ("import importlib.util, sys; importlib.invalidate_caches(); "
+             "sys.exit(0 if importlib.util.find_spec('gbench') else 1)")
+    for cand in candidati:
+        if not cand or not os.path.isfile(cand):
+            continue
+        if subprocess.run([cand, "-c", sonda],
+                          capture_output=True).returncode == 0:
+            return cand
+    raise SystemExit("PREFLIGHT FALLITO: nessun interprete con gbench "
+                     "installato (si puo' indicare con DDBB_GBENCH_PY): "
+                     "senza gbench non si possono verificare gli import del "
+                     "plugin e la corsa morderebbe su Kaggle invece che qui.")
+
+
 # --- cella 1: installazione + repo + binario (~5 min) ----------------
 # Le env della taglia si imposano SEMPRE, anche con SOLO_PREFLIGHT=1: la
 # preflight in locale deve vedere la STESSA fixture di Kaggle. Solo pip,
@@ -393,6 +425,30 @@ def preflight(binario, modo, verbi_attesi, verbi_lettura_attesi):
                          f"{verbi_lettura_attesi}")
     print(f"    il plugin dichiara i cinque bracci {BRACCI}, K={plugin.K}, "
           f"cataloghi ristretti lato client", flush=True)
+
+    # --- gli import del plugin, QUELLI DIFFERITI DENTRO LE FUNZIONI inclusi
+    # La corsa del 20-12 e' morta su Kaggle dopo sei minuti con zero
+    # generazioni: il plugin importava gbench.runners.eval_suite (singolare)
+    # DENTRO _run_eval_suite, e il modulo esiste solo al plurale. Importare
+    # il modulo del plugin non fa scattare gli import dentro le funzioni:
+    # la preflight vedeva verde. Qui controlla-import.py risolve OGNI
+    # istruzione di import del sorgente del plugin — a qualsiasi profundita' —
+    # nell'interprete della corsa, verificando che ogni modulo esista (la
+    # classe ModuleNotFoundError). Non esegue il codice dei moduli: su
+    # Windows gbench.runners non si importa nemmeno (UnixStreamServer), ma
+    # i file ci sono e su Kaggle Linux l'import riesce.
+    interprete = _interprete_della_corsa()
+    r = subprocess.run([interprete,
+                        REPO + "/strumenti/bench/controlla-import.py",
+                        PLUGIN], cwd=REPO)
+    if r.returncode != 0:
+        raise SystemExit("PREFLIGHT FALLITO: un import del plugin non si "
+                         "risolve nell'ambiente della corsa (vedi sopra): "
+                         "e' la classe di errore che ha fermato la corsa del "
+                         "20-12 su Kaggle dopo sei minuti. La corsa non "
+                         "parte.")
+    print("    tutti gli import del plugin risolvono nell'interprete della "
+          "corsa (differiti inclusi)", flush=True)
 
     # --- l'identita' del motore per il braccio controllo ------------------
     # caching.py --confronta ri-misura (a)(b)(c) della FASE 13 sul motore
