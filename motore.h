@@ -53,7 +53,7 @@ enum {
 /* la versione del motore: la stessa di VERSION, e la CI lo controlla
  * (il manifesto dell'archivio [PA1] la porta con se', e un numero
  * scritto a mano senza gate e' un derivato che prima o poi mente) */
-#define MOTORE_VERSIONE "0.3.0"
+#define MOTORE_VERSIONE "0.4.0"
 
 /* i bytes puntati vivono nell'arena del motore: validi fino alla
  * prossima put/compattazione (le realloc della verita' girano) */

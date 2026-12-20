@@ -189,7 +189,7 @@ jobs:
             exit 1
           fi
           # il catalogo annunciato e' inglese dalla 0.2, e le tre facce sono
-          # quelle del contratto ([S7]): 14 verbi in `deterministic`, 15 nel
+          # quelle del contratto ([S7]): 16 verbi in `deterministic`, 17 nel
           # `trained` (aggiunge `judge`), 3 nel `small` (`search`, `open`,
           # `remember`). Un binario che annuncia ancora i verbi italiani e' un
           # binario vecchio — la v0.1.1 lo faceva, e nessun passo lo guardava.
@@ -222,8 +222,8 @@ jobs:
             | MOTORE_MCP_MODO=trained "$bin" 2>/dev/null \
             | grep -o '"name":"[a-z_]*"' | wc -l)
           echo "verbi in trained: $n_trained"
-          if [ "$n_trained" -ne 15 ]; then
-            echo "ROTTO: il profilo trained annuncia $n_trained verbi, il contratto ne vuole 15"
+          if [ "$n_trained" -ne 17 ]; then
+            echo "ROTTO: il profilo trained annuncia $n_trained verbi, il contratto ne vuole 17"
             exit 1
           fi
 

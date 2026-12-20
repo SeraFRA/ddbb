@@ -120,7 +120,7 @@ class Cliente:
         self._benvenuto = self.chiama("initialize", {
             "protocolVersion": "2025-06-18",
             "capabilities": {},
-            "clientInfo": {"name": "ddbb-python", "version": "0.3.0"},
+            "clientInfo": {"name": "ddbb-python", "version": "0.4.0"},
         })
 
     # ------------------------------------------------------- the wire

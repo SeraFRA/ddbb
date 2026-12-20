@@ -17,6 +17,12 @@ mai quella di un LLM.
 
 ## [Unreleased]
 
+This section fills with the next work; the released history stays below, dated.
+
+## [0.4.0] - 2026-12-20
+
+This release makes the open db portable. `pack` and `unpack` carry it to another machine as a deterministic, verifiable `.ddbp` archive: same content → same bytes → same sha256, with a sealed 100-byte manifest (format version, engine version, tick, live key count, payload sha256) that both the loader and `unpack` refuse when any byte flips. The wire catalog grows by two verbs — 16 in deterministic, 17 in trained, 3 in small — and the guards that count them are updated in the same commit.
+
 ### Added
 
 - **`pack` / `unpack`: the portable, verifiable db archive (`.ddbp`).** Two new
@@ -41,8 +47,6 @@ mai quella di un LLM.
   truth, and it contains VALUES — credentials included. Gates: `[PACK]`
   (H1–H8) in `prove/demo_motore.c`, `[M24]` in `prove/demo_mcp.c`, pack/unpack
   in the `prova-filo.py` round; all seen red on mutants outside the tree.
-
-This section fills with the next work; the released history stays below, dated.
 
 ## [0.3.0] - 2026-12-20
 
