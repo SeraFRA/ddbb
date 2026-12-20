@@ -1154,6 +1154,23 @@ def controlla_fase13_modello(testo):
     return fase13.controlla(testo)
 
 
+def controlla_fase14_modello(testo):
+    """Le tabelle della fase 14 sui tre modelli (500 task, cinque bracci):
+    accuratezza, delta accoppiati con p esatto e verdetto H5, conto dei
+    rifiuti, i due righelli e i verdetti preregistrati P1-P3.
+
+    Il gate vive in `strumenti/bench/fase14.py` — una fonte sola, sul modello
+    di fase13.py — e qui si richiama perche' `verdetti.py controlla` e' la
+    catena che la CI fa girare a ogni push. L'estratto e'
+    `verdetti/fase14.json`, rigenerabile dai run grezzi con
+    `python strumenti/bench/fase14.py estrai`.
+    """
+    if QUI not in sys.path:
+        sys.path.insert(0, QUI)
+    import fase14
+    return fase14.controlla(testo)
+
+
 def controlla_readme(estratto):
     """La riga della faccia: anche il README ha un numero, e paga lo stesso dazio.
 
@@ -1349,6 +1366,12 @@ def controlla():
     # --- la fase 13 sui tre modelli: le tabelle di BENCHMARK.md ricalcolate
     # dai bit committati (il gate vive in fase13.py)
     altri, contate = controlla_fase13_modello(testo)
+    problemi.extend(altri)
+    misure += contate
+
+    # --- la fase 14 sui tre modelli: cinque bracci, i due righelli e le
+    # ipotesi P1-P3 (il gate vive in fase14.py)
+    altri, contate = controlla_fase14_modello(testo)
     problemi.extend(altri)
     misure += contate
 

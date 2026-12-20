@@ -682,6 +682,80 @@ answer is 2.30 content words in family A (four letters or more — `il`, `del` a
 Reproduce every cell of these four tables from the committed extracts, no GPU
 and no model: `python strumenti/bench/verdetti.py controlla`.
 
+### Fase 14 (the shape of the interaction, 500 tasks)
+
+Preregistered before the run
+([`didattica/preregistrazione-fase14.md`](didattica/preregistrazione-fase14.md)):
+the **same corpus as phase 13** (500 tasks, seed `20261129`, verified row by row
+against `verdetti/baseline-500.json` at extraction time), three models, **five
+paired arms** on the shape of the query and of the packet, one generation per
+task, temperature 0. failed_requests = 0 on all three models, 2,500 samples each.
+Every cell below is recomputed from the committed extract
+`strumenti/bench/verdetti/fase14.json` — one right/wrong bit, one refusal bit and
+one correct-but-refused bit per task per arm — by `python
+strumenti/bench/fase14.py controlla`, which also runs inside `verdetti.py
+controlla` in CI; `fase14.py estrai` rebuilds the extract from the raw runs,
+verifies on every sample the preregistered contract (`braccio = source_sample_idx
+% 5`, `task = source_sample_idx // 5`) and the corpus row by row, and refuses to
+extract a run whose status is not `success`.
+
+| phase 14, 500 tasks, five arms | 0.5B acc | 0.5B solved | 1.5B acc | 1.5B solved | 3B acc | 3B solved |
+|---|---|---|---|---|---|---|
+| `ddbb` — two verbs, the model asks | 91.4% | 457/500 | 79.0% | 395/500 | 96.8% | 484/500 |
+| `ddbb-open` — only `open`, the full key | 69.4% | 347/500 | 96.2% | 481/500 | 96.6% | 483/500 |
+| `ddbb-1tok` — one-token `search` | 94.6% | 473/500 | 96.6% | 483/500 | 78.6% | 393/500 |
+| `ddbb-prefill` — the engine injected, no tools | 89.8% | 449/500 | 76.0% | 380/500 | 99.6% | 498/500 |
+| `ddbb-prefill-k3` — the packet filled to 3 notes | 79.6% | 398/500 | 95.0% | 475/500 | 98.8% | 494/500 |
+
+Paired comparisons on the same 500 questions, exact McNemar p, H5 rule attached
+to every cell (real only at ≥ 5 points **and** p < 0.05; the P3 verdict below
+counts the direction «beats», delta ≥ +5):
+
+| phase 14, paired comparisons, 500 tasks | 0.5B | 1.5B | 3B |
+|---|---|---|---|
+| `ddbb-open` vs `ddbb` | 18 / 128, −22.0 pt, p < 1e−10, real | 94 / 8, +17.2 pt, p < 1e−10, real | 9 / 10, −0.2 pt, p = 1, not relevant |
+| `ddbb-1tok` vs `ddbb` | 38 / 22, +3.2 pt, p = 0.05, not relevant | 102 / 14, +17.6 pt, p < 1e−10, real | 10 / 101, −18.2 pt, p < 1e−10, real |
+
+Refusals, counted with the same declared pattern as phase 12 (`verdetti.py`):
+
+| phase 14, refusals, 500 tasks | 0.5B | 1.5B | 3B |
+|---|---|---|---|
+| `ddbb` — two verbs, the model asks | 1 | 2 | 0 |
+| `ddbb-open` — only `open`, the full key | 2 | 0 | 1 |
+| `ddbb-1tok` — one-token `search` | 1 | 2 | 0 |
+| `ddbb-prefill` — the engine injected, no tools | 51 | 142 | 25 |
+| `ddbb-prefill-k3` — the packet filled to 3 notes | 3 | 3 | 0 |
+
+The two rulers on the same bits («bench» is the accuracy as the bench counts it,
+«without» excludes the samples that are both `is_correct` and a refusal):
+
+| phase 14, two rulers on the same bits, 500 tasks | 0.5B bench | 0.5B without | 1.5B bench | 1.5B without | 3B bench | 3B without |
+|---|---|---|---|---|---|---|
+| `ddbb` — two verbs, the model asks | 91.4% | 91.4% | 79.0% | 79.0% | 96.8% | 96.8% |
+| `ddbb-open` — only `open`, the full key | 69.4% | 69.4% | 96.2% | 96.2% | 96.6% | 96.6% |
+| `ddbb-1tok` — one-token `search` | 94.6% | 94.6% | 96.6% | 96.6% | 78.6% | 78.6% |
+| `ddbb-prefill` — the engine injected, no tools | 89.8% | 83.6% | 76.0% | 71.4% | 99.6% | 94.6% |
+| `ddbb-prefill-k3` — the packet filled to 3 notes | 79.6% | 79.0% | 95.0% | 95.0% | 98.8% | 98.8% |
+
+**The preregistered verdicts, all judged on 1.5B as preregistered.** P1 holds: on
+1.5B `ddbb-open` reaches 96.2% and `ddbb-1tok` 96.6%, both above the
+preregistered 95% (475/500), where the `ddbb` control sits at 79.0%. P2 holds:
+with `ddbb-prefill-k3` the password refusal rate is 1.8% (3/167; the control was
+85.0%, 142/167) and the second-ruler accuracy is 95.0% against the control's
+71.4%. P3 is not falsified: both new arms beat `ddbb` by more than 5 points with
+exact McNemar p < 0.05 (`ddbb-open` vs `ddbb`: 94 / 8, +17.2 pt, p < 1e−10;
+`ddbb-1tok` vs `ddbb`: 102 / 14, +17.6 pt, p < 1e−10).
+
+**The controls reproduce; the tool loop does not.** The `ddbb-prefill` control
+reproduces phase 13 **bit for bit** on all three models — 0 differing bits in
+correctness, refusal and correct-but-refused alike — while the `ddbb` tool arm
+differs on 4 / 4 / 0 of 500 correctness bits (0.5B / 1.5B / 3B): tool-loop
+nondeterminism at temperature 0, published instead of hidden. The two new arms
+are not a universal fix — the paired table shows both losing heavily elsewhere
+(0.5B for `ddbb-open`, 3B for `ddbb-1tok`) — but on the 1.5B, which is what
+P1-P3 preregistered, both clear the bar, and `ddbb-prefill-k3` lifts the second
+ruler from 71.4% to 95.0% where the refusal guardrail used to sit.
+
 ---
 
 ## 8. The prefetcher, and its noise floor
@@ -766,6 +840,7 @@ make demo_prefetch && ./demo_prefetch
 #   kaggle_fase9.py   the pack, 120 tasks, seed 777
 #   kaggle_fase11.py  five arms against BM25 and FTS5, 48 tasks, one seed
 #   fase13.py         phase 13 (500 tasks, three models): estrai / tabelle / controlla
+#   fase14.py         phase 14 (500 tasks, five arms, P1-P3): estrai / tabelle / controlla
 #   consumo.py        bytes per solved task, from the recorded messages
 #   ripunteggia.py    the same runs under a date-aware ruler
 ls strumenti/bench/
