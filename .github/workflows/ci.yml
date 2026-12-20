@@ -166,11 +166,13 @@ jobs:
       - name: la promessa zero dipendenze (binario e client)
         run: python strumenti/prova-leggerezza.py
 
-      # La versione del prodotto vive in due posti (VERSION, che il rilascio
-      # usa per battezzare gli allegati, e SERVER_VERSIONE, che il server
-      # annuncia sul filo). Il commento in mcp_server.c diceva "la stessa di
-      # VERSION" e nessuno lo confrontava: il binario della 0.1.2 dichiarava
-      # 0.1.1, e l'ha visto il doctor del client prima di noi. Ora lo vede la CI.
+      # La versione del prodotto vive in tre posti (VERSION, che il rilascio
+      # usa per battezzare gli allegati, SERVER_VERSIONE, che il server
+      # annuncia sul filo, e MOTORE_VERSIONE, che il motore scrive nel
+      # manifesto dell'archivio .ddbp [PA]). Il commento in mcp_server.c
+      # diceva "la stessa di VERSION" e nessuno lo confrontava: il binario
+      # della 0.1.2 dichiarava 0.1.1, e l'ha visto il doctor del client
+      # prima di noi. Ora lo vede la CI.
       - name: il server annuncia la versione che il repo dichiara
         run: |
           v=$(tr -d ' \t\r\n' < VERSION)
@@ -178,6 +180,12 @@ jobs:
           echo "VERSION: $v | SERVER_VERSIONE: $g"
           if [ "$g" != "$v" ]; then
             echo "ROSSO: mcp_server.c annuncia $g, VERSION dice $v"
+            exit 1
+          fi
+          m=$(grep -o 'MOTORE_VERSIONE "[^"]*"' motore.h | sed 's/.*"\(.*\)"/\1/')
+          echo "motore (manifesto .ddbp): $m"
+          if [ "$m" != "$v" ]; then
+            echo "ROSSO: motore.h scrive $m nel manifesto, VERSION dice $v"
             exit 1
           fi
           c=$(grep -o 'VERSIONE = "[^"]*"' python/ddbb/binario.py | sed 's/.*"\(.*\)"/\1/')

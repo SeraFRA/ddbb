@@ -1341,3 +1341,18 @@ il livello dichiarato deve essere quello che il codice usa davvero:
 
 *Fine del registro fino al 20-12-2026. Le voci nuove entrano in italiano
 qua; il commit che ripara il bug lo dichiara in inglese in una riga, col suo sha nel registro.*
+
+## 20-12-2026 — Il messaggio del gate [M8] diceva «15» mentre il controllo era 14
+
+Trovato mentre si aggiungevano i verbi `pack`/`unpack` (il banco si e' rotto
+come deve: «attesi 15 tool, trovati 16»). In `prove/demo_mcp.c` il gate [M8]
+controllava `tools->n != 14` ma il messaggio d'errore stampava «attesi 15»:
+due numeri diversi per la stessa soglia, e quello stampato era quello sbagliato
+gia' prima di questo lavoro (il controllo era 14, i verbi deterministici erano
+14, il messaggio ne diceva 15). Nessuno l'aveva visto perche' il gate non e' mai
+andato rosso prima: un messaggio d'errore che non si stampa mai e' letteratura,
+non un gate. Fix nel commit dei gate pack/unpack: controllo e messaggio ora
+dicono lo stesso numero (16), e il commento conta i verbi con i nomi nuovi.
+Lezione (gia' nota, riconfermata): **il numero nel messaggio e il numero nel
+controllo devono essere la stessa riga, o prima o poi divergono** — qui stavano a distanza di una riga e ci e' voluto un
+contratto che cambia per vederli divergere.

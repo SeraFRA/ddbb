@@ -17,6 +17,31 @@ mai quella di un LLM.
 
 ## [Unreleased]
 
+### Added
+
+- **`pack` / `unpack`: the portable, verifiable db archive (`.ddbp`).** Two new
+  wire verbs (born English, no 0.1 alias) that transport the open db elsewhere
+  as a deterministic file: same content → same bytes → same sha256. No
+  byte-level compression (zero dependencies beyond the stdlib; the
+  hand-written compressor stays in the obituary with its reason written in
+  `didattica/preregistrazione-pack.md`) — the compaction is the engine's own
+  `motore_compatta` (live entries only, canonical key order). The 100-byte
+  manifest carries the format version, the engine version (`MOTORE_VERSIONE`
+  in `motore.h`, now gated by CI against `VERSION`), the tick, the live key
+  count and the sha256 of the payload, **sealed** by a second sha256 over the
+  manifest: any flipped byte anywhere is refused by both the loader and
+  `unpack`. `pack` works on the db open by its owner and writes a new file
+  (atomic tmp+rename, refuses to overwrite the open db itself, WAL untouched);
+  `unpack` verifies the whole chain and creates a **new native PDB2** file,
+  refusing destinations that exist or are owned (one db, one owner [I11], with
+  the destination's OS lock held across the creation). The loader now reads
+  **PDB1, PDB2 and DDBP**. Declared limits: heat does not travel (a reopen is
+  as cold as a PDB2 reopen), the tick travels as in PDB2 (unpack starts at
+  max(requested, file)), the archive is a derivative never a second source of
+  truth, and it contains VALUES — credentials included. Gates: `[PACK]`
+  (H1–H8) in `prove/demo_motore.c`, `[M24]` in `prove/demo_mcp.c`, pack/unpack
+  in the `prova-filo.py` round; all seen red on mutants outside the tree.
+
 This section fills with the next work; the released history stays below, dated.
 
 ## [0.3.0] - 2026-12-20

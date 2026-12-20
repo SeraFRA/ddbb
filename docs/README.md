@@ -18,7 +18,7 @@ the agent will ask next.
 | Page | What it answers |
 | --- | --- |
 | [engine.md](engine.md) | How a key is stored, found, expired, and how the derived indexes are rebuilt. |
-| [storage.md](storage.md) | The exact bytes of `PDB2` (and the `PDB1` it still reads), the CRC, atomic saves, the WAL, what a crash costs. |
+| [storage.md](storage.md) | The exact bytes of `PDB2` (and the `PDB1` it still reads), the CRC, atomic saves, the WAL, what a crash costs — and the `DDBP` portable archive of `pack`/`unpack` (new in 0.4). |
 | [wire.md](wire.md) | The JSON-RPC framing, the methods, the error codes, the `byte_max` budget, and the 0.1 → 0.2 name table. |
 | [verbs.md](verbs.md) | Every verb: parameters, returns, limits, one example each. |
 | [modes.md](modes.md) | `deterministic`, `trained`, `small`: three catalogues, one db. |
@@ -61,7 +61,10 @@ A database is not just one file. Five names share a stem:
 | `memoria.db.porta` | the gateway | the port it actually bound, so clients need no flag. |
 
 The first three are the contract; the last two are conveniences you may delete
-while the owner is stopped.
+while the owner is stopped. A sixth name appears when you ask for it:
+`memoria.db.ddbp` (or any name you give `pack`) — the **portable archive**, a
+derivative you can transport elsewhere and verify on arrival; it is not part of
+the db's contract and the owner never writes it unless you call `pack`.
 
 ## The limits, declared in one place
 

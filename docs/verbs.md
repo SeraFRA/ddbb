@@ -9,8 +9,8 @@ Which verbs exist depends on the mode (see [modes.md](modes.md)):
 | Mode | Catalogue |
 | --- | --- |
 | `small` | 3: `search`, `open`, `remember` |
-| `deterministic` | 14: `put` `get` `peek` `describe` `ask` `range` `exists` `delete` `advance` `audit` `save` `prefetch_stat` `search` `forget` |
-| `trained` | 15: the same, plus `judge` |
+| `deterministic` | 16: `put` `get` `peek` `describe` `ask` `range` `exists` `delete` `advance` `audit` `save` `prefetch_stat` `search` `forget` `pack` `unpack` |
+| `trained` | 17: the same, plus `judge` |
 
 `metrics`, `prefill` and `encoding` are **service verbs**: they answer in
 every mode and never appear in `tools/list`. The catalogue a model reads stays
@@ -56,6 +56,8 @@ requested items, `arena` = bytes used.
 | `exists` | one probe per key, up to 256 keys per call |
 | `advance` | O(1) amortised per tick crossed (timing wheel) |
 | `save` | O(arena) to write, O(n log n) to sort on compaction |
+| `pack` | O(arena): one compaction plus one pass for the sha256 |
+| `unpack` | O(archive): one verification pass plus one write pass |
 | `audit`, `metrics` | O(arena): the [I7] count is a walk, so they are looking verbs, not loop verbs |
 | `judge`, `prefetch_stat`, `prefill` (per item) | O(1) |
 | `forget` | O(size of the learned table) |
@@ -302,6 +304,46 @@ Three cases, and the default is the one you want:
 
 An in-memory db (no file) with no `name` gets a teaching error: there is no
 default to invent. Details in [storage.md](storage.md).
+
+### `pack` — new in 0.4
+
+Packs the **open db** into a portable, verifiable **`.ddbp` archive**: the
+engine compacts its own memory (live entries only, canonical key order) and
+writes a **deterministic** file — same content, same bytes, same sha256. The
+manifest carries the format version, the engine version, the tick, the live
+key count and the sha256 of the payload, **sealed** by a second sha256 over
+the manifest itself: any flipped byte anywhere is refused on load. Answers
+`{"packed":true,"file":…,"entries":N,"payload_bytes":B,"tick":T,"sha256":…}`.
+
+| Param | Type | Notes |
+| --- | --- | --- |
+| `name` | string | optional — absent = `<db>.ddbp`; relative resolves next to the db |
+
+Declared limits: the db itself is not modified and **the WAL is not
+truncated** (the archive is a derivative, never a second source of truth);
+**heat does not travel** (a reopen starts as cold as a PDB2 reopen); **the
+tick travels** with the file; **the archive contains VALUES, credentials
+included** — treat it like the db. Refuses to overwrite the open db file
+itself. Full format in [storage.md](storage.md#ddbp-the-portable-archive-packunpack).
+
+### `unpack` — new in 0.4
+
+Verifies a `.ddbp` archive (the whole integrity chain: magic, format version,
+manifest seal, payload sha256) and creates a **new db file in native PDB2** —
+the archive is transport, the unpacked db is a first-class file. Answers
+`{"unpacked":true,"file":…,"entries":N,"tick":T,"discarded":S,"sha256":…}`.
+
+| Param | Type | Notes |
+| --- | --- | --- |
+| `archive` | string | required — the `.ddbp` file |
+| `name` | string | required — the new db file; **must not exist** |
+
+**Refusals, out loud**: destination already exists (the existing file is not
+touched of a byte), destination **owned** by another process (one db, one
+owner [I11]), archive tampered or not an archive. The new db starts at
+**tick = max(the server's current tick, the archive's tick)**; entries
+expired in between are dropped and counted (`discarded`). Heat does not
+travel; the unpacked file contains VALUES, credentials included.
 
 ## The measuring verbs
 

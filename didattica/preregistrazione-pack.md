@@ -213,3 +213,14 @@ mutante fuori dall'albero prima di dichiararlo verde.
 ## 7. Registro datato (si aggiunge in fondo, non si riscrive)
 
 - 2026-12-20: preregistrazione committata da sola, prima del codice.
+- 2026-12-20 (correzione in corsa, gate visto rosso): **H8 soglia
+  corretta da «0 tocchi» a «1 tocco»**. Il gate [PACK] e' andato rosso
+  alla prima corsa: dopo la riapertura dall'archivio `motore_calore`
+  dava 1, non 0. Verificato sul comportamento ESISTENTE (PDB2): anche
+  una riapertura da snapshot dà 1 — in `derivo` ogni voce nuova nasce
+  con `tocchi = 1` («nasce calda di un tocco: l'ha appena scritta
+  qualcuno», motore.c). L'invariante [PA6] vero e': la STORIA del calore
+  non viaggia (50 tocchi prima del pack -> 1 dopo, non 51), e il
+  freddo dopo riapertura e' IDENTICO fra PDB2 e DDBP. La soglia 0 era
+  un'invenzione mia, non un comportamento del motore: corretta con la
+  misura, non con l'opinione.

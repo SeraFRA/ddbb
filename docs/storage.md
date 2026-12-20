@@ -40,6 +40,69 @@ The snapshot is **compacted by construction**: `save` compacts first, so a
 snapshot never contains garbage or tombstones. That is why the file is smaller
 than the arena after a session full of overwrites.
 
+## `DDBP`, the portable archive (`pack`/`unpack`)
+
+New in 0.4: a **portable, verifiable archive** of the open db — «a kind of
+zip on the binary file, made by us», except it is not a zip. There is **no
+byte-level compression** (zero dependencies beyond the stdlib; a hand-written
+compressor stays in the obituary with its reason written in
+`didattica/preregistrazione-pack.md`). The «compaction» is the one the engine
+already knows: `motore_compatta` (live entries only, canonical key order).
+
+The format is **deterministic**: same content → same bytes → same sha256.
+No wall-clock timestamps, canonical key order, u32 fields written
+little-endian **explicitly** (byte by byte, not native memcpy). Layout
+(100-byte manifest, then the payload):
+
+| Offset | Size | Field |
+| --- | --- | --- |
+| 0 | 4 | magic `D`,`D`,`B`,`P` |
+| 4 | 4 | format version (u32 LE, currently `1`) |
+| 8 | 16 | engine version (ASCII, zero-padded, e.g. `0.3.0`) |
+| 24 | 4 | the tick of the pack (u32 LE) |
+| 28 | 4 | declared live keys (u32 LE) |
+| 32 | 4 | payload bytes (u32 LE) |
+| 36 | 32 | **sha256 of the payload** |
+| 68 | 32 | **seal: sha256 of the first 68 bytes** |
+| 100 | … | payload: PDB2 records verbatim, in canonical key order |
+
+The **integrity chain**: the seal covers the manifest (magic, versions, tick,
+counts, payload sha), the payload sha covers the payload. **Any flipped byte
+anywhere — manifest or payload — breaks the chain**, and both the loader and
+`unpack` refuse the archive whole, out loud. The records inside the payload
+keep the PDB2 record layout (native u32: little-endian on every supported
+target — a limit inherited from PDB2 and declared).
+
+- **`pack`** works on the db **open by its owner** (the engine packs its own
+  memory) and writes a **new file**. It compacts first, then writes
+  `<name>.tmp` + flush + fsync + one rename ([I12]): it **atomically
+  overwrites** an existing archive (an archive is a derivative, like the
+  snapshot `save` overwrites). It **refuses to overwrite the open db file
+  itself**. The WAL is not touched: pack is not a save [W5].
+- **`unpack`** verifies the whole chain first, then creates a **new db file
+  in native PDB2** — the archive is transport, the unpacked db is a
+  first-class file any PDB2 reader can open. It **refuses if the destination
+  exists** (`MOTORE_ERR_ESISTE`, and the existing file is not touched of a
+  byte) **or is owned** by another process (one db, one owner [I11]: the MCP
+  layer holds the destination's OS lock for the whole creation). It writes
+  only the records valid at the effective tick, with
+  **tick = max(requested, file tick)** [I13]; entries expired in between are
+  dropped and counted (`discarded`).
+- **The loader reads both formats** [I10 extended]: `motore_apri_da` accepts
+  `PDB1`, `PDB2` **and `DDBP`** — an archive can be opened directly as a db.
+  The engine version in the manifest is diagnostics, not a refusal:
+  portability across versions is the point of the archive.
+
+Declared limits, on purpose: **heat does not travel** (RAM only [I14]: after
+reopening from an archive every key is as cold as after a PDB2 reopen — one
+birth touch from the loader, not the history); **the tick travels** with the
+file as in PDB2; **the archive is a derivative, never a second source of
+truth**; **privacy: an archive contains VALUES, credentials included** —
+treat it like the db (permissions, deletion). The format contract and the
+preregistered hypotheses H1–H8 with their gates live in
+`didattica/preregistrazione-pack.md`; the gates are `[PACK]` in
+`prove/demo_motore.c` and `[M24]` in `prove/demo_mcp.c`.
+
 ## Atomic save: tmp + rename
 
 `save` composes `<name>.tmp`, writes the whole snapshot, flushes, `fsync`s,
