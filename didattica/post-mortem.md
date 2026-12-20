@@ -1296,5 +1296,48 @@ riparazione e' una riga, `prefetch_lessico_chiudi(lessico)` dopo l'ultimo
 blocco che lo legge. Il leak era del **banco**, non del prodotto: il server il
 suo lessico lo chiude in `mcp_chiudi`.
 
-*Fine del registro fino al 19-12-2026. Le voci nuove entrano in italiano
+**realpath, il difetto che il -O2 maschera** — 20-12-2026, `custode.c`.
+Segnalato da SeraFRA/business il 19-12: su glibc 2.41 con gcc 14 la build si
+ferma in `custode.c:92` con "implicit declaration of function 'realpath'",
+perche' il solo `-D_POSIX_C_SOURCE=200809L` non la declara li'; il loro
+rimedio e' `-D_XOPEN_SOURCE=700`. L'errore era stato visto **una volta**
+anche qui, con comando identico, e non era stato piu' riprodotto — e la
+conclusione affrettata era "sul mio WSL compila perche' __USE_XOPEN2K8 e'
+attiva". Le prove dicono il contrario: `__USE_XOPEN2K8` col solo POSIX
+c'e', ma il guard di `realpath` in stdlib.h e' `__USE_MISC ||
+__USE_XOPEN_EXTENDED` (riga 956), e nessuno dei due nasce dal solo
+`_POSIX_C_SOURCE=200809L`. Riprodotto **nativamente sul file vero** a HEAD:
+`gcc -std=c11 -D_POSIX_C_SOURCE=200809L -O0 -Wall -Wextra -Werror -I. -c
+custode.c` → EXIT=1, `custode.c:92:25: error: implicit declaration of
+function 'realpath'`; e la build completa con `-O2 -U_FORTIFY_SOURCE
+-Werror` → make EXIT=2 con lo stesso errore. Perche' allora a -O2 compila?
+Perche' la gcc di Ubuntu definisce `_FORTIFY_SOURCE=3` **di default da -O1
+in su** (visto con `-E -dM` a -O0/-O1/-O2/-O3) e il blocco fortify di
+`bits/stdlib.h` dichiara `realpath` per redirect
+(`__REDIRECT_NTH(__realpath_alias, ...)`): e' un incidente del toolchain,
+non una proprieta' della glibc — e spiega perche' l'errore si e' visto una
+volta e poi piu': ogni build a -O2 lo maschera. gcc 14+ lo rende errore duro
+di default (qui verificato sul 15.2: EXIT=1 anche senza -Werror). Il fix e'
+una riga in testa al file, solo POSIX: `#ifndef _WIN32` +
+`#define _XOPEN_SOURCE 700` prima del primo include, che accende
+`__USE_XOPEN_EXTENDED` in features.h (catena presente in ogni glibc).
+Verificato al preprocessore: `-dM` mostra `_XOPEN_SOURCE 700` e
+`__USE_XOPEN_EXTENDED 1`, e il preprocessato contiene esattamente UNA
+dichiarazione `extern char *realpath` attribuita coi line marker a
+`/usr/include/stdlib.h:962` (a HEAD: zero). Build completa WSL col fix:
+EXIT=0 a -O2, a -O2 -U_FORTIFY_SOURCE e a -O0, tutte con -Werror; a HEAD la
+build strong era EXIT=2. Su Windows niente cambia, per costruzione e per
+prova: MinGW `-dM` non definisce `_XOPEN_SOURCE` (0 occorrenze), build
+-Werror verde, banchi tutti EXIT=0. **Cosa non e' stato verificato**: gli
+header della glibc 2.41 del segnalatore (qui non ci sono: il guard su 2.41
+e' riportato, non verificato; su 2.43 e' verificato), la gcc di
+ubuntu-latest in CI col suo default fortify, e la simulazione "glibc
+vecchia" non e' servita — la condizione e' nativa anche su 2.43, e
+`-U__USE_XOPEN2K8` non sarebbe servita perche' il guard non e' quello.
+Lezione: un difetto mascherato da un default del toolchain non e' un difetto
+assente; "compila sul mio WSL" vuol dire "compila con QUESTA gcc a -O2". E
+il livello dichiarato deve essere quello che il codice usa davvero:
+`realpath` vuole X/Open, non il solo POSIX. Fix in `5acbe27`.
+
+*Fine del registro fino al 20-12-2026. Le voci nuove entrano in italiano
 qua; il commit che ripara il bug lo dichiara in inglese in una riga, col suo sha nel registro.*

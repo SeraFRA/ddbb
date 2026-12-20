@@ -17,6 +17,18 @@ mai quella di un LLM.
 
 ## [Unreleased]
 
+- **`realpath` declared on every glibc, not only where Ubuntu's fortify hides
+  it.** `custode.c` now defines `_XOPEN_SOURCE 700` before the first system
+  include, POSIX only (`#ifndef _WIN32`): glibc declares `realpath` in
+  `<stdlib.h>` only under `__USE_MISC || __USE_XOPEN_EXTENDED`, and
+  `_POSIX_C_SOURCE=200809L` alone activates neither — so the build died at
+  `custode.c:92` with "implicit declaration of function 'realpath'" on any
+  toolchain without Ubuntu's default `_FORTIFY_SOURCE` (reported on glibc
+  2.41/gcc 14; reproduced here on glibc 2.43 at `-O0` and at
+  `-O2 -U_FORTIFY_SOURCE`: full build red at HEAD, green with the fix, both
+  with `-Werror`). No change on Windows, where the `_WIN32` branch never
+  compiles `realpath`.
+
 - **Three accusations answered with gates, not with an opinion.** A reviewer
   said the range call left `*totali`/`*passi_seek` stale on an inverted range,
   that `w_fmt` could truncate without declaring it, and that `save` under a
