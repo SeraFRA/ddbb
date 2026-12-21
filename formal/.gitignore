@@ -1,0 +1,7 @@
+# generato da lake build
+.lake/
+lake-manifest.json
+# generati dal gate differenziale
+build/
+gate/corpus/
+gate/last_run.txt

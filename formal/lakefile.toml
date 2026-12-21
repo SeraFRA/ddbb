@@ -1,0 +1,9 @@
+name = "ddbp-formal"
+defaultTargets = ["Ddbp", "ddbp-validate"]
+
+[[lean_lib]]
+name = "Ddbp"
+
+[[lean_exe]]
+name = "ddbp-validate"
+root = "Main"
