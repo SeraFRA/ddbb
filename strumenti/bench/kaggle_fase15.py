@@ -131,12 +131,12 @@ ZIP = LAVORO + "/risultati-fase15.zip"
 #: run_ddbb_fase15): i file dei result saranno eval_ddbb_fase15_*.json.
 EVAL_NAME = "ddbb_fase15"
 
-#: il commit SOTTO MISURA: **DA_PINNARE** — il commit che introduce
-#: banco/ddbb_fase15.py, didattica/preregistrazione-fase15.md e questo
-#: script. Il kernel clona da GitHub: finche' quel commit non e' la', la
-#: corsa non puo' partire (dichiarato in preregistrazione §6). Si pinna
-#: DOPO il push autorizzato dall'umano, copiando lo sha qui sotto.
-COMMIT = "9143b75ee1fd19dd14beef1c219566144089d319"
+#: il commit SOTTO MISURA: il kernel clona da GitHub e fa checkout di
+#: COMMIT. Pinnato al fix di serving del 21-12 (--trust-remote-code +
+#: revision HF pinnata): l'albero sotto misura deve essere quello con la
+#: corsa corregnata, non quello della corsa fallita. Si ripinna dopo
+#: OGNI push autorizzato dall'umano, copiando lo sha qui sotto.
+COMMIT = "f7c8ed6ca7383dfd5fcb86c621a5e1acbc4e5000"
 
 #: quanta storia portarsi dietro nel clone: il pin deve stare dentro.
 PROFONDITA = 60
