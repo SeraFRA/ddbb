@@ -52,6 +52,7 @@ Per l'AI che ci lavora e per l'umano che la guida. Nasce da dieci capitoli
 - Prima di pushare: compila pulito, gira il banco, guarda la CI.
   Il warning non commentato non è letteratura: è un bug latente
   (un `-Wall` in questo repo ha trovato un overflow reale prima del run).
+- **Anche il modello formale ha il suo gate**: per il formato .ddbp esiste una specifica Lean in formal/ con teoremi su determinismo e rifiuto, e formal/gate/run_gate.py confronta il validatore Lean con l'unpack C su file validi e corrotti (44 confronti, 0 divergenze allo spike del 20-12). Prima di pushare una modifica a verifica_archivio/valida_entry/motore_unpack si lancia quel gate: la prova vale sul modello Lean, il gate tiene insieme modello e C. Non va in CI (toolchain ~500 MB); i limiti dichiarati stanno in docs/formal-verification-spike.md.
 - **Un gate che prova un cammino solo non è un gate.** Il rilascio si prova
   come lo prova chi scarica: un database **col suo nome**, scritto e riletto,
   col file che deve nascere su disco — non il binario senza argomenti, che
