@@ -96,6 +96,16 @@ MODELLI = [
     "Nanbeige/Nanbeige4.3-3B",
 ]
 
+#: la REVISIONE HF pinnata del modello: lo sha di main verificato via API
+#: HF il 21-12 (lastModified 2026-12-11, precedente alla corsa fallita:
+#: e' esattamente il codice che quella corsa avrebbe eseguito). Il repo
+#: contiene codice custom (tag "custom_code", auto_map in config): con
+#: --trust-remote-code vLLM lo ESEGUE. Pinnare la revisione rende quel
+#: codice immutabile e ispezionabile a uno sha noto invece che a un main
+#: mobile: e' la ragione per cui il rischio e' accettabile qui (modello
+#: pubblico, Apache-2.0, non gated). Dichiarato nel commit del fix.
+REVISIONE_HF = "2840e39d4ab71e0b7fc34c9ee2b3acfcae134a12"
+
 #: la taglia: la STESSA della fase 13 (167 task per famiglia, 500 in
 #: totale: 167 + 167 + 166). Dichiarato in preregistrazione §1.
 TASK_PER_TIPO = "167"
@@ -615,6 +625,8 @@ for m in MODELLI:
         ["vllm", "serve", m,
          "--tool-call-parser", "qwen3_coder",
          "--reasoning-parser", "qwen3",
+         "--trust-remote-code",
+         "--revision", REVISIONE_HF,
          "--enable-auto-tool-choice",
          "--max-model-len", MAX_MODEL_LEN,
          "--port", "8000"],

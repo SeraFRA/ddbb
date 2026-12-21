@@ -297,3 +297,12 @@ si legge di conseguenza).
 
 (Nessuna voce: questo file e' committato prima della corsa. Le voci si
 aggiungono in coda, con la data, senza ritoccare quanto sopra.)
+
+- **21-12 — corsa fallita in serving, zero generazioni.** vLLM 0.34.0
+  rifiuta `Nanbeige/Nanbeige4.3-3B`: il repo HF contiene codice custom e
+  senza `--trust-remote-code` il serving non parte («Please pass the
+  argument `trust_remote_code=True`»). Zero generazioni partite,
+  predizioni non giudicate, soglie di §5 intatte. Fix in
+  `strumenti/bench/kaggle_fase15.py` (flag `--trust-remote-code` e
+  revision HF pinnata, rischio dichiarato nel commit); rilancio
+  autorizzato dall'umano.
