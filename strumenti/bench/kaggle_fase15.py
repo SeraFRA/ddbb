@@ -94,10 +94,11 @@
 # zip si riscrive dopo OGNI modello; un modello col result gia' scritto non
 # si rifa' (DDBB_RIPRENDI=1).
 #
-# IL PIN DEL COMMIT: COMMIT e' "DA_PINNARE". Il kernel clona da GitHub:
-# finche' il commit che introduce banco/ddbb_fase15.py e questo script non
-# e' su GitHub, il lancio GPU si RIFIUTA di partire (vedi sotto). Non si
-# aggira: si dice all'umano.
+# IL PIN DEL COMMIT: COMMIT e' pinnato allo sha del commit pushato che
+# introduce la taglia corrente (vedi il commento sopra COMMIT). Il kernel
+# clona da GitHub e fa checkout di COMMIT: finche' quel commit non e' su
+# GitHub, il lancio GPU si RIFIUTA di partire (vedi sotto). Non si aggira:
+# si dice all'umano.
 #
 # Niente magie `!`/`%cd`: lo script e' Python valido e si compila con
 # `python -m py_compile` prima di incollarlo nei cell.
@@ -172,11 +173,12 @@ ZIP = LAVORO + "/risultati-fase15.zip"
 EVAL_NAME = "ddbb_fase15"
 
 #: il commit SOTTO MISURA: il kernel clona da GitHub e fa checkout di
-#: COMMIT. Pinnato al fix di serving del 21-12 (--trust-remote-code +
-#: revision HF pinnata): l'albero sotto misura deve essere quello con la
-#: corsa corregnata, non quello della corsa fallita. Si ripinna dopo
-#: OGNI push autorizzato dall'umano, copiando lo sha qui sotto.
-COMMIT = "f7c8ed6ca7383dfd5fcb86c621a5e1acbc4e5000"
+#: COMMIT. Pinnato al commit del 24-12 che riduce la corsa a 150 task
+#: (750 generazioni): l'albero sotto misura deve essere quello con la
+#: taglia dichiarata nel registro (riga del 24-12), non quello della
+#: corsa cancellata. Si ripinna dopo OGNI push autorizzato dall'umano,
+#: copiando lo sha qui sotto.
+COMMIT = "b4076942b1b4e89d6c3f6927df2c8fa825a93584"
 
 #: quanta storia portarsi dietro nel clone: il pin deve stare dentro.
 PROFONDITA = 60
