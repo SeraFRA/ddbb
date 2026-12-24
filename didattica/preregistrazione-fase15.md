@@ -306,3 +306,51 @@ aggiungono in coda, con la data, senza ritoccare quanto sopra.)
   `strumenti/bench/kaggle_fase15.py` (flag `--trust-remote-code` e
   revision HF pinnata, rischio dichiarato nel commit); rilancio
   autorizzato dall'umano.
+- **24-12 — corsa v2 cancellata dal limite di sessione Kaggle; rilancio
+  autorizzato dall'umano con perimetro RIDOTTO a 150 task (750
+  generazioni), consequence statistiche DICHIARATE qui sotto.**
+  **(a) Cancellazione.** La corsa v2 su Nanbeige4.3-3B (lanciata dopo il
+  fix di serving del 21-12) e' stata cancellata dal limite di sessione
+  Kaggle (~12 h): era a **1198/2500 generazioni (48%)** dopo **11h51m**
+  a **16-20 s/generazione**, con correct=**1191/1198** (99,4% aggregato
+  parziale, **NON usabile come risultato**: nessun eval JSON finale,
+  predizioni non giudicate, soglie di §5 intatte). La lentezza ha una
+  causa dichiarata in §6: vLLM 0.34.0 serve Nanbeige via **backend
+  transformers** (registry v0.34.0 riga 796), non nativo.
+  **(b) Riduzione di perimetro**, dichiarata qui e non nascosta: da 500
+  task (167+167+166) a **150 task (50 per famiglia x 3) = 750
+  generazioni** (`TASK_PER_TIPO="50"`, `TASK_TOTALI="150"` in
+  `strumenti/bench/kaggle_fase15.py`). Stima onesta: 750 x 16-20 s =
+  **~3,3-4,2 h** di sola generazione; anche riscalando il wall clock
+  osservato (11h51m per 1198 generazioni, setup e avvio del serving
+  inclusi) alla nuova taglia si sta sotto le **~7,5 h**, entro il limite
+  di sessione. Le ipotesi P1-P3 e le soglie **non cambiano**.
+  **(c) Conseguenza statistica DICHIARATA.** Con 150 task la soglia H5
+  di **5 punti corrisponde a 7,5 task** (era 25 su 500) e la potenza del
+  test esatto di McNemar **si riduce**: a parita' di tasso di coppie
+  discordanti il loro numero atteso scende di un fattore ~3,3 (500/150),
+  quindi **un esito nullo sara' MENO conclusivo** di quanto sarebbe
+  stato a 500 task. Anche la soglia P2(a) («rifiuti password <= 5%")
+  diventa piu' grossolana: su 50 task password passa con al massimo
+  **2 rifiuti** (2/50 = 4%; 3/50 = 6% gia' fuori soglia), contro gli 8
+  ammissibili su 167. Le predizioni restano quelle preregistrate: non si
+  cambiano di nascosto; un eventuale esito nullo si pubblichera' col
+  suo numero e la parola «non concludente» invece che «falsificato».
+  **(d) Conseguenza sul corpus, misurata in locale il 24-12 prima del
+  rilancio.** Con la taglia diversa il generatore consuma il seme in
+  modo diverso: le 50 password della corsa sono il **prefisso identico**
+  dell'estratto, ma rinnovi e contatti sono un altro pescaggio —
+  misurati **59/150** fatti e **59/150** domande (testo+gold) presenti
+  in `baseline-500.json`. Il corpus di questa corsa **NON e' un
+  sottoinsieme verificabile** dell'estratto a 500 task, quindi il
+  **confronto per-task con i numeri delle fasi 13/14 non e' possibile**:
+  gli ancoraggi di P1-P3 restano i controlli di Nanbeige misurati nella
+  stessa corsa (§3), accoppiati per task DENTRO la corsa. La preflight
+  e' adattata di conseguenza e lo dichiara apertamente: gate **[G1]**
+  taglia esatta (150 fatti, 150 task, quote 50/50/50), gate **[G2]**
+  prefisso delle password identico all'estratto, **[L1] limite
+  DICHIARATO** stampato a ogni giro (non un verde forzato); i gate del
+  motore (`caching.py --confronta`, `prova-fase14.py`) girano alla
+  taglia della fase 13/14 (167/500) perche' verificano motore e
+  costruttori contro estratti committati a 500 task, che la taglia
+  della corsa non cambia.

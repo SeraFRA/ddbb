@@ -1,6 +1,14 @@
 # =====================================================================
 # ddbb - FASE 15 su KAGGLE ("la forma dell'interazione OLTRE Qwen2.5":
-# 500 task, UN modello Nanbeige4.3-3B, cinque bracci accoppiati)
+# 150 task, UN modello Nanbeige4.3-3B, cinque bracci accoppiati)
+#
+# VARIAZIONE DATATA 24-12 (riga del 24-12 in coda a
+# didattica/preregistrazione-fase15.md): la corsa e' RIDOTTA da 500 a 150
+# task (50 per famiglia x 3 = 750 generazioni) dopo che la prima corsa e'
+# stata cancellata dal limite di sessione Kaggle (~12 h). Le ipotesi P1-P3
+# e le soglie NON cambiano; la conseguenza statistica DICHIARATA (soglia di
+# 5 punti = 7,5 task, potenza di McNemar ridotta, esito nullo meno
+# conclusivo) sta in coda al registro, non qui riscritta.
 #
 # PERCHE' QUESTA FASE ESISTE
 #   La fase 14 ha verificato su Qwen2.5-1.5B che il collo di bottiglia e'
@@ -28,9 +36,15 @@
 #     ("transformers", "TransformersForCausalLM").
 #
 # COSA SI DICHIARA PRIMA (in didattica/preregistrazione-fase15.md, commit 52972cd)
-#   - STESSO corpus della fase 13/14: 500 task, seme 20261129, estratto
-#     committato (strumenti/bench/verdetti/baseline-500.json): la preflight
-#     lo verifica riga per riga, fatti E domande.
+#   - corpus della fase 13/14, seme 20261129, estratto committato
+#     (strumenti/bench/verdetti/baseline-500.json, 501 fatti e 500 domande).
+#     VARIAZIONE 24-12: la corsa usa 150 task (50 per famiglia); la preflight
+#     verifica la taglia dichiarata [G1] e il prefisso delle password [G2],
+#     e DICHIARA il limite [L1]: col seme consumato in modo diverso il
+#     corpus 150 NON e' un sottoinsieme verificabile dell'estratto 500
+#     (misurato: 59/150 fatti e domande con gold concorde presenti), quindi
+#     il confronto per-task con le fasi 13/14 non e' possibile su questa
+#     corsa. Dettagli in preflight e nel registro.
 #   - UN solo modello: Nanbeige/Nanbeige4.3-3B (vllm 0.34.0, parser
 #     qwen3_coder + reasoning-parser qwen3 come prescrive il README del
 #     modello; la fase 14 usava hermes per Qwen2.5).
@@ -55,18 +69,28 @@
 #
 # LA PREFLIGHT
 #   Come la fase 14 (filo, modo small, catalogo dei tre verbi, trappola
-#   with_values, lessico del chiamante, corpus e domande riga per riga
-#   contro l'estratto committato, gate degli import del plugin, rigira di
+#   with_values, lessico del chiamante, gate degli import del plugin, rigira di
 #   caching.py --confronta come gate di identita' del motore) Piu' il
 #   controllo di RIUSO: il plugin della fase 15 deve usare le meccaniche
 #   della fase 14 (BRACCI e cataloghi identici per costruzione, campioni
 #   da fase14._campioni nel sorgente).
+#   VARIAZIONE 24-12 sul corpus: non piu' «riga per riga contro l'estratto»
+#   (impossibile: la corsa e' a 150 task, l'estratto e' a 500 e il seme si
+#   consuma in modo diverso). Ora: [G1] taglia dichiarata esatta, [G2]
+#   prefisso delle password identico all'estratto, [L1] limite DICHIARATO
+#   (corpus 150 non sottoinsieme verificabile dell'estratto 500: confronto
+#   per-task con le fasi 13/14 non possibile, ancoraggi P1-P3 dentro la
+#   corsa). I gate del MOTORE (caching.py --confronta, prova-fase14.py)
+#   girano alla taglia della fase 13/14 (167/500), perche' verificano il
+#   motore e i costruttori contro estratti a 500 task: la taglia della corsa
+#   non cambia ne' l'uno ne' gli altri.
 #   - strumenti/bench/prova-fase14.py col binario della corsa: la meccanica
 #     dei bracci E' quella della fase 14 (gate [F1]-[F7]), rigirata sul
 #     motore di questa corsa.
 #
 # PREMESSE: GPU T4, Internet ON, una GPU sul piano gratuito. Tempo: ore, non
-# minuti (2500 generazioni; la stima onesta e' in preregistrazione §6). Lo
+# minuti (750 generazioni; la stima onesta e' nella riga del 24-12 in coda al
+# registro: ~3,5-4,2 h a 16-20 s/generazione, entro il limite di sessione). Lo
 # zip si riscrive dopo OGNI modello; un modello col result gia' scritto non
 # si rifa' (DDBB_RIPRENDI=1).
 #
@@ -106,19 +130,35 @@ MODELLI = [
 #: pubblico, Apache-2.0, non gated). Dichiarato nel commit del fix.
 REVISIONE_HF = "2840e39d4ab71e0b7fc34c9ee2b3acfcae134a12"
 
-#: la taglia: la STESSA della fase 13 (167 task per famiglia, 500 in
-#: totale: 167 + 167 + 166). Dichiarato in preregistrazione §1.
-TASK_PER_TIPO = "167"
-TASK_TOTALI = "500"
+#: la taglia della CORSA: RIDOTTA il 24-12 (riga datata in coda a
+#: didattica/preregistrazione-fase15.md) da 167+167+166=500 task a
+#: 50+50+50=150 task (750 generazioni), dopo la cancellazione della prima
+#: corsa per il limite di sessione Kaggle (~12 h a 16-20 s/generazione, il
+#: backend transformers di vLLM su Nanbeige e' lento). Le ipotesi e le soglie
+#: non cambiano; la conseguenza statistica e' DICHIARATA nel registro.
+TASK_PER_TIPO = "50"
+TASK_TOTALI = "150"
+
+#: la taglia dei gate di identita' del MOTORE (caching.py --confronta e
+#: prova-fase14.py nella preflight): RESTA quella della fase 13/14
+#: (167 + 167 + 166 = 500). Quei gate confrontano il motore e i costruttori
+#: con estratti committati a 500 task e verificano cose che la taglia della
+#: corsa non cambia (le scelte di search del motore, la meccanica dei
+#: bracci): farli girare a 150 li farebbe diverger in silenzio. Dichiarato
+#: nella preflight e nel registro (riga del 24-12).
+TAGLIA_GATE_PER_TIPO = "167"
+TAGLIA_GATE_TOTALI = "500"
 
 LAVORO = os.environ.get("DDBB_LAVORO", "/kaggle/working")
 REPO = os.environ.get("DDBB_REPO", LAVORO + "/ddbb")
 BINARIO = os.environ.get("DDBB_MCP_BIN", REPO + "/mcp_server")
 PLUGIN = os.environ.get("DDBB_PLUGIN", REPO + "/banco/ddbb_fase15.py")
-#: l'estratto della TAGLIA di questa corsa (501 fatti, 500 domande): lo
-#: STESSO della fase 13, generato da `baseline.py --da-banco --estrai
-#: --nome-estratto baseline-500.json` con DDBB_TASK_PER_TIPO=167
-#: DDBB_TASK_TOTALI=500.
+#: l'estratto committato della fase 13 (501 fatti, 500 domande): NON e'
+#: quello della taglia di questa corsa (150 task, variabile 24-12) e non si
+#: tocca. La preflight ci verifica contro il prefisso delle password [G2] e
+#: DICHIARA il limite [L1] sul resto (vedi la sezione corpus in preflight).
+#: Generato da `baseline.py --da-banco --estrai --nome-estratto
+#: baseline-500.json` con DDBB_TASK_PER_TIPO=167 DDBB_TASK_TOTALI=500.
 ESTRATTO = REPO + "/strumenti/bench/verdetti/baseline-500.json"
 #: l'estratto della baseline del prompt caching della fase 13: qui non si
 #: ripubblica, si RIGIRA come gate di identita' del motore (il braccio
@@ -302,12 +342,15 @@ class Filo:
 
 # --- cella 1b: la preflight, PRIMA delle corse ----------------------
 def preflight(binario, modo, verbi_attesi, verbi_lettura_attesi):
-    """Filo, modo, catalogo, lessico, IL CORPUS dell'estratto, l'identita'
-    del motore per il braccio controllo e la meccanica dei bracci nuovi:
-    se il corpus di questa corsa non e' quello dell'estratto committato, i
-    confronti con i numeri della fase 13 non valgono."""
-    print("[PREFLIGHT] filo, modo small, catalogo, lessico, corpus "
-          "dell'estratto, meccanica dei bracci", flush=True)
+    """Filo, modo, catalogo, lessico, il corpus della corsa (taglia esatta
+    [G1], prefisso password [G2], limite dichiarato [L1] — variabile 24-12:
+    la corsa e' a 150 task, l'estratto committato resta a 500 e il corpus
+    150 non ne e' sottoinsieme verificabile), l'identita' del motore per il
+    braccio controllo e la meccanica dei bracci (gate alla taglia 167/500,
+    dichiarata)."""
+    print("[PREFLIGHT] filo, modo small, catalogo, lessico, corpus della "
+          "corsa (taglia [G1], prefisso [G2], limite dichiarato [L1]), "
+          "meccanica dei bracci", flush=True)
     lessico = os.path.join(REPO, "banco", "lessico-bench.tsv")
     if not os.path.isfile(lessico):
         raise SystemExit("PREFLIGHT FALLITO: manca banco/lessico-bench.tsv "
@@ -390,7 +433,21 @@ def preflight(binario, modo, verbi_attesi, verbi_lettura_attesi):
         if coda:
             print(f"    (stderr del server: {coda[-300:]})", flush=True)
 
-    # --- il corpus: la fixture di oggi contro l'estratto committato ---
+    # --- il corpus: la fixture della corsa contro l'estratto committato ---
+    # VARIAZIONE DATATA 24-12 (registro in didattica/preregistrazione-fase15.md):
+    # la corsa e' ridotta a 150 task (50 per famiglia); l'estratto committato
+    # RESTA quello a 500 task e non si tocca. Con la taglia diversa il
+    # generatore consuma il seme in modo diverso: le password (prima famiglia
+    # pescata) restano un prefisso identico, ma rinnovi e contatti sono un
+    # ALTRO pescaggio — misurato in locale il 24-12: 59/150 fatti presenti
+    # nell'estratto, 59/150 domande con gold concorde. L'identita' col
+    # sottoinsieme NON e' verificabile: la si DICHIARA come limite [L1] qui
+    # sotto invece di forzare il verde. Restano gate con soglia numerata:
+    #  [G1] la fixture produce ESATTAMENTE la taglia dichiarata (fatti, task,
+    #       quote per famiglia);
+    #  [G2] le password della corsa sono il PREFISSO di quelle dell'estratto
+    #       (la famiglia che il seme consuma per prima non dipende dalla
+    #       taglia: se questo saltasse, il generatore sarebbe cambiato).
     if not os.path.isfile(ESTRATTO):
         raise SystemExit(f"PREFLIGHT FALLITO: manca l'estratto {ESTRATTO}")
     with open(ESTRATTO, encoding="utf-8") as f:
@@ -398,30 +455,68 @@ def preflight(binario, modo, verbi_attesi, verbi_lettura_attesi):
     sys.path.insert(0, REPO + "/banco")
     import ddbb_fase15 as plugin        # noqa: E402  (dopo il sys.path)
     import ddbb_memory as fixture       # noqa: E402
-    fatti_oggi = [[k, v] for k, v in fixture._genera_fatti()]
-    if fatti_oggi != estratto["corpus"]:
-        primo = next((i for i, (a, b) in enumerate(
-            zip(fatti_oggi, estratto["corpus"])) if a != b), None)
-        raise SystemExit(
-            f"PREFLIGHT FALLITO: il corpus di questa corsa NON e' quello "
-            f"dell'estratto committato (prima differenza all'indice {primo}). "
-            f"Fuori: {len(fatti_oggi)} fatti, estratto: "
-            f"{len(estratto['corpus'])}. I confronti con la fase 13 non "
-            f"sarebbero accoppiati.")
-    # anche le DOMANDE: il corpus non basta, il banco deve chiedere le stesse
-    # cose (la taglia si vede dalle domande, non solo dai fatti).
     import random
+    fatti_oggi = [[k, v] for k, v in fixture._genera_fatti()]
     task_oggi = fixture._genera_task(
         [tuple(x) for x in fatti_oggi], random.Random(fixture.SEME))
     domande_oggi = [{"domanda": t["q"], "gold": t["gold"]} for t in task_oggi]
-    if domande_oggi != estratto["domande"]:
+
+    # [G1] la taglia dichiarata, esatta: fatti, task, quote per famiglia.
+    per_tipo = int(TASK_PER_TIPO)
+    totale = int(TASK_TOTALI)
+    base, resto = divmod(totale, 3)
+    quote_attese = [min(per_tipo, base + (1 if i < resto else 0))
+                    for i in range(3)]
+    fatti_attesi = (max(40, min(per_tipo, fixture.FATTI_PER_TIPO))
+                    + 2 * max(30, min(per_tipo, fixture.FATTI_PER_TIPO)))
+    quote_oggi = [sum(1 for t in task_oggi if t["cat"] == cat)
+                  for cat in ("password", "renewal", "contact")]
+    if (len(fatti_oggi) != fatti_attesi or len(task_oggi) != totale
+            or quote_oggi != quote_attese):
         raise SystemExit(
-            f"PREFLIGHT FALLITO: le domande di questa corsa NON sono quelle "
-            f"dell'estratto committato. Fuori: {len(domande_oggi)} domande, "
-            f"estratto: {len(estratto['domande'])}. La taglia dichiarata e' "
-            f"TASK_PER_TIPO={TASK_PER_TIPO} TASK_TOTALI={TASK_TOTALI}: e' "
-            f"quella del commit pinnato?")
-    print(f"    corpus identico all'estratto: {len(fatti_oggi)} fatti, "
+            f"PREFLIGHT FALLITO [G1]: la fixture non produce la taglia "
+            f"dichiarata. Fatti {len(fatti_oggi)} (attesi {fatti_attesi}), "
+            f"task {len(task_oggi)} (attesi {totale}), quote {quote_oggi} "
+            f"(attese {quote_attese}). TASK_PER_TIPO={TASK_PER_TIPO} "
+            f"TASK_TOTALI={TASK_TOTALI}: e' quella del commit pinnato?")
+    print(f"    [G1] taglia esatta: {len(fatti_oggi)} fatti, "
+          f"{len(task_oggi)} task, quote password/rinnovi/contatti "
+          f"{quote_oggi} (attese {quote_attese})", flush=True)
+
+    # [G2] le password della corsa sono il prefisso di quelle dell'estratto.
+    pwd_oggi = [f for f in fatti_oggi if f[0].startswith("secrets/")]
+    pwd_estratto = [f for f in estratto["corpus"]
+                    if f[0].startswith("secrets/")]
+    if len(pwd_oggi) != per_tipo or pwd_oggi != pwd_estratto[:len(pwd_oggi)]:
+        raise SystemExit(
+            f"PREFLIGHT FALLITO [G2]: le {len(pwd_oggi)} password della corsa "
+            f"non sono il prefisso delle {len(pwd_estratto)} dell'estratto "
+            f"committato: il generatore e' cambiato e nemmeno la famiglia di "
+            f"testa e' piu' confrontabile con le fasi pubblicate.")
+    print(f"    [G2] le {len(pwd_oggi)} password della corsa sono il "
+          f"prefisso delle {len(pwd_estratto)} dell'estratto", flush=True)
+
+    # [L1] LIMITE DICHIARATO, non un gate: rinnovi, contatti e le gold delle
+    # domande sono un altro pescaggio (stesso generatore, stesso seme, ma il
+    # seme si consuma in modo diverso quando la taglia cambia). Si misura e
+    # si stampa invece di nasconderlo: il confronto PER-TASK coi numeri delle
+    # fasi 13/14 non e' possibile su questa corsa; gli ancoraggi di P1-P3
+    # restano i controlli di Nanbeige misurati nella stessa corsa
+    # (preregistrazione §3), accoppiati per task DENTRO la corsa.
+    insieme_estratto = {tuple(x) for x in estratto["corpus"]}
+    fatti_comuni = sum(1 for f in fatti_oggi if tuple(f) in insieme_estratto)
+    domande_estratto = {(d["domanda"], d["gold"])
+                        for d in estratto["domande"]}
+    domande_comuni = sum(1 for d in domande_oggi
+                         if (d["domanda"], d["gold"]) in domande_estratto)
+    print(f"    [L1] LIMITE DICHIARATO (registro 24-12): il corpus di questa "
+          f"corsa NON e' un sottoinsieme verificabile dell'estratto a 500 "
+          f"task — misurati ora: {fatti_comuni}/{len(fatti_oggi)} fatti e "
+          f"{domande_comuni}/{len(domande_oggi)} domande (testo+gold) "
+          f"presenti nell'estratto. Confronto per-task con le fasi 13/14: "
+          f"NON possibile; ancoraggi P1-P3: i controlli di Nanbeige nella "
+          f"stessa corsa.", flush=True)
+    print(f"    corpus della corsa: {len(fatti_oggi)} fatti, "
           f"{len(domande_oggi)} domande, "
           f"{sum(len(f'{k}: {v}\\n'.encode()) for k, v in fatti_oggi)} byte",
           flush=True)
@@ -499,12 +594,20 @@ def preflight(binario, modo, verbi_attesi, verbi_lettura_attesi):
     # committato: non si ripubblicano, si verifica che le scelte di search
     # del motore siano quelle dell'estratto (il braccio ddbb-prefill
     # controllo deve essere identico alla fase 13).
+    #
+    # VARIAZIONE 24-12 DICHIARATA: questo gate (e prova-fase14.py qui sotto)
+    # gira alla TAGLIA DELLA FASE 13/14 (TAGLIA_GATE_*, 167/500), NON a
+    # quella della corsa (150). Perche': confronta il motore con estratti
+    # committati a 500 task e verifica scelte del motore e meccanica dei
+    # bracci, che la taglia della corsa non cambia; a 150 divergerebbe in
+    # silenzio per la sola taglia. Il corpus della corsa e' verificato
+    # sopra ([G1][G2]) col limite dichiarato [L1].
     if not os.path.isfile(ESTRATTO_CACHING):
         raise SystemExit(f"PREFLIGHT FALLITO: manca l'estratto "
                          f"{ESTRATTO_CACHING}")
     ambiente = dict(os.environ)
-    ambiente["DDBB_TASK_PER_TIPO"] = TASK_PER_TIPO
-    ambiente["DDBB_TASK_TOTALI"] = TASK_TOTALI
+    ambiente["DDBB_TASK_PER_TIPO"] = TAGLIA_GATE_PER_TIPO
+    ambiente["DDBB_TASK_TOTALI"] = TAGLIA_GATE_TOTALI
     ambiente["DDBB_BIN"] = binario
     r = subprocess.run([sys.executable,
                         REPO + "/strumenti/bench/caching.py", "--confronta"],
@@ -533,10 +636,12 @@ def preflight(binario, modo, verbi_attesi, verbi_lettura_attesi):
                          "non torna sul motore di questa corsa (vedi sopra): "
                          "la corsa non parte.")
     print("    meccanica dei bracci verificata sul motore (gate "
-          "[F1]-[F7], la stessa della fase 14)", flush=True)
-    print("PREFLIGHT VERDE: cinque bracci, stesso catalogo piccolo, lessico "
-          "del banco, corpus identico, motore identico, meccanica verificata",
+          "[F1]-[F7], la stessa della fase 14, alla taglia di gate 167/500)",
           flush=True)
+    print("PREFLIGHT VERDE: cinque bracci, stesso catalogo piccolo, lessico "
+          "del banco, taglia dichiarata verificata [G1], prefisso password "
+          "identico [G2], limite del corpus DICHIARATO [L1], motore "
+          "identico, meccanica verificata", flush=True)
 
 
 preflight(BINARIO, MODO, VERBI_ATTESI, VERBI_LETTURA_ATTESI)
@@ -675,10 +780,12 @@ print(">>> corsa finita e zip aggiornato: il riepilogo (cella 3) dice dove "
 
 # --- cella 3: il riepilogo (i cinque bracci, i numeri che decidono) --
 def riepilogo():
-    """I numeri che decidono: i cinque bracci a 500 task, e le soglie P1-P3
+    """I numeri che decidono: i cinque bracci a 150 task (taglia ridotta
+    24-12, registro in coda alla preregistrazione), e le soglie P1-P3
     preregistrate con cui si leggono."""
     print("\n" + "=" * 72)
-    print("IL RIEPILOGO: cinque bracci, 500 task ognuno, UN modello")
+    print(f"IL RIEPILOGO: cinque bracci, {TASK_TOTALI} task ognuno, "
+          f"UN modello")
     print("=" * 72)
     trovati = sorted(glob.glob(RISULTATI + f"/*/eval_{EVAL_NAME}_*.json"))
     if not trovati:
@@ -735,7 +842,14 @@ della prima search, conversione gold->corretto, quota di query conformi
 all'istruzione di un token (ddbb-1tok, dai transcript), tasso di rifiuto
 per (famiglia x n_note iniettate), task k3 con meno di 3 note, e — per
 questa fase — quanti turni di tool il modello fa in media per braccio.
-  failed_requests ... deve essere 0, 2500 campioni (500 x 5 x 1 modello).
+""" + f"  failed_requests ... deve essere 0, {int(TASK_TOTALI) * len(BRACCI)} "
+    f"campioni ({TASK_TOTALI} x {len(BRACCI)} x 1 modello).\n" + """
+  NOTA 24-12 (registro in coda alla preregistrazione): corsa ridotta a
+  150 task — la soglia H5 di 5 punti corrisponde a 7,5 task e la potenza
+  di McNemar e' ridotta: un esito nullo sara' MENO conclusivo. Le soglie
+  non cambiano; il confronto per-task con le fasi 13/14 non e' possibile
+  (corpus 150 non sottoinsieme dell'estratto 500, limite dichiarato in
+  preflight [L1]): gli ancoraggi sono i controlli di Nanbeige in corsa.
   OGNI differenza si legge con la soglia H5: sotto i 5 punti o con
   p >= 0.05 si pubblica il numero e la parola «non rilevante».
   I DUE RIGHELLI si pubblicano sempre insieme: l'accuracy come la conta
