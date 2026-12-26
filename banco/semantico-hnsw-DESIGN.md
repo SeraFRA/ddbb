@@ -305,3 +305,69 @@ soglia saltata nominata.
 - **M2 — pooling sbagliato**: la funzione di pooling ignora la variante
   richiesta e restituisce sempre il last-token → **H4b** rosso (coseno medio
   mean-vs-lasttoken = 1,0, non < 0,9999).
+
+---
+
+## ESITO della corsa SPIKE 2 — scritto DOPO la misura, non fa parte della preregistrazione
+
+Corsa del 26-12-2026: `HF_HOME=C:/tmp/hf-cache python
+banco/semantico_hiddenstates.py` nel venv `/c/tmp/ddbb-venv` (Python 3.12.16,
+torch 2.16.0+cpu, transformers 5.27.1). Modello Qwen/Qwen2.5-0.5B scaricato in
+`/c/tmp/hf-cache` (954 MB, download riuscito al primo tentativo). Estratto
+committato: `strumenti/bench/verdetti/semantico-hiddenstates.json`. Numeri soli
+da esecuzioni vere. **EXIT=1: 3 soglie saltate (H3 su A, H3 su B, H6).**
+
+- **H0, H1, H2, H4a, H4b, H5 verdi.** Struttura 896 hidden / 24 layer / 25
+  tensori; legame col pubblicato 20/20; conteggi 60 note + 20 domande + **160
+  forward** (22,1 s di chiamata al modello, **0,138 s/forward**, tokenizzazione
+  esclusa); 480/480 vettori con norme sane; coseno medio mean-vs-lasttoken
+  **0,8359** < 0,9999; H5: recall@1 della primaria **1/20 > 0/20** sintattico
+  pubblicato (di un soffio).
+- **H3 ROSSO su entrambe le famiglie** (primaria `last-lasttoken`): top-1
+  pertinente **1/10 (A) e 0/10 (B)**, soglia >= 8. Il top-1 non cade nemmeno
+  sull'entita' nominata: cade su poche note «hub» (note/vacanze-estate,
+  note/password-wifi, in-corso/appunto-sei). H3 era dichiarata strutturale con
+  la logica dello spike 1 («top-1 sul RUMORE = lettore rotto»): qui la
+  meccanica e' provata integra (H0/H1/H2/H4a/H4b verdi, accordo HNSW 1,000,
+  fixture 20/20, e il mean pooling sulla STESSA pipeline cade su chiavi di
+  scena 8-11/20), quindi il rosso e' il **dato vero**, non un sabotaggio
+  tecnico: il last-token grezzo di questo LM causale non e' un lettore
+  funzionante su questa fixture. La misura vale; la variante primaria no.
+- **H6 ROSSO**: recall@3 della primaria **2/20** contro il **12/20** dello
+  spike 1 (e5-small, letto dall'estratto). La tesi «hidden states meglio del
+  modello di embedding dedicato» e' **falsificata** su questo banco.
+- **Tutte le 6 varianti** (coseno esatto, recall gold / top-1 nominata / top-1
+  pertinente, su 20 domande):
+
+  | variante | r@1 A | r@1 B | r@3 A | r@3 B | top-1 nominata | pertinente |
+  |---|---|---|---|---|---|---|
+  | last-lasttoken (PRIMARIA) | 1/10 | 0/10 | 1/10 | 1/10 | 0/20 | 1/20 |
+  | last-mean | 1/10 | 0/10 | 4/10 | 1/10 | 8/20 | 9/20 |
+  | last-echo2-lasttoken | 1/10 | 1/10 | 1/10 | 2/10 | 1/20 | 3/20 |
+  | last-echo2-mean | 2/10 | 0/10 | 4/10 | 0/10 | **11/20** | **13/20** |
+  | mid12-lasttoken | 0/10 | 0/10 | 1/10 | 0/10 | 0/20 | 0/20 |
+  | mid12-mean | 0/10 | 0/10 | 0/10 | 0/10 | 2/20 | 2/20 |
+
+  Nessuna variante avvicina lo spike 1 (e5-small: r@1 0/20, r@3 12/20 — A
+  10/10 B 2/10 —, top-1 nominata 20/20) ne' l'associato pubblicato (20/20).
+- **HNSW opzionale eseguito** sulla sola primaria (parametri dello spike 1):
+  accordo vs esatto **1,000** a k=1 e k=3 su entrambe le famiglie, 0 errori
+  (senza soglia, come dichiarato: con 30 note per famiglia l'indice approssima
+  l'esatto).
+- **Mutanti fuori albero visti rossi** (`/c/tmp/mutante-hiddenstates/`, copia
+  del script + `assoc.py`, difetto di UNA riga in `pool()`):
+  **M1** vettori azzerati → **H4a rosso 0/480** («norma grezza 0,0»), EXIT=1,
+  5 soglie saltate (H4a, H3 x2, H5, H6); **M2** pooling sbagliato (mean
+  restituisce last-token) → **H4b rosso, coseno medio 1,0000** >= 0,9999,
+  EXIT=1, 4 soglie saltate (H4b, H3 x2, H6), e in M2 le righe «mean» sono
+  identiche a quelle «last-token» come il difetto impone.
+- **Diagnostica POST-HOC** (non preregistrata, dichiarata qui; script fuori
+  albero `/c/tmp/diagnosi-hiddenstates.py`, NON committato): sonda di timing
+  **0,119 s/forward** (conferma lo 0,138 s della corsa); distribuzione dei
+  coseni sulla famiglia A: **last-token min 0,645 max 0,870 media 0,776**
+  (std 0,048) con top-1 su soli **3 hub distinti** su 10 domande; **mean min
+  0,798 max 0,964 media 0,911** con top-1 su 4 chiavi di scena. Lettura: gli
+  hidden states grezzi di un LM causale formano uno **spazio anisotropo**
+  (cono stretto) — il coseno e' compresso in una banda alta e stretta e il
+  ranking e' dominato da pochi hub. E' un modo di fallire DIVERSO da e5-small
+  (che almeno cadeva sull'entita' nominata 20/20) e peggiore in recall.
