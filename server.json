@@ -2,28 +2,28 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.SeraFRA/ddbb",
   "description": "Small-LLM memory: 0.5B 91.0% vs full context 29.4%; 1.5B BM25 98.0% beats ddbb 79.8% (BENCHMARK.md)",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/SeraFRA/ddbb/releases/download/v0.4.0/ddbb-mcp-0.4.0-linux-x86_64.mcpb",
-      "fileSha256": "61370db1071efbb0be4b76d1daf0afe88b8b858cb50c766bebf27f4b0c3ef2e6",
+      "identifier": "https://github.com/SeraFRA/ddbb/releases/download/v0.4.1/ddbb-mcp-0.4.1-linux-x86_64.mcpb",
+      "fileSha256": "da91ee17ca8158552fdcca9c2b586d6bd148667a12670d72f535e18fe07496c9",
       "transport": {
         "type": "stdio"
       }
     },
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/SeraFRA/ddbb/releases/download/v0.4.0/ddbb-mcp-0.4.0-macos-arm64.mcpb",
-      "fileSha256": "37a9940f396bbf62f260d9a30f56e31c350aad2a282553fcb2e118d0eb1fa911",
+      "identifier": "https://github.com/SeraFRA/ddbb/releases/download/v0.4.1/ddbb-mcp-0.4.1-macos-arm64.mcpb",
+      "fileSha256": "a99f85e31b29be1b61cf2eb4c87a0870a8b5de860295533c77334d6361d27da4",
       "transport": {
         "type": "stdio"
       }
     },
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/SeraFRA/ddbb/releases/download/v0.4.0/ddbb-mcp-0.4.0-windows-x86_64.mcpb",
-      "fileSha256": "6ed1ae5ba10c2218c96822f6fb07083c9a1a326811a416251c30ee4a27c898bf",
+      "identifier": "https://github.com/SeraFRA/ddbb/releases/download/v0.4.1/ddbb-mcp-0.4.1-windows-x86_64.mcpb",
+      "fileSha256": "c8858e430a9f4e3da12cdd69b34f998021a0bff5fc897e04d2779d589f6f89d4",
       "transport": {
         "type": "stdio"
       }

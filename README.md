@@ -9,7 +9,7 @@ store where TTL is a contract, a write-ahead log inks every put, one owner holds
 the db, and an MCP layer turns it into tools an agent calls: sixteen verbs
 (seventeen when it learns), or **three** when the model is small. Zero
 dependencies — C11 and libc, one binary, ≈166 KB (the Linux x86_64 build of
-0.4.0; `ldd` lists libc, libm and the loader, nothing else).
+0.4.1; `ldd` lists libc, libm and the loader, nothing else).
 
 The claim, in one line: **the context window is the expensive resource, so the
 memory decides what enters it — not the model.**
@@ -148,15 +148,15 @@ names only, because in `small` every advertised word is a token per turn.
 # 1. the Python client (no dependencies): it finds, or downloads, the binary
 pip install ./python && python -m ddbb validate
 # 2. prebuilt binaries (no compiler), verified by SHA256 in the release assets
-#    Windows x86_64 -> ddbb-0.4.0-windows-x86_64.zip
-#    Linux x86_64   -> ddbb-0.4.0-linux-x86_64.tar.gz
-#    macOS arm64    -> ddbb-0.4.0-macos-arm64.tar.gz
+#    Windows x86_64 -> ddbb-0.4.1-windows-x86_64.zip
+#    Linux x86_64   -> ddbb-0.4.1-linux-x86_64.tar.gz
+#    macOS arm64    -> ddbb-0.4.1-macos-arm64.tar.gz
 # 3. from source: one binary, gcc and make
 make mcp_server
 ```
 
 `python -m ddbb download` fetches the right asset and checks it against
-`SHA256SUMS-0.4.0.txt`: no wheel carries a binary blob, because a blob nobody
+`SHA256SUMS-0.4.1.txt`: no wheel carries a binary blob, because a blob nobody
 recompiles is a blob that rots.
 
 ## The product

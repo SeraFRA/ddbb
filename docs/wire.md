@@ -51,7 +51,7 @@ client.
 {"jsonrpc":"2.0","id":1,"result":{
   "protocolVersion":"2025-06-18",
   "capabilities":{"tools":{}},
-  "serverInfo":{"name":"motore-pdb","version":"0.4.0","mode":"deterministic"}}}
+  "serverInfo":{"name":"motore-pdb","version":"0.4.1","mode":"deterministic"}}}
 ```
 
 `mode` is `deterministic`, `trained`, or `small` — chosen **at startup**
