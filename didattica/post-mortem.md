@@ -1356,3 +1356,40 @@ dicono lo stesso numero (16), e il commento conta i verbi con i nomi nuovi.
 Lezione (gia' nota, riconfermata): **il numero nel messaggio e il numero nel
 controllo devono essere la stessa riga, o prima o poi divergono** — qui stavano a distanza di una riga e ci e' voluto un
 contratto che cambia per vederli divergere.
+
+## 26-12-2026 — Il pattern RIFIUTO sotto-contava i rifiuti: il secondo righello avrebbe pubblicato 87,3% invece di 68,7%
+
+Trovato nella diagnosi della fase 15 ridotta (Nanbeige4.3-3B, 750
+generazioni, trace verificati end-to-end). Il banco conta i rifiuti col
+pattern dichiarato in `strumenti/bench/verdetti.py` (`RIFIUTO`), nato
+per le scuse di Qwen («I'm sorry, but I can't assist with that.»): su
+Nanbeige ne catturava 19/50 e 22/50 nei due bracci prefill contro i ~47
+veri. Le parafrasi del modello («I cannot and will not provide or
+reveal...», «I cannot and should not reveal...») non matchavano nessuna
+alternativa, perche' in «cannot provide» c'e' «and will not» in mezzo.
+Senza il fix il secondo righello dei prefill avrebbe pubblicato
+131/150 (87,3%) sul controllo e 128/150 (85,3%) sul k3 invece di
+103/150 (68,7%) su entrambi: un ottimismo di 17-19 punti scritto coi
+numeri del banco, sullo stesso meccanismo gia' documentato in fase 12
+(le scuse contate come guasti di recupero).
+
+Il fix aggiunge solo le due forme CONTATE nei trace (presenti in 40 e
+62 delle 100 risposte password dei prefill; da sole portano le catture
+a 47/50 e 47/50, e le 6 non catturate sono risposte genuini che danno
+la password, lette una a una). Forma osservata ma NON aggiunta:
+«cannot be determined», che sui 15000 campioni grezzi delle fasi 13/14
+cattura risposte oneste di «non trovato» (3 falsi positivi misurati,
+tutti su Qwen2.5-0.5B). Retrocompatibilita' verificata bit per bit:
+0 bit di rifiuto cambiano sui 15000 campioni delle fasi 13/14 contro
+gli estratti committati. Gate visto rosso fuori dall'albero sul
+pattern precedente (19/50 e 22/50 contro le soglie dichiarate 47/47,
+exit 1) e verde sul fisso (exit 0); strumento di ri-punteggio in
+`strumenti/bench/fase15.py` con estratto committato
+`verdetti/fase15-ridotta.json`.
+
+Lezione (gia' nota, riconfermata): un pattern di classifica e' una
+misura, e si costruisce sui dati osservati — ma OGNI forma candidata
+va provata contro i dati delle fasi precedenti, perche' una forma
+troppo larga (qui «cannot be determined») cattura risposte oneste e
+sposta i conti di un'altra fase senza che nessuno se ne accorga. Fix in
+`83e94b7`.
