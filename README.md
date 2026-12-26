@@ -21,7 +21,7 @@ Four falsifiable statements, each with its paired measurement:
   memory behind the door — as tools the model must call — solves 88.
 - **At equal recall it spends 2.5× fewer bytes than a lexical index.** Same 48
   questions, same 100 notes: BM25 and SQLite FTS5 reach 48/48 at 111 bytes per
-  task, `ddbb` at 45 with one entry where they need 2.7. That is retrieval
+  task, `ddbb` at 45 with one entry where they need 2.6. That is retrieval
   recall, not model accuracy — and the engine is that cheap only when the query
   arrives as content words: hand it the raw question and it delivers 16/48.
 - **Injected by the harness, the memory costs fewer bytes and loses nothing.**
