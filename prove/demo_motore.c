@@ -2065,6 +2065,91 @@ static int autotest(void)
         }
     }
 
+    /* O2: [I14] IL CALORE PASSA LA COMPATTAZIONE (26-12). La tabella delle
+     * voci si rifa' da zero, e fino a quel giorno il calore si rifaceva con
+     * lei: tutte a un tocco. Un `salva` con un byte da buttare bastava a
+     * negare la promozione [I15] e a livellare la classifica della fame.
+     *  - tocchi e ultimo tocco DIVERSI per chiave, scritti in ordine non
+     *    alfabetico: l'arena si riordina, e un calore attaccato alla
+     *    posizione invece che alla chiave qui si vede;
+     *  - la promozione dopo la compattazione;
+     *  - al muro la calda sopravvive a 3000 put effimere. */
+    {
+        int prima = errori;
+        motore_t *g = motore_apri();
+        if (!g) {
+            printf("autotest FALLITO [O2]: apri\n");
+            errori++;
+        } else {
+            static const char *const nomi[4] = { "o2/d", "o2/b", "o2/a",
+                                                 "o2/c" };
+            static const uint32_t attesi[4] = { 7, 1, 4, 2 };
+            uint32_t dl = 0;
+            for (uint32_t i = 0; i < 4; i++) {
+                motore_avanza(g, 10 * (i + 1));
+                motore_put(g, nomi[i], 4, "v", 1, 4000);
+                for (uint32_t t = 1; t < attesi[i]; t++)
+                    motore_get(g, nomi[i], 4, &dl);
+            }
+            motore_put(g, "o2/scarto", 9, "1", 1, 0);
+            motore_del(g, "o2/scarto", 9);          /* c'e' da buttare */
+            motore_avanza(g, 100);
+            if (motore_compatta(g) != MOTORE_OK) {
+                printf("autotest FALLITO [O2]: compatta\n");
+                errori++;
+            }
+            for (uint32_t i = 0; i < 4; i++) {
+                uint32_t tocchi = 0, ultimo = 0;
+                if (!motore_calore(g, nomi[i], 4, &tocchi, &ultimo) ||
+                    tocchi != attesi[i] || ultimo != 10 * (i + 1)) {
+                    printf("autotest FALLITO [O2]: '%s' dopo la "
+                           "compattazione ha %u tocchi (ultimo %u), attesi "
+                           "%u (ultimo %u)\n", nomi[i], tocchi, ultimo,
+                           attesi[i], 10 * (i + 1));
+                    errori++;
+                }
+            }
+            size_t salite = motore_promuovi(g, 3, 4096);
+            if (salite != 2) {
+                printf("autotest FALLITO [O2]: promosse %zu dopo la "
+                       "compattazione, attese 2\n", salite);
+                errori++;
+            }
+            motore_chiudi(g);
+        }
+
+        g = motore_apri();
+        if (!g || motore_tetto(g, (size_t)1 << 16) != MOTORE_OK) {
+            printf("autotest FALLITO [O2]: il tetto minimo\n");
+            errori++;
+        } else {
+            uint32_t dl = 0;
+            char k[24], v[200];
+            memset(v, 'w', sizeof v);
+            motore_put(g, "o2/calda", 8, "v", 1, 4000);
+            for (int i = 0; i < 50; i++)
+                motore_get(g, "o2/calda", 8, &dl);
+            unsigned n = 0;
+            while (n < 3000 && motore_calore(g, "o2/calda", 8, NULL, NULL)) {
+                int l = snprintf(k, sizeof k, "o2/f%06u", n++);
+                if (motore_put(g, k, (size_t)l, v, sizeof v, 4000)
+                        != MOTORE_OK)
+                    break;
+            }
+            if (n != 3000 || motore_evitte(g) == 0 ||
+                !motore_calore(g, "o2/calda", 8, NULL, NULL)) {
+                printf("autotest FALLITO [O2]: la calda (51 tocchi) e' "
+                       "caduta dopo %u put al muro, attese 3000\n", n);
+                errori++;
+            }
+        }
+        if (g)
+            motore_chiudi(g);
+        if (errori == prima)
+            printf("autotest [O2]: il calore passa la compattazione (tocchi "
+                   "e ultimo tocco per chiave, promozione, muro): OK\n");
+    }
+
     /* ---- [I16] L'INDICE E' PROPORZIONATO AI DATI -----------------
      * Il 18-12 l'indice semantico costava 16 MiB FISSI: 32 banchi x 2^17
      * bucket allocati a ogni apertura, anche per una memoria di lavoro da tre

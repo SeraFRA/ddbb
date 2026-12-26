@@ -95,8 +95,7 @@ target — a limit inherited from PDB2 and declared).
 
 Declared limits, on purpose: **heat does not travel** (RAM only [I14]: after
 reopening from an archive every key is as cold as after a PDB2 reopen — one
-birth touch from the loader, not the history — and since `pack` compacts, the
-db that was packed starts from one touch per key as well); **the tick travels** with the
+birth touch from the loader, not the history; the db that was packed keeps its own); **the tick travels** with the
 file as in PDB2; **the archive is a derivative, never a second source of
 truth**; **privacy: an archive contains VALUES, credentials included** —
 treat it like the db (permissions, deletion). The format contract and the

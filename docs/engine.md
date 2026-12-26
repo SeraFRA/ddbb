@@ -181,9 +181,10 @@ ceiling with garbage in the arena. A reload does not compact: it runs the same
 derivation over the records it validated. Reloading 50 000 keys from disk takes
 64 ms including the rebuild.
 
-One thing is *not* rebuilt, because the arena does not have it: **heat**. The
-entry table is born again, so every survivor restarts at one touch, dated now.
-What that costs is written [below](#the-ceiling-a-policy-not-a-wall-i14).
+One thing cannot be rebuilt, because the arena does not have it: **heat**. It is
+carried instead: read by key before the old arena goes, put back on the same key
+after the new entry table is born. The exception is a compaction that runs out of
+memory half way: the repair starts from the arena alone, and heat starts cold.
 
 ## The ceiling: a policy, not a wall [I14]
 
@@ -208,11 +209,11 @@ does not change — and that has a consequence stated here rather than
 discovered in production: **heat is volatile**. After a restart every key is
 cold and the policy falls back on age (`born`, which the disk *does* have).
 
-A restart is not the only thing that clears it: **every compaction does**,
-because it rebuilds the entry table. So a `save` after a delete or an overwrite,
-and every `pack`, put all keys back to one touch — a `save` with nothing to drop
-leaves heat alone. Step 2 above is a compaction too: when there was garbage to
-drop, step 3 chooses among keys that have just been levelled.
+A compaction does not clear it. Up to 0.4.1 it did — a `save` with something to
+drop, and every `pack`, put all keys back to one touch, and step 3 above chose
+among keys that step 2 had just levelled. The gate `[O2]` in
+`prove/demo_motore.c` holds the repair: touches and last touch per key, a
+promotion after a compaction, and a hot key that outlives 3 000 puts at the wall.
 
 Eviction is **scoped, not greedy**: only ephemeral entries (`ttl > 0`) are
 candidates. An immortal key (`ttl` 0) is the durable register and is never
@@ -254,10 +255,9 @@ The consequence is stated up front, like the TTL's: **a caller who never
 advances never promotes anything**. Movement of the clock and the policy that
 depends on it live in the same place and have the same owner.
 
-And because the rule reads heat, it inherits its limit: a compaction between the
+And because the rule reads heat, it inherits its limit: a restart between the
 touches and the `advance` resets the count, and the key has to earn its three
-touches again. A caller who wants the promotion calls `advance` *before* the
-`save`.
+touches again.
 
 What promotion writes is exactly one field, `ttl`, and it writes it through the
 single function that also recomputes the record's CRC-32 — because the checksum

@@ -265,8 +265,8 @@ register [I15]: an entry touched at least `MOTORE_SOGLIA_PROMOZIONE` times
 (default 4096) becomes immortal. Moving the clock is the only moment in which
 somebody states what time it is, so the policy rides on it — and a caller who
 never calls `advance` never promotes anything, exactly like the TTL. The touches
-are counted since the last compaction, so call `advance` before `save`, not
-after ([why](engine.md#the-witness-passes-promotion-i15)).
+are counted since the process started
+([why](engine.md#the-witness-passes-promotion-i15)).
 
 ### `audit`
 
@@ -323,8 +323,7 @@ the manifest itself: any flipped byte anywhere is refused on load. Answers
 
 Declared limits: the db itself is not modified and **the WAL is not
 truncated** (the archive is a derivative, never a second source of truth);
-**heat does not travel** (a reopen starts as cold as a PDB2 reopen), and the
-compaction clears it in the open db too; **the
+**heat does not travel** (a reopen starts as cold as a PDB2 reopen); **the
 tick travels** with the file; **the archive contains VALUES, credentials
 included** — treat it like the db. Refuses to overwrite the open db file
 itself. Full format in [storage.md](storage.md#ddbp-the-portable-archive-packunpack).
@@ -437,8 +436,8 @@ question `get` cannot: *how does this key live, inside the arena?*
 - `touches`, `last` — the key's **heat** [I14]: how many times it was read or
   written, and the tick of the last touch. Present only while the key is alive,
   and **volatile by design**: heat lives in RAM, so a restart starts every key
-  cold and the ceiling policy falls back on `born`. A compaction does the same:
-  after `pack`, or a `save` that had something to drop, `touches` is back to 1.
+  cold and the ceiling policy falls back on `born`. `save` and `pack` leave it
+  as it is.
 
 Read-only in the strict sense: it moves no clock, writes nothing, and does not
 even increment `probes_saved` — a diagnosis that changed the number it is

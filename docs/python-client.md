@@ -76,9 +76,8 @@ pretending (no dependency is allowed here).
 or `young`), ttl and absolute expiry, the real bytes (`header + key + value`),
 the bytes of its similarity signature, its share
 of the live arena, the Bloom verdict, and its **heat** (`heat N touches, last
-at tick T`) — volatile by design, since heat lives in RAM: a restart starts
-every key cold, and so does a compaction (`pack`, or a `save` with something to
-drop). It is the `OBJECT ENCODING` of this
+at tick T`) — volatile by design, since heat lives in RAM and a restart starts
+every key cold. It is the `OBJECT ENCODING` of this
 engine — the verb behind it is `encoding`, a service verb, so it answers in
 every mode and never appears in `tools/list`.
 
@@ -156,10 +155,11 @@ instead of an absolute binary path.
   "env":{"MOTORE_MCP_MODO":"small"}}}}
 ```
 
-**Mind the order.** `--db` goes *before* `serve`: today whatever follows `serve`
-is ignored without a word, and the server then runs in RAM and forgets everything
-when it stops. The mode goes in `MOTORE_MCP_MODO`, as above, because `serve` does
-not pass `--mode` on either. Use an absolute path for the db: a relative one
+`--db`, `--mode` and `--tick` work on both sides of `serve`, and anything else is
+refused. **Up to 0.4.1 they had to come before it**: what followed `serve` was
+ignored without a word, the server ran in RAM and forgot everything when it
+stopped, and `--mode` was ignored on either side. The configuration above works
+with every version. Use an absolute path for the db: a relative one
 resolves in whatever folder the MCP client starts from.
 
 Standard input and output are inherited, so the wire stays the wire. The same

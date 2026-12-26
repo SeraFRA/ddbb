@@ -44,7 +44,8 @@ commands:
   download [--force]        download the release attachment (with SHA256)
   validate                  does the binary answer? (ping + verbs listed)
   tools                     the verbs served in this mode
-  serve [ARGS]              replace this process with the MCP server
+  serve                     replace this process with the MCP server
+                            (its options may also follow it)
   call VERB [k=v ...]       call a verb and print the JSON payload
 
 examples:
@@ -78,7 +79,15 @@ def main(argv: list[str] | None = None) -> int:
     modo = None
     db = None
     tick = None
-    while resti and resti[0].startswith("--"):
+    servire = False
+    while resti and (resti[0].startswith("--") or resti[0] == "serve"):
+        # `serve` takes nothing of its own, so the options may also follow it.
+        # POST MORTEM (26-12): they used to be ignored in silence, and
+        # `serve --db memoria.db` ran in RAM and lost every note at the end.
+        if resti[0] == "serve":
+            servire = True
+            resti.pop(0)
+            continue
         # l'alias si traduce SOLO dove un'opzione puo' stare: un valore
         # che vale esattamente "--forza" resta un valore
         opzione = ALIAS_OPZIONI.get(resti[0], resti[0])
@@ -105,7 +114,14 @@ def main(argv: list[str] | None = None) -> int:
             print(f"unknown option '{opzione}'\n\n{USO}", file=sys.stderr)
             return 2
 
-    comando = resti.pop(0) if resti else None
+    if servire:
+        if resti:
+            print(f"serve does not take '{resti[0]}': only --db FILE, "
+                  "--mode M, --tick N", file=sys.stderr)
+            return 2
+        comando = "serve"
+    else:
+        comando = resti.pop(0) if resti else None
     if comando:
         comando = ALIAS_COMANDI.get(comando, comando)
     if not comando:
@@ -129,8 +145,15 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         if comando == "serve":
-            return servi((([db] + ([str(tick)] if tick is not None else []))
-                          if db else []))
+            if not db:
+                print("serve: no --db, so the db lives in RAM and ends with "
+                      "this process", file=sys.stderr)
+            try:
+                return servi((([db] + ([str(tick)] if tick is not None
+                                       else [])) if db else []), modo)
+            except ValueError as e:
+                print(f"{e}", file=sys.stderr)
+                return 2
 
         if comando == "validate":
             with Cliente(db=db, tick=tick, modo=modo) as c:

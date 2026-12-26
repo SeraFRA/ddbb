@@ -1421,3 +1421,46 @@ una misura ne' in un commit — il file e' entrato in `619991d` gia' corretto.
 Lezione, riconfermata: una stampa deve essere UNA sola espressione, i
 condizionali in linea nelle stampe sono una trappola; e il gate statico va
 prima della corsa, perche' e' lui che vede i rami morti.
+
+## 26-12-2026 — La compattazione dimenticava chi era caldo
+
+Trovato confrontando i documenti col codice: dicevano «il calore e' volatile,
+un riavvio riparte freddo», e una sonda ha mostrato che bastava molto meno.
+Dieci letture, poi `salva` dopo una `del`: un tocco. `motore_compatta` rifa' la
+tabella delle voci con `deriva_db`, che cammina l'arena; il calore [I14]
+nell'arena non c'e', quindi ogni voce rinasceva con `tocchi = 1, ultimo =
+adesso`. Due conseguenze: la promozione [I15] negata a chi se l'era guadagnata
+(advance dopo il salva: 0 promosse, prima del salva: 1), e al muro una
+classifica della fame livellata proprio prima di usarla: una chiave con 51
+tocchi cadeva dopo 559 put.
+
+Perche' nessun gate lo vedeva: `[N]` prova il calore e `[O]` la promozione, ma
+nessuno dei due compattava **fra** i tocchi e la decisione. Fix nel commit che
+porta questa voce: la compattazione legge il calore per chiave prima dello
+scambio e lo rimette dopo. Gate `[O2]`, visto rosso sul motore di prima in sei
+punti; le chiavi entrano in ordine non alfabetico, cosi' un calore attaccato
+alla posizione invece che alla chiave si vede.
+
+Lezione: **«tutto il derivato si ricostruisce dalla fonte» vale per cio' che la
+fonte contiene.** Il calore stava nella tabella dei derivati senza essere un
+derivato: chi non si ricostruisce, si porta.
+
+## 26-12-2026 — `serve --db memoria.db` serviva la RAM
+
+Trovato nella stessa lettura, provando gli esempi invece di rileggerli. Il
+client Python legge le opzioni solo **prima** del comando; `serve` non guardava
+cio' che restava, quindi `python -m ddbb serve --db memoria.db` avviava un
+server in RAM e le note morivano col processo, senza una riga d'errore. Era la
+forma scritta nella configurazione MCP di `docs/python-client.md`, nella
+docstring di `cli.py` e in quella di `servi()`: tre documenti d'accordo fra
+loro e nessuno col codice. Anche `--mode` non arrivava al server, ne' prima ne'
+dopo.
+
+Fix nello stesso commit: le opzioni valgono dai due lati di `serve`, il modo
+viaggia in `MOTORE_MCP_MODO`, un argomento che `serve` non conosce esce con 2, e
+senza `--db` lo dice su stderr. Gate in `python/prova_fumo.py` [6]: scrive una
+nota via `serve` e la rilegge **dal file** con un altro processo. Visto rosso: 9
+gate rotti.
+
+Lezione: **un argomento che non si capisce si rifiuta, non si scarta**; e un
+esempio di configurazione e' codice, quindi vuole il suo gate.

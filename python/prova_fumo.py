@@ -289,6 +289,36 @@ def main() -> int:
              letto.returncode == 0 and '"42"' in letto.stdout,
              letto.stdout[:200])
 
+        # (f) `serve` honours its options on BOTH sides of the command: it used
+        # to ignore whatever followed it, and the documented MCP configuration
+        # ran in RAM and lost every note when it stopped (26-12)
+        def nota(chiave: str) -> str:
+            return "".join(json.dumps(r) + "\n" for r in (
+                {"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                 "params": {}},
+                {"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                 "params": {"name": "remember",
+                            "arguments": {"key": chiave, "value": "v"}}}))
+
+        for quale, nome, argomenti in (
+                ("after", "s1.db", ("serve", "--db", "s1.db", "--mode", "small")),
+                ("before", "s2.db", ("--db", "s2.db", "--mode", "small", "serve")),
+                ("0.1 name", "s3.db",
+                 ("serve", "--db", "s3.db", "--modo", "small"))):
+            servito = ddbb(*argomenti, stdin=nota("nota/servita"))
+            gate(f"serve takes --mode ({quale})",
+                 '"mode":"small"' in servito.stdout, servito.stdout[:200])
+            riletta = ddbb("--db", nome, "call", "get", "key=nota/servita")
+            gate(f"serve takes --db: the note is on disk ({quale})",
+                 '"value": "v"' in riletta.stdout, riletta.stdout[:200])
+        for sbagliati in (("serve", "--banana"), ("serve", "s4.db"),
+                          ("serve", "--mode", "banana")):
+            rifiuto = ddbb(*sbagliati, stdin=nota("nota/servita"))
+            gate(f"`{' '.join(sbagliati)}` is refused, not ignored",
+                 rifiuto.returncode == 2 and not rifiuto.stdout
+                 and sbagliati[-1] in rifiuto.stderr,
+                 (rifiuto.stdout + rifiuto.stderr)[:200])
+
     print("[7] the doctor: a diagnosis with the threshold next to it")
     with tempfile.TemporaryDirectory() as cartella:
         db = str(Path(cartella) / "doc.db")

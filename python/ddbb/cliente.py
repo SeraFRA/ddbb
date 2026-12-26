@@ -57,6 +57,16 @@ ARGOMENTI = {"chiave": "key", "chiavi": "keys", "valore": "value",
              "nome": "name"}
 
 
+def modo_canonico(modo: str) -> str:
+    """The mode the server knows, or a ValueError that names the three."""
+    canonico = MODI.get(modo)
+    if canonico is None:
+        raise ValueError(
+            f"mode '{modo}' does not exist: deterministic | trained "
+            "| small (the three modes of [S7])")
+    return canonico
+
+
 def verbo_canonico(nome: str) -> str:
     """The name the wire announces, from either spelling."""
     return VERBI.get(nome, nome)
@@ -99,12 +109,7 @@ class Cliente:
                 argomenti.append(str(tick))
         ambiente = dict(os.environ if env is None else env)
         if modo:
-            canonico = MODI.get(modo)
-            if canonico is None:
-                raise ValueError(
-                    f"mode '{modo}' does not exist: deterministic | trained "
-                    "| small (the three modes of [S7])")
-            ambiente["MOTORE_MCP_MODO"] = canonico
+            ambiente["MOTORE_MCP_MODO"] = modo_canonico(modo)
         self._proc = subprocess.Popen(
             argomenti,
             stdin=subprocess.PIPE,
@@ -339,14 +344,17 @@ def argomenti_da_pezzi(pezzi: list[str]) -> dict[str, Any]:
     return fuori
 
 
-def servi(argv: list[str]) -> int:
+def servi(argv: list[str], modo: str | None = None) -> int:
     """Replaces this process with the server, for real MCP clients.
 
     It serves one purpose: putting a line
     `python -m ddbb serve --mode small --db memoria.db` in an MCP
     configuration instead of the absolute path of the binary. The stdio
-    handles are inherited, so the wire stays the usual one.
+    handles are inherited, so the wire stays the usual one. The mode travels
+    in MOTORE_MCP_MODO, like everywhere else.
     """
+    if modo:
+        os.environ["MOTORE_MCP_MODO"] = modo_canonico(modo)
     eseguibile = percorso_eseguibile()
     comando = [eseguibile] + argv
     if os.name == "nt":

@@ -203,7 +203,8 @@ int motore_unpack(const char *archivio, const char *destinazione,
  *
  * IL MURO DELL'ARENA E' UNA POLITICA, NON UN ERRORE. Ogni voce porta un
  * calore (tocchi in lettura/scrittura, tick dell'ultimo tocco) che vive
- * nella tabella derivata e NON su disco: un riavvio riparte freddo, e la
+ * nella tabella derivata e NON su disco (la compattazione lo conserva,
+ * gate [O2]): un riavvio riparte freddo, e la
  * scelta ricade sull'eta' (`nato`, che il disco ce l'ha) — dichiarato,
  * non nascosto. Quando una put non trova spazio, il motore prima
  * compatta la spazzatura, poi sacrifica le voci EFFIMERE (ttl > 0) piu'

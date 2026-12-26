@@ -13,21 +13,29 @@ non due; l'arena arriva a 256 MiB e la ricerca guarda al massimo 65536 chiavi
 motore sacrifica le voci
 **effimere** piu' fredde — le immortali restano, e senza candidate il muro
 torna un errore dichiarato; il calore vive in RAM, quindi dopo un riavvio
-o una compattazione la politica ricade sull'eta'; la latenza e' per singola chiamata sul motore,
+la politica ricade sull'eta'; la latenza e' per singola chiamata sul motore,
 mai quella di un LLM.
 
 ## [Unreleased]
 
 This section fills with the next work; the released history stays below, dated.
 
+### Fixed
+
+- `python -m ddbb serve --db FILE` ignored what followed `serve`: the server ran
+  in RAM and lost every note when it stopped. `--db`, `--mode` and `--tick` now
+  work on both sides of `serve`, `--mode` reaches the server, and an argument
+  `serve` does not take is refused. Without `--db` it says so on stderr.
+- A compaction (`pack`, or a `save` with something to drop) no longer resets the
+  heat: touches and last touch follow the key. Before, it could deny a promotion
+  [I15] and level the ranking that eviction [I14] reads. Gate `[O2]`.
+
 ### Documentation
 
 - The ceiling is 256 MiB of arena, not 65 536 keys: that number is how many
   keys `search`, the resolution of `open` and the prefetcher look at.
-- A compaction (`pack`, or a `save` with something to drop) clears the heat, so
-  `advance` goes before `save` when promotion matters.
-- `python -m ddbb serve` ignores what follows it: `--db` goes before `serve`.
-  The MCP configuration shown until now started an in-memory db.
+- The MCP configuration in `docs/python-client.md` puts `--db` before `serve`,
+  which works with the released clients too.
 
 ## [0.4.1] - 2026-12-26
 

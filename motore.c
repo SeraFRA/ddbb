@@ -203,7 +203,8 @@ typedef struct {
      * tocco. Vive qui, nella tabella derivata, e non nell'entry: e' un
      * fatto sull'USO, non sulla chiave, e il formato su disco non lo
      * porta — un riavvio riparte freddo, e la politica ricade sull'eta'
-     * (`nato`, che il disco ce l'ha). Dichiarato, non nascosto. */
+     * (`nato`, che il disco ce l'ha). Dichiarato, non nascosto. La
+     * compattazione invece se lo porta dietro (vedi motore_compatta). */
     uint32_t tocchi, ultimo;
 } voce_t;
 
@@ -1620,9 +1621,13 @@ int motore_presente(motore_t *m, const char *chiave, size_t klen)
 /* qsort senza contesto portabile: single-thread dichiarato */
 static const motore_t *g_m_per_confronto;
 
+/* una sopravvissuta in viaggio: dove sta oggi, e il calore da riportarle */
+typedef struct { uint32_t off, tocchi, ultimo; } superstite_t;
+
 static int cmp_off_chiave(const void *pa, const void *pb)
 {
-    uint32_t oa = *(const uint32_t *)pa, ob = *(const uint32_t *)pb;
+    uint32_t oa = ((const superstite_t *)pa)->off;
+    uint32_t ob = ((const superstite_t *)pb)->off;
     const uint8_t *ea = g_m_per_confronto->data + oa;
     const uint8_t *eb = g_m_per_confronto->data + ob;
     uint32_t la = leggi_u32(ea + 4), lb = leggi_u32(eb + 4);
@@ -1638,6 +1643,14 @@ static int cmp_off_chiave(const void *pa, const void *pb)
  * 3) e ORDINA l'arena per chiave (geometria del merge LSM). Il recinto
  * nasce qui — solo l'ordine puo' essere campionato. E [I7] fa il
  * resto: un'entry sopravvissuta e' LA corrente della sua chiave.
+ *
+ * IL CALORE VIAGGIA [I14]. POST MORTEM (26-12): deriva_db rifa' la tabella
+ * delle voci dall'arena, e il calore nell'arena non c'e'. Ogni voce
+ * rinasceva con un tocco, quindi un `salva` con un byte da buttare negava la
+ * promozione [I15] e livellava la classifica della fame proprio mentre
+ * serviva. E' l'unico derivato che non si ricostruisce: si porta. Lo si
+ * legge per CHIAVE prima dello scambio, e lo si rimette dopo. (Se la deriva
+ * cade per memoria il calore si perde, come a un riavvio.)
  */
 int motore_compatta(motore_t *m)
 {
@@ -1647,8 +1660,8 @@ int motore_compatta(motore_t *m)
                                           * stima bugiarda             */
     if (r_g != MOTORE_OK)
         return r_g;
-    uint32_t *offsets = malloc((m->n_entry + 1) * sizeof *offsets);
-    if (!offsets)
+    superstite_t *sup = malloc((m->n_entry + 1) * sizeof *sup);
+    if (!sup)
         return MOTORE_ERR_MEMORIA;
 
     size_t vive = 0, off = 0;
@@ -1657,7 +1670,19 @@ int motore_compatta(motore_t *m)
         size_t dim = entry_dim(e);
         if (!entry_morta(e)) {
             if (!entry_scaduta(m, e)) {
-                offsets[vive++] = (uint32_t)off;
+                superstite_t *q = &sup[vive++];
+                int trovata;
+                size_t idx = trova_slot(m, leggi_u32(e),
+                                        (const char *)(e + DIM_HEADER),
+                                        leggi_u32(e + 4), &trovata);
+                q->off    = (uint32_t)off;
+                q->tocchi = 1;
+                q->ultimo = m->adesso;
+                if (trovata) {
+                    const voce_t *v = &m->voci[m->slot[idx].id1 - 1];
+                    q->tocchi = v->tocchi;
+                    q->ultimo = v->ultimo;
+                }
             }
         }
         off += dim;
@@ -1665,22 +1690,21 @@ int motore_compatta(motore_t *m)
 
     uint8_t *nuovo = malloc(m->capacita);
     if (!nuovo)
-        { free(offsets); return MOTORE_ERR_MEMORIA; }
+        { free(sup); return MOTORE_ERR_MEMORIA; }
 
     g_m_per_confronto = m;
-    qsort(offsets, vive, sizeof *offsets, cmp_off_chiave);
+    qsort(sup, vive, sizeof *sup, cmp_off_chiave);
     g_m_per_confronto = NULL;
 
     size_t nu = 0;
     for (size_t i = 0; i < vive; i++) {
-        const uint8_t *e = m->data + offsets[i];
+        const uint8_t *e = m->data + sup[i].off;
         size_t dim = entry_dim(e);
         memcpy(nuovo + nu, e, dim);      /* i byte viaggiano col CRC   */
         nu += dim;
     }
 
     free(m->data);
-    free(offsets);
     m->data = nuovo;
     m->usato = nu;
     m->spazzatura = 0;
@@ -1688,13 +1712,22 @@ int motore_compatta(motore_t *m)
     m->ordinato_fino = nu;               /* l'arena intera e' ordinata */
 
     if (bloom_ridimensiona(m, 10 * (vive ? vive : 1024)) != MOTORE_OK)
-        { m->guasto = 1;          /* lo swap e' avvenuto: i derivati
+        { free(sup);
+          m->guasto = 1;          /* lo swap e' avvenuto: i derivati
                                    * non tornano, si dichiara e si
                                    * guarisce alla prossima porta     */
           return MOTORE_ERR_MEMORIA; }
     if (deriva_db(m) != MOTORE_OK)
-        { m->guasto = 1;
+        { free(sup);
+          m->guasto = 1;
           return MOTORE_ERR_MEMORIA; }
+    /* la deriva cammina l'arena nuova in ordine e da' gli id in fila: la
+     * voce i-esima e' la sopravvissuta i-esima */
+    for (size_t i = 0; i < vive && i < m->n_voci; i++) {
+        m->voci[i].tocchi = sup[i].tocchi;
+        m->voci[i].ultimo = sup[i].ultimo;
+    }
+    free(sup);
     costruisci_recinto(m);
     return MOTORE_OK;
 }

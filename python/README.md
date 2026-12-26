@@ -106,9 +106,9 @@ sorgenti.
   trovano, e nessun addestramento li inventa;
 - la ricerca guarda al massimo 65536 chiavi, e l'arena arriva a 256 MiB:
   e' una memoria di lavoro, non un magazzino;
-- senza `--db` il database vive in RAM e finisce col comando; con `serve`,
-  `--db` va **prima** (`python -m ddbb --db memoria.db serve`), perche' cio'
-  che segue `serve` oggi viene ignorato;
+- senza `--db` il database vive in RAM e finisce col comando; con `serve`
+  le opzioni valgono prima e dopo, ma fino alla 0.4.1 `--db` va messo **prima**
+  (`python -m ddbb --db memoria.db serve`);
 - il modo del db (`deterministic`, `trained`, `small`) si sceglie per
   **processo**, non per chiave;
 - un refuso di un carattere, non due.

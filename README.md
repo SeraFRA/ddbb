@@ -129,8 +129,7 @@ names only, because in `small` every advertised word is a token per turn.
 - **[I14] the ceiling is a policy, not a wall** — at 256 MiB of arena the engine
   compacts, then sacrifices the coldest ephemeral entries (sampled, O(1));
   immortal keys stay and a wall with nothing to sacrifice still says
-  `ERR_PIENO`. Heat lives in RAM: a restart or a compaction clears it, and the
-  choice falls back on age.
+  `ERR_PIENO`. Heat lives in RAM: after a restart it falls back on age.
 - **[I11] one db, one owner** — the second process to open the file falls
   loudly; never two silent writers on one WAL.
 - **Honesty as an API** — exact hit: confidence 1.0. Fuzzy: the value with a

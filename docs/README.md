@@ -103,8 +103,7 @@ design decision:
   are never taken without the error saying so [I14].
 - **Not heat that survives a restart.** [I14] heat (touches, last touch) lives
   in RAM, not in the record: after a restart every key is cold and the policy
-  falls back on age. A compaction clears it too — `pack`, and any `save` with
-  something to drop. See [engine.md](engine.md#the-ceiling-a-policy-not-a-wall-i14).
+  falls back on age. See [engine.md](engine.md#the-ceiling-a-policy-not-a-wall-i14).
 - **Not a server you leave running by accident.** One owner per file [I11]:
   a second process on the same db exits loudly instead of corrupting it.
 - **Not SQL.** No joins, no schema, no query planner. Keys are strings, values

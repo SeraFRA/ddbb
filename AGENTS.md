@@ -289,10 +289,9 @@ Per l'AI che ci lavora e per l'umano che la guida. Nasce da dieci capitoli
   toccano mai senza avviso: sono il registro durevole. Il **calore**
   (tocchi + tick dell'ultimo tocco) vive SOLO in RAM nella tabella
   derivata: il formato su disco non lo porta, un riavvio riparte
-  freddo e la politica ricade sull'età (`nato`, che il disco ha). Lo
-  azzera anche **ogni compattazione** (`pack`, e `salva` quando c'è
-  qualcosa da buttare), perché rifà la tabella: tutte tornano a un tocco,
-  e chi vuole la promozione [I15] chiama `advance` prima di `salva`.
+  freddo e la politica ricade sull'età (`nato`, che il disco ha). La
+  **compattazione** invece se lo porta dietro, per chiave (gate `[O2]`):
+  fino alla 0.4.1 lo azzerava, vedi il post mortem del 26-12.
   Volatile per scelta, dichiarato nei docs: non è un bug da
   riscoprire ogni volta. Il gate è `[N]` in `prove/demo_motore.c`, e
   si prova al negativo in due modi (ignorando il calore; sacrificando
