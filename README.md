@@ -6,9 +6,10 @@
 
 **Working memory for AI agents, in C11 you can read.** An in-memory key-value
 store where TTL is a contract, a write-ahead log inks every put, one owner holds
-the db, and an MCP layer turns it into tools an agent calls: fifteen verbs, or
-**three** when the model is small. Zero dependencies — C11 and libc, one binary,
-≈135 KB (the Linux x86_64 build of 0.2.0; `ldd` lists libc, libm and the loader, nothing else).
+the db, and an MCP layer turns it into tools an agent calls: sixteen verbs
+(seventeen when it learns), or **three** when the model is small. Zero
+dependencies — C11 and libc, one binary, ≈166 KB (the Linux x86_64 build of
+0.4.0; `ldd` lists libc, libm and the loader, nothing else).
 
 The claim, in one line: **the context window is the expensive resource, so the
 memory decides what enters it — not the model.**
@@ -104,8 +105,8 @@ build.
 
 | mode | verbs | `search` default | learns |
 |---|---|---|---|
-| `deterministic` (default) | 14 | `exact` | **never** — a stale lexicon stays inert |
-| `trained` | 15 | `trained` | from judgments, lexicon version in every answer |
+| `deterministic` (default) | 16 | `exact` | **never** — a stale lexicon stays inert |
+| `trained` | 17 | `trained` | from judgments, lexicon version in every answer |
 | `small` | 3 — `search`, `open`, `remember` | `exact` | no: a small model does not judge |
 
 In `small` an excluded verb answers an **error that teaches** its twin (`get` →
@@ -147,15 +148,15 @@ names only, because in `small` every advertised word is a token per turn.
 # 1. the Python client (no dependencies): it finds, or downloads, the binary
 pip install ./python && python -m ddbb validate
 # 2. prebuilt binaries (no compiler), verified by SHA256 in the release assets
-#    Windows x86_64 -> ddbb-0.2.0-windows-x86_64.zip
-#    Linux x86_64   -> ddbb-0.2.0-linux-x86_64.tar.gz
-#    macOS arm64    -> ddbb-0.2.0-macos-arm64.tar.gz
+#    Windows x86_64 -> ddbb-0.4.0-windows-x86_64.zip
+#    Linux x86_64   -> ddbb-0.4.0-linux-x86_64.tar.gz
+#    macOS arm64    -> ddbb-0.4.0-macos-arm64.tar.gz
 # 3. from source: one binary, gcc and make
 make mcp_server
 ```
 
 `python -m ddbb download` fetches the right asset and checks it against
-`SHA256SUMS-0.2.0.txt`: no wheel carries a binary blob, because a blob nobody
+`SHA256SUMS-0.4.0.txt`: no wheel carries a binary blob, because a blob nobody
 recompiles is a blob that rots.
 
 ## The product
@@ -164,8 +165,12 @@ recompiles is a blob that rots.
 motore.h/.c          the engine: opaque handle, written contract
 wal.h/.c             the write-ahead log: [W1]..[W6], exact replay
 json.h/.c            the minimal JSON parser: one source of truth for the wire
-mcp_server.h/.c      the MCP core: tools, service verbs, [M1]..[M19] + [S1]..[S9]
-prefetch.h/.c        the speculative prefetcher: [P1]..[P11]
+mcp_server.h/.c      the MCP core: answers, service verbs, [M1]..[M24] + [S1]..[S9]
+catalogo.h/.c        the tool catalogue: what `tools/list` announces, per mode
+ricerca.h/.c         the search: word shapes, the learned lexicon, the ranking
+custode.h/.c         the db's owner: the lock behind [I11]
+filo.h               the wire vocabulary: one source for verbs, arguments, keys
+prefetch.h/.c        the speculative prefetcher: [P1]..[P13]
 prefetch_hook.c      the pre_agent hook: predicts, stages, declares
 gateway.h/.c         one custode [I11], N clients, [L1]..[L6]
 ui.h/.c + ddbb_ui.c  the viewer: static or live (gateway client), [U1]..[U6]
@@ -185,8 +190,8 @@ didattica/           the educational path (closed), the story, and the book
 - **[BENCHMARK.md](BENCHMARK.md)** (English) — every number: the engine's
   microseconds, gBench on three models, the byte economy, the pack, the census of
   our own use, and what none of it proves.
-- **[didattica/libro/](didattica/libro/README.md)** (Italian) — *the book*: 52
-  pages from "what a database is" to why the call, not the engine, was the
+- **[didattica/libro/](didattica/libro/README.md)** (Italian) — *the book*: 19
+  chapters from "what a database is" to why the call, not the engine, was the
   bottleneck. Theory, mechanics, numbers, and an obituary of what stayed out.
 - **[didattica/README.md](didattica/README.md)** (Italian) — the full story: the
   human-AI collaboration, metaphors turned into mechanics, every post mortem, the
