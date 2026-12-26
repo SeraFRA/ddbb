@@ -26,7 +26,7 @@ the words. See [prefetch.md](prefetch.md#what-is-derived-and-what-is-declared).
 
 ## `deterministic`
 
-Fourteen verbs, no learning. The same db, the same query, the same answer,
+Sixteen verbs, no learning. The same db, the same query, the same answer,
 always: similarity is fixed (positional bigrams + MinHash), ordering is
 confidence then length then bytes, and `judge` does not exist to move it.
 
