@@ -1,0 +1,500 @@
+{
+ "aggregati": {
+  "accordo_medio": {
+   "1": 1.0,
+   "3": 1.0
+  },
+  "domande": 20,
+  "errori_hnsw": 0,
+  "int8": {
+   "byte_fp32_totali": 92160,
+   "byte_fp32_vettore": 1536,
+   "byte_int8_totali": 23280,
+   "byte_int8_vettore": 388,
+   "caduta": {
+    "1": 0.0,
+    "3": 0.0
+   },
+   "note": 60,
+   "recall_esatto_fp32": {
+    "1": 0,
+    "3": 12
+   },
+   "recall_esatto_int8": {
+    "1": 0,
+    "3": 12
+   }
+  },
+  "recall_gold_esatto": {
+   "1": 0,
+   "3": 12
+  },
+  "recall_gold_hnsw": {
+   "1": 0,
+   "3": 12
+  }
+ },
+ "dimensioni": 384,
+ "esito": {
+  "errori_gate": 1,
+  "verde": false
+ },
+ "famiglie": {
+  "A": [
+   {
+    "bersaglio": "in-corso/verbale-sedici",
+    "domanda": "a che ora era fissato il termine della pratica di Rossi?",
+    "nominata": "pratiche/rossi-termine",
+    "per_k": {
+     "1": {
+      "accordo": 1.0,
+      "gold_esatto": false,
+      "gold_hnsw": false,
+      "top1_esatto": "pratiche/rossi-termine",
+      "top1_hnsw": "pratiche/rossi-termine"
+     },
+     "3": {
+      "accordo": 1.0,
+      "gold_esatto": true,
+      "gold_hnsw": true,
+      "top1_esatto": "pratiche/rossi-termine",
+      "top1_hnsw": "pratiche/rossi-termine"
+     }
+    }
+   },
+   {
+    "bersaglio": "in-corso/foglio-quarantadue",
+    "domanda": "qual e' il codice del cliente Bianchi?",
+    "nominata": "clienti/bianchi-codice",
+    "per_k": {
+     "1": {
+      "accordo": 1.0,
+      "gold_esatto": false,
+      "gold_hnsw": false,
+      "top1_esatto": "clienti/bianchi-codice",
+      "top1_hnsw": "clienti/bianchi-codice"
+     },
+     "3": {
+      "accordo": 1.0,
+      "gold_esatto": true,
+      "gold_hnsw": true,
+      "top1_esatto": "clienti/bianchi-codice",
+      "top1_hnsw": "clienti/bianchi-codice"
+     }
+    }
+   },
+   {
+    "bersaglio": "in-corso/allegato-tre",
+    "domanda": "quando consegna il fornitore Verdi?",
+    "nominata": "fornitori/verdi-consegna",
+    "per_k": {
+     "1": {
+      "accordo": 1.0,
+      "gold_esatto": false,
+      "gold_hnsw": false,
+      "top1_esatto": "fornitori/verdi-consegna",
+      "top1_hnsw": "fornitori/verdi-consegna"
+     },
+     "3": {
+      "accordo": 1.0,
+      "gold_esatto": true,
+      "gold_hnsw": true,
+      "top1_esatto": "fornitori/verdi-consegna",
+      "top1_hnsw": "fornitori/verdi-consegna"
+     }
+    }
+   },
+   {
+    "bersaglio": "in-corso/nota-sette",
+    "domanda": "quanto e' il budget del progetto Nord?",
+    "nominata": "progetti/nord-budget",
+    "per_k": {
+     "1": {
+      "accordo": 1.0,
+      "gold_esatto": false,
+      "gold_hnsw": false,
+      "top1_esatto": "progetti/nord-budget",
+      "top1_hnsw": "progetti/nord-budget"
+     },
+     "3": {
+      "accordo": 1.0,
+      "gold_esatto": true,
+      "gold_hnsw": true,
+      "top1_esatto": "progetti/nord-budget",
+      "top1_hnsw": "progetti/nord-budget"
+     }
+    }
+   },
+   {
+    "bersaglio": "in-corso/verbale-otto",
+    "domanda": "chi e' il referente della squadra Sud?",
+    "nominata": "squadre/sud-referente",
+    "per_k": {
+     "1": {
+      "accordo": 1.0,
+      "gold_esatto": false,
+      "gold_hnsw": false,
+      "top1_esatto": "squadre/sud-referente",
+      "top1_hnsw": "squadre/sud-referente"
+     },
+     "3": {
+      "accordo": 1.0,
+      "gold_esatto": true,
+      "gold_hnsw": true,
+      "top1_esatto": "squadre/sud-referente",
+      "top1_hnsw": "squadre/sud-referente"
+     }
+    }
+   },
+   {
+    "bersaglio": "in-corso/promemoria-cinque",
+    "domanda": "quale sala usa l'ufficio Est?",
+    "nominata": "uffici/est-sala",
+    "per_k": {
+     "1": {
+      "accordo": 1.0,
+      "gold_esatto": false,
+      "gold_hnsw": false,
+      "top1_esatto": "uffici/est-sala",
+      "top1_hnsw": "uffici/est-sala"
+     },
+     "3": {
+      "accordo": 1.0,
+      "gold_esatto": true,
+      "gold_hnsw": true,
+      "top1_esatto": "uffici/est-sala",
+      "top1_hnsw": "uffici/est-sala"
+     }
+    }
+   },
+   {
+    "bersaglio": "in-corso/rapporto-due",
+    "domanda": "quando arriva la gru del cantiere Ovest?",
+    "nominata": "cantieri/ovest-gru",
+    "per_k": {
+     "1": {
+      "accordo": 1.0,
+      "gold_esatto": false,
+      "gold_hnsw": false,
+      "top1_esatto": "cantieri/ovest-gru",
+      "top1_hnsw": "cantieri/ovest-gru"
+     },
+     "3": {
+      "accordo": 1.0,
+      "gold_esatto": true,
+      "gold_hnsw": true,
+      "top1_esatto": "cantieri/ovest-gru",
+      "top1_hnsw": "cantieri/ovest-gru"
+     }
+    }
+   },
+   {
+    "bersaglio": "in-corso/appunto-sei",
+    "domanda": "chi firma il contratto dello studio Centro?",
+    "nominata": "studi/centro-firma",
+    "per_k": {
+     "1": {
+      "accordo": 1.0,
+      "gold_esatto": false,
+      "gold_hnsw": false,
+      "top1_esatto": "studi/centro-firma",
+      "top1_hnsw": "studi/centro-firma"
+     },
+     "3": {
+      "accordo": 1.0,
+      "gold_esatto": true,
+      "gold_hnsw": true,
+      "top1_esatto": "studi/centro-firma",
+      "top1_hnsw": "studi/centro-firma"
+     }
+    }
+   },
+   {
+    "bersaglio": "in-corso/scheda-uno",
+    "domanda": "qual e' lo scaffale del magazzino Alto?",
+    "nominata": "magazzini/alto-scaffale",
+    "per_k": {
+     "1": {
+      "accordo": 1.0,
+      "gold_esatto": false,
+      "gold_hnsw": false,
+      "top1_esatto": "magazzini/alto-scaffale",
+      "top1_hnsw": "magazzini/alto-scaffale"
+     },
+     "3": {
+      "accordo": 1.0,
+      "gold_esatto": true,
+      "gold_hnsw": true,
+      "top1_esatto": "magazzini/alto-scaffale",
+      "top1_hnsw": "magazzini/alto-scaffale"
+     }
+    }
+   },
+   {
+    "bersaglio": "in-corso/nota-nove",
+    "domanda": "che turno fa la segreteria Basso?",
+    "nominata": "segreteria/basso-turno",
+    "per_k": {
+     "1": {
+      "accordo": 1.0,
+      "gold_esatto": false,
+      "gold_hnsw": false,
+      "top1_esatto": "segreteria/basso-turno",
+      "top1_hnsw": "segreteria/basso-turno"
+     },
+     "3": {
+      "accordo": 1.0,
+      "gold_esatto": true,
+      "gold_hnsw": true,
+      "top1_esatto": "segreteria/basso-turno",
+      "top1_hnsw": "segreteria/basso-turno"
+     }
+    }
+   }
+  ],
+  "B": [
+   {
+    "bersaglio": "in-corso/foglio-alfa",
+    "domanda": "a che ora era fissato il termine della pratica di Neri?",
+    "nominata": "pratiche/neri-termine",
+    "per_k": {
+     "1": {
+      "accordo": 1.0,
+      "gold_esatto": false,
+      "gold_hnsw": false,
+      "top1_esatto": "pratiche/neri-termine",
+      "top1_hnsw": "pratiche/neri-termine"
+     },
+     "3": {
+      "accordo": 1.0,
+      "gold_esatto": false,
+      "gold_hnsw": false,
+      "top1_esatto": "pratiche/neri-termine",
+      "top1_hnsw": "pratiche/neri-termine"
+     }
+    }
+   },
+   {
+    "bersaglio": "in-corso/foglio-beta",
+    "domanda": "qual e' il codice del cliente Galli?",
+    "nominata": "clienti/galli-codice",
+    "per_k": {
+     "1": {
+      "accordo": 1.0,
+      "gold_esatto": false,
+      "gold_hnsw": false,
+      "top1_esatto": "clienti/galli-codice",
+      "top1_hnsw": "clienti/galli-codice"
+     },
+     "3": {
+      "accordo": 1.0,
+      "gold_esatto": false,
+      "gold_hnsw": false,
+      "top1_esatto": "clienti/galli-codice",
+      "top1_hnsw": "clienti/galli-codice"
+     }
+    }
+   },
+   {
+    "bersaglio": "in-corso/foglio-gamma",
+    "domanda": "quando consegna il fornitore Sarti?",
+    "nominata": "fornitori/sarti-consegna",
+    "per_k": {
+     "1": {
+      "accordo": 1.0,
+      "gold_esatto": false,
+      "gold_hnsw": false,
+      "top1_esatto": "fornitori/sarti-consegna",
+      "top1_hnsw": "fornitori/sarti-consegna"
+     },
+     "3": {
+      "accordo": 1.0,
+      "gold_esatto": true,
+      "gold_hnsw": true,
+      "top1_esatto": "fornitori/sarti-consegna",
+      "top1_hnsw": "fornitori/sarti-consegna"
+     }
+    }
+   },
+   {
+    "bersaglio": "in-corso/foglio-delta",
+    "domanda": "quanto e' il budget del progetto Aurora?",
+    "nominata": "progetti/aurora-budget",
+    "per_k": {
+     "1": {
+      "accordo": 1.0,
+      "gold_esatto": false,
+      "gold_hnsw": false,
+      "top1_esatto": "progetti/aurora-budget",
+      "top1_hnsw": "progetti/aurora-budget"
+     },
+     "3": {
+      "accordo": 1.0,
+      "gold_esatto": true,
+      "gold_hnsw": true,
+      "top1_esatto": "progetti/aurora-budget",
+      "top1_hnsw": "progetti/aurora-budget"
+     }
+    }
+   },
+   {
+    "bersaglio": "in-corso/foglio-epsilon",
+    "domanda": "chi e' il referente della squadra Alfa?",
+    "nominata": "squadre/alfa-referente",
+    "per_k": {
+     "1": {
+      "accordo": 1.0,
+      "gold_esatto": false,
+      "gold_hnsw": false,
+      "top1_esatto": "squadre/alfa-referente",
+      "top1_hnsw": "squadre/alfa-referente"
+     },
+     "3": {
+      "accordo": 1.0,
+      "gold_esatto": false,
+      "gold_hnsw": false,
+      "top1_esatto": "squadre/alfa-referente",
+      "top1_hnsw": "squadre/alfa-referente"
+     }
+    }
+   },
+   {
+    "bersaglio": "in-corso/foglio-zeta",
+    "domanda": "quale sala usa l'ufficio Nord?",
+    "nominata": "uffici/nord-sala",
+    "per_k": {
+     "1": {
+      "accordo": 1.0,
+      "gold_esatto": false,
+      "gold_hnsw": false,
+      "top1_esatto": "uffici/nord-sala",
+      "top1_hnsw": "uffici/nord-sala"
+     },
+     "3": {
+      "accordo": 1.0,
+      "gold_esatto": false,
+      "gold_hnsw": false,
+      "top1_esatto": "uffici/nord-sala",
+      "top1_hnsw": "uffici/nord-sala"
+     }
+    }
+   },
+   {
+    "bersaglio": "in-corso/foglio-eta",
+    "domanda": "quando arriva la gru del cantiere Est?",
+    "nominata": "cantieri/est-gru",
+    "per_k": {
+     "1": {
+      "accordo": 1.0,
+      "gold_esatto": false,
+      "gold_hnsw": false,
+      "top1_esatto": "cantieri/est-gru",
+      "top1_hnsw": "cantieri/est-gru"
+     },
+     "3": {
+      "accordo": 1.0,
+      "gold_esatto": false,
+      "gold_hnsw": false,
+      "top1_esatto": "cantieri/est-gru",
+      "top1_hnsw": "cantieri/est-gru"
+     }
+    }
+   },
+   {
+    "bersaglio": "in-corso/foglio-theta",
+    "domanda": "chi firma il contratto dello studio Sud?",
+    "nominata": "studi/sud-firma",
+    "per_k": {
+     "1": {
+      "accordo": 1.0,
+      "gold_esatto": false,
+      "gold_hnsw": false,
+      "top1_esatto": "studi/sud-firma",
+      "top1_hnsw": "studi/sud-firma"
+     },
+     "3": {
+      "accordo": 1.0,
+      "gold_esatto": false,
+      "gold_hnsw": false,
+      "top1_esatto": "studi/sud-firma",
+      "top1_hnsw": "studi/sud-firma"
+     }
+    }
+   },
+   {
+    "bersaglio": "in-corso/foglio-iota",
+    "domanda": "qual e' lo scaffale del magazzino Basso?",
+    "nominata": "magazzini/basso-scaffale",
+    "per_k": {
+     "1": {
+      "accordo": 1.0,
+      "gold_esatto": false,
+      "gold_hnsw": false,
+      "top1_esatto": "magazzini/basso-scaffale",
+      "top1_hnsw": "magazzini/basso-scaffale"
+     },
+     "3": {
+      "accordo": 1.0,
+      "gold_esatto": false,
+      "gold_hnsw": false,
+      "top1_esatto": "magazzini/basso-scaffale",
+      "top1_hnsw": "magazzini/basso-scaffale"
+     }
+    }
+   },
+   {
+    "bersaglio": "in-corso/foglio-kappa",
+    "domanda": "che turno fa la segreteria Centro?",
+    "nominata": "segreterie/centro-turno",
+    "per_k": {
+     "1": {
+      "accordo": 1.0,
+      "gold_esatto": false,
+      "gold_hnsw": false,
+      "top1_esatto": "segreterie/centro-turno",
+      "top1_hnsw": "segreterie/centro-turno"
+     },
+     "3": {
+      "accordo": 1.0,
+      "gold_esatto": false,
+      "gold_hnsw": false,
+      "top1_esatto": "segreterie/centro-turno",
+      "top1_hnsw": "segreterie/centro-turno"
+     }
+    }
+   }
+  ]
+ },
+ "hnsw": {
+  "M": 16,
+  "ef": 50,
+  "ef_construction": 200,
+  "random_seed": 100,
+  "space": "cosine"
+ },
+ "k": [
+  1,
+  3
+ ],
+ "modello": "intfloat/multilingual-e5-small",
+ "prefissi": {
+  "campione_passage": "passage: pratiche/rossi-termine: la pratica di Rossi si chiama termine-rosso",
+  "campione_query": "query: a che ora era fissato il termine della pratica di Rossi?",
+  "modo": "manuali: il wrapper non aggiunge prefissi (prompts={'query': '', 'document': ''})",
+  "passage": "passage: ",
+  "query": "query: "
+ },
+ "pubblicato_letto": {
+  "associato": 20,
+  "fonte": "strumenti\\bench\\verdetti\\p13-semantico.json",
+  "sintattico": 0,
+  "su": 20
+ },
+ "soglie": {
+  "S1_coppie": 20,
+  "S2_accordo": 0.95,
+  "S3_pertinente": 8,
+  "S4_caduta": 0.05,
+  "S5": "recall HNSW @k1 > sintattico pubblicato"
+ }
+}
