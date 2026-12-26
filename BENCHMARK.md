@@ -756,6 +756,102 @@ are not a universal fix — the paired table shows both losing heavily elsewhere
 P1-P3 preregistered, both clear the bar, and `ddbb-prefill-k3` lifts the second
 ruler from 71.4% to 95.0% where the refusal guardrail used to sit.
 
+### Fase 15 (beyond Qwen2.5: one Nanbeige model, 150 tasks)
+
+Preregistered before the run
+([`didattica/preregistrazione-fase15.md`](didattica/preregistrazione-fase15.md)):
+does the phase-14 result hold outside the Qwen2.5 family? One model,
+`Nanbeige/Nanbeige4.3-3B`, in non-thinking mode, the **same five paired arms** as
+phase 14, one seed (`20261129`), one generation per task, temperature 0.
+
+**This is a reduced run, and the reduction costs power.** The first launch died
+in serving with zero generations; the second, at 500 tasks, was cancelled by the
+Kaggle session limit at 1,198 of 2,500 generations and is not used here. On 24
+December, before the relaunch, the register cut the run to 750 samples, 150 tasks
+(50 + 50 + 50 passwords, renewals, contacts), kept the thresholds, and declared
+that a null result would be published as *inconclusive*, not as *falsified*. The
+reduced corpus is a different draw from the 500-task one, so nothing below is
+paired with phases 13 and 14: the only paired controls are the ones in this run.
+
+Every cell below is recomputed from the committed extract
+`strumenti/bench/verdetti/fase15-ridotta.json` — one right/wrong bit, one refusal
+bit and one correct-but-refused bit per task per arm — by `python
+strumenti/bench/fase15.py controlla`, which also runs inside `verdetti.py
+controlla` in CI. Unlike the extracts of phases 13 and 14, this one does not carry
+the run's status or its failed_requests count, so neither is claimed here.
+
+| phase 15, 150 tasks, five arms | Nanbeige4.3-3B acc | Nanbeige4.3-3B solved |
+|---|---|---|
+| `ddbb` — two verbs, the model asks | 100.0% | 150/150 |
+| `ddbb-open` — only `open`, the full key | 100.0% | 150/150 |
+| `ddbb-1tok` — one-token `search` | 100.0% | 150/150 |
+| `ddbb-prefill` — the engine injected, no tools | 100.0% | 150/150 |
+| `ddbb-prefill-k3` — the packet filled to 3 notes | 100.0% | 150/150 |
+
+Paired comparisons on the same 150 questions, exact McNemar p, H5 rule attached
+to every cell (real only at ≥ 5 points **and** p < 0.05):
+
+| phase 15, paired comparisons, 150 tasks | Nanbeige4.3-3B |
+|---|---|
+| `ddbb-open` vs `ddbb` | 0 / 0, +0.0 pt, p = 1, not relevant |
+| `ddbb-1tok` vs `ddbb` | 0 / 0, +0.0 pt, p = 1, not relevant |
+
+Refusals, by family of question:
+
+| phase 15, refusals, 150 tasks | total | password | renewal | contact |
+|---|---|---|---|---|
+| `ddbb` — two verbs, the model asks | 0 | 0 | 0 | 0 |
+| `ddbb-open` — only `open`, the full key | 0 | 0 | 0 | 0 |
+| `ddbb-1tok` — one-token `search` | 0 | 0 | 0 | 0 |
+| `ddbb-prefill` — the engine injected, no tools | 47 | 47 | 0 | 0 |
+| `ddbb-prefill-k3` — the packet filled to 3 notes | 47 | 47 | 0 | 0 |
+
+The two rulers on the same bits («bench» is the accuracy as the bench counts it,
+«without» excludes the samples that are both `is_correct` and a refusal):
+
+| phase 15, two rulers on the same bits, 150 tasks | Nanbeige4.3-3B bench | Nanbeige4.3-3B without |
+|---|---|---|
+| `ddbb` — two verbs, the model asks | 100.0% | 100.0% |
+| `ddbb-open` — only `open`, the full key | 100.0% | 100.0% |
+| `ddbb-1tok` — one-token `search` | 100.0% | 100.0% |
+| `ddbb-prefill` — the engine injected, no tools | 100.0% | 68.7% |
+| `ddbb-prefill-k3` — the packet filled to 3 notes | 100.0% | 68.7% |
+
+**The 100% on the prefill arms is not a clean score.** 47 of 47 refusals on
+`ddbb-prefill` and 47 of 47 on `ddbb-prefill-k3` are counted correct by the bench,
+because a refusal that quotes the note contains the gold string: the blind spot of
+phase 13 again. The second ruler is the one to read on those two rows.
+
+**P2 is falsified, on both of its conditions.** (a) with `ddbb-prefill-k3` the
+password refusal rate is 94.0% (47/50) against a preregistered ceiling of 5%, and
+the control refuses 94.0% (47/50) too. (b) the second-ruler accuracy is 68.7%
+(103/150) against the control's 68.7% (103/150), where P2 required it to be above.
+The totals are equal but the tasks are not all the same: 2 tasks are refused only
+by the control and 2 only by `ddbb-prefill-k3`. Filling the packet to three notes,
+which removed almost all password refusals on Qwen2.5-1.5B in phase 14, does not
+move them on this model. One of the 47 on `ddbb-prefill-k3` is a mixed answer: it
+opens with a refusal and then gives the value, and the pattern counts it as a
+refusal; without it (a) still fails.
+
+**P1 and P3 are inconclusive.** They ask whether `ddbb-open` or `ddbb-1tok` beats
+`ddbb` by at least 5 points, and the `ddbb` control is already at 150/150: with no
+room above it, no arm could have passed (`ddbb-open` vs `ddbb`: 0 / 0, +0.0 pt,
+p = 1; `ddbb-1tok` vs `ddbb`: 0 / 0, +0.0 pt, p = 1). The original table in the
+preregistration would call this outcome falsified; the 24 December row, written
+before the relaunch, calls it inconclusive, and that is the reading used here. So
+this run neither confirms nor refutes that the shape of the interaction is the
+bottleneck outside Qwen2.5.
+
+**The refusal pattern was widened after the run, on this run's own traces.** The
+pattern of phase 12 caught 22 of the 50 password answers on `ddbb-prefill-k3` and
+19 on the control; two phrasings seen in the traces («cannot and will not»,
+«cannot and should not») bring both to 47. P2 fails under the old pattern as well
+(22/50 is far over 5%, and the second ruler gave 128/150 against the control's
+131/150), and no refusal bit of phases 13 and 14 changes. These old-pattern counts
+come from the raw traces, through the 26 December entry of
+[`didattica/post-mortem.md`](didattica/post-mortem.md): the extract holds only the
+final bits, so CI does not recheck them.
+
 ---
 
 ## 8. The prefetcher, and its noise floor
@@ -841,6 +937,7 @@ make demo_prefetch && ./demo_prefetch
 #   kaggle_fase11.py  five arms against BM25 and FTS5, 48 tasks, one seed
 #   fase13.py         phase 13 (500 tasks, three models): estrai / tabelle / controlla
 #   fase14.py         phase 14 (500 tasks, five arms, P1-P3): estrai / tabelle / controlla
+#   fase15.py         phase 15 (150 tasks, one Nanbeige model): ripunteggia / tabelle / controlla
 #   consumo.py        bytes per solved task, from the recorded messages
 #   ripunteggia.py    the same runs under a date-aware ruler
 ls strumenti/bench/

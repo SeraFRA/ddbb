@@ -1186,6 +1186,21 @@ def controlla_fase14_modello(testo):
     return fase14.controlla(testo)
 
 
+def controlla_fase15_modello(testo):
+    """Le tabelle della fase 15 ridotta (150 task, cinque bracci, un modello):
+    accuratezza, confronti accoppiati, rifiuti per famiglia, i due righelli e
+    i verdetti preregistrati P1-P3.
+
+    Il gate vive in `strumenti/bench/fase15.py`, come per le fasi 13 e 14, e
+    qui si richiama perche' `verdetti.py controlla` e' la catena che la CI fa
+    girare a ogni push. L'estratto e' `verdetti/fase15-ridotta.json`.
+    """
+    if QUI not in sys.path:
+        sys.path.insert(0, QUI)
+    import fase15
+    return fase15.controlla(testo)
+
+
 def controlla_readme(estratto):
     """La riga della faccia: anche il README ha un numero, e paga lo stesso dazio.
 
@@ -1387,6 +1402,12 @@ def controlla():
     # --- la fase 14 sui tre modelli: cinque bracci, i due righelli e le
     # ipotesi P1-P3 (il gate vive in fase14.py)
     altri, contate = controlla_fase14_modello(testo)
+    problemi.extend(altri)
+    misure += contate
+
+    # --- la fase 15 ridotta su Nanbeige: cinque bracci, i due righelli e le
+    # ipotesi P1-P3 (il gate vive in fase15.py)
+    altri, contate = controlla_fase15_modello(testo)
     problemi.extend(altri)
     misure += contate
 
