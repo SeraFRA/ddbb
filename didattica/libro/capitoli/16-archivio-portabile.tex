@@ -1,0 +1,122 @@
+\chapter{L'archivio portabile, la prova formale e il registry}
+
+\epigraph{\emph{Un archivio che non si può verificare è una promessa; uno
+che si verifica è un formato.}}{}
+
+Tre pezzi di prodotto sono arrivati con le versioni 0.3.0 e 0.4.0
+(CHANGELOG; \texttt{VERSION} oggi 0.4.0): il formato di archivio
+\texttt{.ddbp}, lo spike di verifica formale in Lean, e il registry MCP
+ufficiale. In coda, la PR~\#3 che ha chiuso due buchi del gateway.
+
+\section{Il formato \texttt{.ddbp} (pack/unpack, 0.4.0)}
+
+Preregistrato in \texttt{didattica/preregistrazione-pack.md}. Metafora
+dell'umano: ``una sorta di zip sul file binario per trasportarla altrove,
+fatto da noi''. Meccanica: \textbf{non è uno zip} --- è un \textbf{formato
+deterministico con catena di integrità}: stesso contenuto
+$\rightarrow$ stessi byte $\rightarrow$ stesso sha256.
+
+\begin{itemize}
+  \item \textbf{manifesto di 100 byte} (magia \texttt{DDBP}, versione del
+        formato, versione del motore, tick, chiavi vive dichiarate, byte
+        del payload, sha256 del payload), \textbf{sigillato} da uno
+        sha256 dei primi 68 byte;
+  \item \textbf{payload}: i record PDB2 in ordine canonico di chiave.
+\end{itemize}
+
+\texttt{pack} lavora sul db aperto dal padrone e scrive un file nuovo
+\textbf{in modo atomico} (tmp + fsync + rename, il pattern
+\texttt{[I12]}), rifiutando di sovrascrivere il db aperto;
+\texttt{unpack} \textbf{verifica tutta la catena} e crea un file
+\textbf{PDB2 nativo nuovo}, rifiutando destinazioni esistenti o
+possedute (un db, un padrone \texttt{[I11]}, col lock OS della
+destinazione tenuto per tutta la creazione); il loader legge PDB1, PDB2
+e DDBP.
+
+Limiti dichiarati: niente compressione byte-level (obitorio col motivo
+scritto: zero dipendenze oltre la stdlib, e il collo di bottiglia è il
+turno del modello e l'\texttt{fsync}, non i byte su disco); il calore
+non viaggia (RAM only); il tick viaggia (all'unpack vale
+$\max(\text{richiesto}, \text{file})$); l'archivio è un \textbf{derivato},
+mai una seconda fonte di verità; e contiene VALUES --- \textbf{credenziali
+incluse}. Gate \texttt{[PACK]} (H1-H8) in \texttt{prove/demo\_motore.c},
+\texttt{[M24]} in \texttt{prove/demo\_mcp.c}, pack/unpack nel giro di
+\texttt{prova-filo.py}: tutti visti \textbf{rossi} su mutanti fuori
+albero.
+
+\section{Lo spike Lean: 85 teoremi e un gate differenziale}
+
+Codice in \texttt{formal/}, fuori dal prodotto C; racconto in
+\texttt{docs/formal-verification-spike.md}. Un modello Lean 4 del
+formato \texttt{.ddbp}: \textbf{85 teoremi, 0 \texttt{sorry}, 0
+warning} --- provati il determinismo del pack (\texttt{pack\_perm}:
+stessa multiset di record e chiavi distinte implicano stessi byte), i
+rifiuti incondizionati (troncamento sotto i 100 byte, magia, versione,
+sigillo) e quelli condizionati alla collision-resistance di SHA-256
+(manifesto e payload), con i vettori FIPS 180-4 per SHA-256 e il check
+vector CRC-32.
+
+Il \textbf{gate differenziale} \texttt{formal/gate/run\_gate.py}
+confronta il validatore Lean con l'unpack C vero su 22 file generati da
+un archivio reale $\times$ 2 tick: \textbf{44 confronti, 0 divergenze
+C-Lean, 0 decisioni contrarie all'atteso} --- e il tamper ``smart'' che
+ricalcola tutta la catena e ri-sigilla è \textbf{accettato da entrambi i
+lati}: la catena è un checksum, \textbf{non un MAC} (limite dichiarato,
+dimostrato).
+
+Limiti dichiarati: le prove valgono sul \textbf{modello Lean}, non sul
+binario C (la corrispondenza è coperta solo dal gate differenziale, non
+da una refinement proof); il roundtrip a livello archivio non è un
+teorema Lean (è misurato dal gate); la toolchain pesa $\sim$500 MB,
+quindi il gate \textbf{non sta in CI} e si lancia prima di pushare
+modifiche a \texttt{verifica\_archivio}/\texttt{valida\_entry}/
+\texttt{motore\_unpack}. Costo misurato dello spike: \textbf{$\sim$62
+minuti}.
+
+\section{Il registry MCP: un file generato, con gate}
+
+\texttt{docs/registry.md} è un file \textbf{generato} da
+\texttt{strumenti/genera-server-json.py}, con gate \texttt{controlla}
+che \textbf{ricalcola ogni numero} da \texttt{BENCHMARK.md} e ogni hash
+dai bundle \texttt{.mcpb}, uscendo non-zero se una riga diverge.
+\texttt{server.json} e la pagina del registry nascono da una fonte sola
+per tipo di dato; i pacchetti \textbf{MCPB} della 0.4.0 esistono per le
+tre piattaforme (linux-x86\_64, macos-arm64, windows-x86\_64) con
+identifier e \texttt{fileSha256} calcolati sui bundle.
+
+La description è tagliata a 100 caratteri dallo schema del registry ---
+e porta \textbf{una vittoria e una sconfitta insieme}: ``Small-LLM
+memory: 0.5B 91.0\% vs full context 29.4\%; 1.5B BM25 98.0\% beats ddbb
+79.8\% (BENCHMARK.md)''. Solo la CI può verificare il bundle macOS
+arm64, l'upload degli asset alla release e la pubblicazione sul registry
+(che chiede il login GitHub dell'umano); a release time
+\texttt{server.json} va \textbf{rigenerato} dai bundle che la CI ha
+realmente allegato.
+
+\section{La PR~\#3: il gateway impara i suoi limiti}
+
+La pull request \#3 (mergiata in \texttt{482934f}, ``Bound gateway
+queues and preserve complete request frames'', con i commit
+\texttt{775c90e}, \texttt{1007aeb}, \texttt{059762a}) ha chiuso due
+buchi del gateway della lavagna (capitolo 10), trovati in review:
+
+\begin{itemize}
+  \item \textbf{il tetto della coda} (\texttt{gateway.h}:
+        \texttt{GATEWAY\_CODA\_MAX} = 4 MiB per cliente): chi non legge
+        la propria coda di uscita oltre 4 MiB viene \textbf{espulso} ---
+        gate \texttt{[CODA]} in \texttt{prove/demo\_gateway.c}; e una
+        risposta \textbf{singola} che da sola tocca il tetto (4 MiB o
+        più) viene \textbf{rifiutata con errore dichiarato} invece di
+        troncare o esaurire la memoria in silenzio (fix
+        \texttt{1007aeb}: il loop di recv esce sull'espulsione, il tetto
+        della risposta singola è dichiarato, il log OOM è onesto);
+  \item \textbf{il framing atomico} (\texttt{GATEWAY\_RIGA\_MAX} = 4 MiB,
+        il filo \texttt{[M1]}): un frame con un byte NUL dentro non si
+        tronca più --- viene \textbf{rifiutato intero}, gate
+        \texttt{[M1]} (il vecchio gate NUL rinominato in
+        \texttt{059762a}).
+\end{itemize}
+
+La lezione, già del repo: la porta stretta \texttt{[L6]} non basta ---
+anche i limiti di coda e di frame devono essere \textbf{contratto
+scritto e gate che morde}, non buon senso.

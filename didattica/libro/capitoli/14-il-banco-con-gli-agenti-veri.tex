@@ -1,0 +1,204 @@
+\chapter{Il banco con gli agenti veri: le fasi 13, 14 e 15}
+
+\epigraph{\emph{Una tesi scritta dopo i numeri è un racconto; scritta prima
+è una misura.}}{}
+
+\section{Il banco cambia natura}
+
+Fin qui il banco di questo libro misurava il motore: microsecondi,
+percentili, byte copiati. Nelle fasi 13, 14 e 15 il banco misura un'altra
+cosa: \textbf{agenti LLM veri}, serviti con vLLM (pin 0.34.0), che
+rispondono a domande su una memoria ddbb. La domanda non è più ``quanto è
+veloce la \texttt{get}'' ma ``quanto vale la memoria, davanti a un modello
+piccolo, rispetto al contesto pieno e agli altri modi di recuperare''.
+
+Tre fasi \textbf{preregistrate} --- tesi e soglie scritte \emph{prima} dei
+numeri, in \texttt{didattica/}\allowbreak\texttt{preregistrazione-fase13.md}, \texttt{-fase14.md} e \texttt{-fase15.md} ---, un corpus solo (500 task,
+seme \texttt{20261129}, estratto committato
+\texttt{strumenti/bench/verdetti/baseline-500.json}) e una regola di
+lettura sola.
+
+\section{La regola di lettura: H5}
+
+Fra due bracci una differenza è reale solo se è \textbf{almeno 5 punti
+percentuali (25 task su 500) E} con $p$ esatto di McNemar
+\textbf{$< 0{,}05$}. Il calcolo della soglia sta nella preregistrazione
+della fase 13 (§5): con 500 coppie appaiate e discordanza attesa del
+25\% l'errore standard è $\sqrt{125}/500 \approx 2{,}2$\%, servono circa
+22 task per $p < 0{,}05$ (circa 4,4 punti), e 5 punti è il più piccolo
+effetto che il banco può dichiarare reale senza inseguire il rumore.
+
+\section{Fase 13: la scala}
+
+500 task (167 password + 167 rinnovi + 166 contatti su 501 fatti),
+5 bracci (\texttt{context-full}, \texttt{ddbb}, \texttt{bm25},
+\texttt{fts5}, \texttt{ddbb-prefill}), 3 modelli
+(Qwen2.5-0.5B/1.5B/3B-Instruct), 7500 generazioni con
+\texttt{--max-model-len 16384}. I numeri stanno in \texttt{BENCHMARK.md}
+(§``Fase 13'', estratto \texttt{verdetti/fase13.json}, gate
+\texttt{fase13.py controlla}).
+
+\begin{center}\small
+\begin{tabular}{@{}lcc@{}}
+\toprule
+modello & \texttt{context-full} & \texttt{ddbb} \\
+\midrule
+0.5B & 29,4\% & 91,0\% \\
+1.5B & 69,6\% & 79,8\% \\
+3B   & 57,0\% & 96,8\% \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Il contesto pieno \textbf{collassa} al crescere del corpus. Ma la riga
+onesta, pubblicata: su 1.5B \textbf{bm25 e fts5 battono ddbb di +18,2
+punti} (95 task vinti contro 4, $p < 10^{-10}$).
+
+E \textbf{H6 è falsificata}: i rifiuti di \texttt{ddbb-prefill} sono
+142/500 = 28,4\% su 1.5B (51/500 = 10,2\% su 0.5B col pattern dichiarato,
+9,8\% conteggiando le scuse proper; 25/500 = 5,0\% su 3B) contro il 10\%
+registrato --- ma la gold era \textbf{già nel prompt} in 142/142 (1.5B),
+51/51 (0.5B) e 25/25 (3B) di quei rifiuti: è il \emph{guardrail} del
+modello davanti a una nota che sembra una credenziale, non un guasto del
+recupero.
+
+La baseline del \textbf{prompt caching}, misurata in locale prima della
+corsa GPU (\texttt{verdetti/fase13-caching.json}): H1 verificata (i
+lettori iniettano 107x/107x/159x meno byte di \texttt{context-full}),
+H2 e H3 verificate (prefisso identico 1,000 per le teste fisse, 0,000
+con le note mescolate), \textbf{H4 falsificata nella seconda
+disuguaglianza}: il costo cachato su prezzo pieno è 50,16\% per
+\texttt{context-full} (sotto il 60\% registrato, quella parte tiene) ma
+85,09\% (bm25), 85,09\% (fts5) e 78,29\% (ddbb-prefill) contro il 95\%
+registrato --- l'LCP medio fra prompt consecutivi dei lettori è $\sim$60
+byte su $\sim$202, e lo sconto del 50\% su quella frazione lascia un
+risparmio del 15-22\%, non del 5\% atteso.
+
+\section{Fase 14: la forma dell'interazione}
+
+Stessi 500 task, 5 bracci sulla forma della query e del pacchetto:
+\texttt{ddbb} controllo, \texttt{ddbb-open} (solo \texttt{open} con la
+chiave piena), \texttt{ddbb-1tok} (\texttt{search} con query di un
+token), \texttt{ddbb-prefill} controllo, \texttt{ddbb-prefill-k3}
+(pacchetto riempito a 3 note con tre query lato client); 7500
+generazioni.
+
+La prima corsa è fallita \textbf{prima di iniziare} (0/7500: un typo in
+un import \emph{differito}, \texttt{gbench.runners.eval\_suite} al
+singolare contro il modulo al plurale --- la preflight non lo vedeva; fix
+con gate nuovo \texttt{strumenti/bench/controlla-import.py}, visto rosso
+sul mutante fuori albero). La corsa rifatta è completa (7500/7500,
+failed\_requests = 0, gate \texttt{fase14.py controlla} verde: 119
+misure, 0 divergenze --- e il gate \emph{morde}: su una copia
+dell'estratto con un bit flippato esce rosso, exit 1 con 8 divergenze).
+
+I verdetti preregistrati, tutti giudicati su 1.5B:
+
+\begin{itemize}
+  \item \textbf{P1 verificata}: \texttt{ddbb-open} 96,2\% = 481/500 e
+        \texttt{ddbb-1tok} 96,6\% = 483/500 contro il controllo
+        \texttt{ddbb} 79,0\% = 395/500, soglia 95\%;
+  \item \textbf{P2 verificata}: rifiuti password col k3 3/167 = 1,8\%
+        contro l'85,0\% = 142/167 del controllo (l'ancora della fase 13
+        su 1.5B era 88,7\%), e accuracy col secondo righello 95,0\% =
+        475/500 contro il 71,4\% del controllo;
+  \item \textbf{P3 non falsificata}: entrambi i bracci nuovi battono
+        \texttt{ddbb} (+17,2 punti con 94/8 coppie discordanti,
+        $p = 9{,}4\cdot10^{-20}$; +17,6 punti con 102/14,
+        $p = 1{,}1\cdot10^{-17}$).
+\end{itemize}
+
+Le note oneste, pubblicate coi numeri: su 0.5B \texttt{ddbb-open}
+\textbf{perde} 22,0 punti contro \texttt{ddbb} (18/128, $p < 10^{-10}$) e
+su 3B \texttt{ddbb-1tok} ne perde 18,2 (10/101); il controllo
+\texttt{ddbb-prefill} riproduce la fase 13 \emph{bit per bit} su tutti e
+tre i modelli, mentre il braccio a tool \texttt{ddbb} differisce di
+4/500 bit di correctness su 0.5B e 1.5B (0 su 3B) ---
+non-determinismo del tool loop a temperatura 0, dichiarato invece che
+nascosto.
+
+E i \textbf{due righelli}: il righello del banco conta corretto un
+rifiuto che cita la gold (su 1.5B \texttt{ddbb-prefill} legge 76,0\% col
+righello del banco e 71,4\% senza quei campioni), quindi ogni braccio si
+pubblica con \emph{entrambi} i righelli e col terzo bit ``giusto ma
+rifiutato''; i rifiuti si contano col pattern dichiarato
+\texttt{verdetti.RIFIUTO}.
+
+\section{Fase 15: oltre Qwen2.5, e la tesi che muore}
+
+La domanda è una: il risultato della fase 14 si generalizza oltre la
+famiglia Qwen2.5? Un solo modello, \textbf{Nanbeige4.3-3B} (repo HF
+pinnato allo sha
+\texttt{2840e39d4ab71e0b7f}\allowbreak\texttt{c34c9ee2b3acfcae134a12}, Apache-2.0, tool
+calling in formato XML verificato riga per riga nel PASSO 0 della
+preregistrazione), servito con lo stesso vLLM 0.34.0 che però lo serve
+via \textbf{backend transformers} (registry v0.34.0, riga 796) --- e
+l'architettura è \emph{looped}: 22 layer ripetuti 2 volte
+(\texttt{num\_loops} 2), quindi computo e KV cache si pagano come 44
+layer.
+
+La storia della corsa è essa stessa una lezione. Il 21-12 la prima corsa
+fallisce in serving con zero generazioni: senza
+\texttt{--trust-remote-code} vLLM rifiuta il repo HF col codice custom.
+Il 24-12 la corsa v2 viene \textbf{cancellata dal limite di sessione
+Kaggle ($\sim$12 h)}: era a 1198/2500 generazioni (48\%) dopo 11h51m a
+16-20 s l'una, con correct = 1191/1198 (99,4\% aggregato parziale,
+\textbf{non usabile} come risultato: nessun eval finale, predizioni non
+giudicate). Il rilancio è autorizzato con perimetro \textbf{ridotto a
+150 task (50 per famiglia) = 750 generazioni}, e le conseguenze
+statistiche sono \textbf{dichiarate} nella preregistrazione invece che
+nascoste: 5 punti corrispondono a 7,5 task su 150, la potenza di McNemar
+scende di un fattore $\sim$3,3, la soglia P2(a) su 50 task password
+passa con al massimo 2 rifiuti, e il corpus della corsa ridotta
+\textbf{non} è un sottoinsieme verificabile dell'estratto a 500 (59/150
+fatti e 59/150 domande presenti in \texttt{baseline-500.json}) --- quindi
+il confronto per-task con le fasi 13/14 non è possibile (limite L1) e
+gli ancoraggi restano i controlli di Nanbeige nella stessa corsa.
+
+Il 26-12 arriva il ri-punteggio col pattern RIFIUTO esteso (fix
+\texttt{83e94b7}: aggiunte le due forme \emph{osservate} nei trace,
+``cannot and will not'' e ``cannot and should not'', presenti in 40 e 62
+delle 100 risposte password dei bracci prefill; retrocompatibilità
+verificata bit per bit sui 15000 campioni grezzi delle fasi 13/14, 0 bit
+cambiano; senza il fix il secondo righello avrebbe pubblicato 87,3\%
+invece di 68,7\% --- storia completa nel post-mortem del 26-12 in
+\texttt{didattica/post-mortem.md}).
+
+I numeri veri (\texttt{verdetti/fase15-ridotta.json}): \texttt{ddbb},
+\texttt{ddbb-open} e \texttt{ddbb-1tok} sono tutti a 150/150 col primo
+righello e 0 rifiuti --- \textbf{effetto soffitto}; \texttt{ddbb-prefill}
+e \texttt{ddbb-prefill-k3} leggono 150/150 col primo righello ma hanno 47
+rifiuti ciascuno e secondo righello 103/150 (68,7\%) su \emph{entrambi}.
+
+\textbf{P2 falsificata}: (a) i rifiuti password col k3 sono 47/50 =
+94,0\% contro la soglia $\le 5\%$ (il riferimento della fase 14 su
+Qwen2.5-1.5B era 1,8\%, 3/167: su Nanbeige il k3 \textbf{non sblocca il
+guardrail} --- il numero vero è 47/50, non 3/167); (b) il secondo
+righello del k3 (103/150, 68,7\%) \textbf{non} sta sopra il controllo
+(103/150, 68,7\%). \textbf{P1 e P3 non concludenti} (non ``falsificate'',
+come dichiarato il 24-12 per gli esiti nulli): col controllo al 100\%
+nessun braccio può batterlo di $\ge 5$ punti, le coppie discordanti sono
+0/0 con $p = 1$, e si somma la potenza ridotta già dichiarata.
+
+Limiti dichiarati: L1 resta in piedi (niente confronto per-task con le
+fasi 13/14); il confronto con Qwen2.5-1.5B vale solo a livello di braccio
+(500 task contro 150); il pattern conta come rifiuto il caso misto
+idx = 194; le 6 risposte password genuini (3 per braccio prefill) non
+sono catturate dal pattern. La lezione che chiude la fase:
+\textbf{il righello gold-nel-testo gonfia i numeri} --- un rifiuto che
+cita la nota col gold viene contato corretto dal primo righello, e i due
+righelli si pubblicano sempre insieme.
+
+\section{Cosa questo banco non dice}
+
+\begin{itemize}
+  \item un solo corpus (500 task, seme \texttt{20261129}) e, in fase 15,
+        un solo modello fuori famiglia con perimetro ridotto: la
+        generalizzazione oltre Qwen2.5 è una domanda aperta, non una
+        risposta;
+  \item il serving passa da vLLM 0.34.0 su Kaggle, con limite di sessione
+        $\sim$12 h: i tempi di corsa sono parte del disegno
+        sperimentale, non un dettaglio;
+  \item i numeri del vendor e delle fonti esterne, quando compaiono, sono
+        dichiarati tali (vedi il capitolo 18 per il caso Dory2.0).
+\end{itemize}

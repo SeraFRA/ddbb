@@ -1,0 +1,114 @@
+\chapter[Quattro contratti arrivati dopo]{Quattro contratti arrivati dopo: il muro, il testimone, l'indice e l'associazione}
+
+\epigraph{\emph{Anche i contratti arrivano in ritardo: ciò che conta è che
+arrivino con il loro gate.}}{}
+
+Dopo il capitolo 14 del repository didattico sono arrivati quattro pezzi
+di contratto, ciascuno col suo gate. Questo capitolo li presenta
+nell'ordine in cui sono arrivati, con le fonti dove stanno scritti.
+
+\section{\texttt{[I14]}: il muro è una politica, non un muro}
+
+L'arena ha un tetto duro (65\,536 chiavi vive di default). Prima di
+\texttt{[I14]} il tetto era un muro: quando una \texttt{put} non ci stava
+più, arrivava \texttt{MOTORE\_ERR\_PIENO}. Ora, quando una \texttt{put}
+non ci sta più, il motore decide \textbf{in ordine}:
+
+\begin{enumerate}
+  \item \textbf{grow}: una \texttt{realloc};
+  \item \textbf{compatta}: se c'è spazzatura;
+  \item \textbf{sacrifica la voce effimera più fredda}: campionata ---
+        16 candidate da un cursore rotante, $O(1)$ come fa Redis, non un
+        censimento;
+  \item solo quando non resta nulla da sacrificare arriva
+        \texttt{MOTORE\_ERR\_PIENO}, il muro dichiarato.
+\end{enumerate}
+
+Il ``calore'' (contatore di tocchi + tick dell'ultimo tocco) vive
+\textbf{solo in RAM}: dopo un riavvio la politica ricade sull'età
+(\texttt{nato}, che il disco ha). Le voci immortali (\texttt{ttl} 0) non
+si sacrificano senza avviso: se restano solo loro, il muro torna come
+errore onesto, non come cancellazione silenziosa. Fonti:
+\texttt{docs/engine.md} §``The ceiling'', gate \texttt{[N]} in
+\texttt{prove/demo\_motore.c}, CHANGELOG 0.2.0.
+
+Nota di coerenza col libro: l'obitorio (capitolo 13) teneva l'evizione
+LRU fuori ``per ora''. Con \texttt{[I14]} una forma di evizione
+\emph{è} entrata --- ma solo delle voci effimere, campionata, col muro
+onesto in fondo: la voce dell'obitorio resta come storia della
+decisione, e il codice ha vinto.
+
+\section{\texttt{[I15]}: il testimone passa --- la promozione}
+
+Una voce effimera con almeno \texttt{MOTORE\_SOGLIA\_PROMOZIONE} tocchi
+(default 3) e ultimo tocco entro \texttt{MOTORE\_FINESTRA\_PROMOZIONE}
+tick (default 4096) diventa \textbf{immortale} (\texttt{ttl} := 0):
+essere serviti compra \textbf{permanenza}, e da allora l'evizione
+\texttt{[I14]} non la tocca più. Non è un timer --- l'orologio è del
+chiamante \texttt{[I8]}, quindi chi non avanza non promuove niente.
+
+Il post mortem del contratto sta nel campo stesso: si scrive
+\textbf{attraverso la funzione che ricalcola il CRC-32}; scriverlo da
+solo lasciava il checksum rotto e la chiave promossa \emph{spariva al
+primo \texttt{salva}} --- il gate \texttt{[O]} l'ha catturata
+\textbf{prima del commit} (storia in
+\texttt{didattica/post-mortem.md}). Una via sola, idempotente; il
+formato su disco non cambia. Fonti: \texttt{docs/engine.md} §``The
+witness passes'', gate \texttt{[O]}, CHANGELOG 0.3.0.
+
+\section{\texttt{[I16]}: l'indice si dimensiona sui dati}
+
+L'indice semantico (MinHash/LSH del capitolo 7) allocava 32 banchi da
+$2^{17}$ bucket a \textbf{ogni} apertura --- 16 MiB pagati anche
+dall'hook \texttt{pre\_agent} a ogni turno, per una memoria che può
+tenere tre chiavi. Ora parte da $2^{10}$ bucket per banco (128 KiB) e
+\textbf{cresce con la capienza dell'arena}, ricostruendosi dalle firme
+memorizzate: misurato, il working set di un motore fresco scende da
+\textbf{21,9 MB a 5,8 MB}.
+
+Due regole tengono onesta l'approssimazione: a parità di confidenza
+vince la chiave \textbf{più corta}, e \textbf{zero bigrammi condivisi non
+è candidato} --- senza la seconda, \texttt{ask} tornava chiavi a
+confidenza 0.000 su indice piccolo (22 risposte su 80) e niente su
+indice grande. Fonti: gate \texttt{[I16]} in
+\texttt{prove/demo\_motore.c}, CHANGELOG 0.3.0, AGENTS.md.
+
+\section{\texttt{[P13]}: l'associazione appresa dall'uso}
+
+Chiavi toccate nello stesso turno si accendono a vicenda, con un
+contatore e \textbf{zero embedding}. Sul corpus \texttt{[P13]} (due
+famiglie da 10 scene, 30 note per famiglia, 20 domande, gold = la chiave
+che la domanda \textbf{non} nomina):
+
+\begin{center}\small
+\begin{tabular}{@{}lc@{}}
+\toprule
+pacchetto & bersaglio in top-1 \\
+\midrule
+sintattico & 0/20 \,(0/10 + 0/10) \\
+associato \texttt{[P13]} & 20/20 \,(10/10 + 10/10) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+E i lettori a embedding già pubblicati (all-MiniLM-L6-v2 ``en'' e
+paraphrase-multilingual-MiniLM-L12-v2 ``ml'') mettono in top-1 il
+bersaglio 1/10 e 1/10 (famiglia A), 0/10 e 0/10 (famiglia B) --- ma
+sulla chiave \textbf{nominata} 9/10, 9/10, 10/10, 10/10
+(\texttt{BENCHMARK.md} righe 657-660): \textbf{il coseno attira il nome,
+non il contenuto}. Fonti: \texttt{BENCHMARK.md} §``[P13]'', estratto
+\texttt{strumenti/bench/verdetti/p13-semantico.json}, CHANGELOG 0.3.0.
+La lezione si allarga nel capitolo 17.
+
+\section{I limiti, dichiarati}
+
+\begin{itemize}
+  \item il calore non viaggia col disco: dopo un riavvio la politica
+        \texttt{[I14]} ricade sull'età;
+  \item la promozione \texttt{[I15]} è una via sola: idempotente, non
+        reversibile;
+  \item l'indice \texttt{[I16]} si dimensiona sulla \emph{capienza}
+        dell'arena, non sul numero di chiavi presenti;
+  \item \texttt{[P13]} è un contatore di co-occorrenza nel turno, non una
+        semantica: associazione, non significato.
+\end{itemize}

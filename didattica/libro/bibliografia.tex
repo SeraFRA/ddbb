@@ -157,4 +157,99 @@ Anthropic.
 \newblock \emph{(I campi comuni del payload: \texttt{session\_id},
   \texttt{transcript\_path}, \texttt{cwd}, \texttt{hook\_event\_name}.)}
 
+% --- la teoria del contorno e le fonti esterne del libro recente -------
+% Nota onesta sul tipo di fonte: le voci qui sotto non sono tutte
+% letteratura peer-reviewed. Sono dichiarate, una per una, per quello che
+% sono: paper con DOI, standard, model card e repository di progetti
+% (nostri e altrui). I numeri del vendor sono dichiarati dal vendor; i
+% numeri misurati da questo repo stanno negli estratti committati citati
+% nei capitoli 14-18.
+
+\bibitem{hnsw}
+Y. A. Malkov, D. A. Yashunin.
+\newblock \emph{Efficient and Robust Approximate Nearest Neighbor Search
+  Using Hierarchical Navigable Small World Graphs}.
+\newblock IEEE Transactions on Pattern Analysis and Machine Intelligence
+  42(4):824--836, 2020.
+\newblock \href{https://doi.org/10.1109/TPAMI.2018.2889473}{doi:10.1109/TPAMI.2018.2889473}
+
+\bibitem{fips180}
+NIST.
+\newblock \emph{Secure Hash Standard (SHS)}, FIPS PUB 180-4, agosto 2015.
+\newblock \href{https://doi.org/10.6028/NIST.FIPS.180-4}{doi:10.6028/NIST.FIPS.180-4}
+\newblock \emph{(Standard: i vettori di test SHA-256 dello spike Lean del
+  capitolo 16 vengono da qui.)}
+
+\bibitem{e5small}
+intfloat.
+\newblock \emph{multilingual-e5-small}, model card su Hugging Face.
+  Consultato il 26 dicembre 2026.
+\newblock \url{https://huggingface.co/intfloat/multilingual-e5-small}
+\newblock \emph{(Fonte esterna per le caratteristiche del modello --- 384
+  dimensioni, prefissi \texttt{query:}/\texttt{passage:}; i numeri di
+  recall del capitolo 17 sono nostri, dall'estratto committato.)}
+
+\bibitem{vllm}
+vLLM project.
+\newblock \emph{vLLM: a high-throughput and memory-efficient inference and
+  serving engine for LLMs}.
+\newblock \url{https://github.com/vllm-project/vllm}
+\newblock \emph{(Il serving delle fasi 13-15: pin 0.34.0 dichiarato nei
+  preregistri.)}
+
+\bibitem{llamacpp}
+ggml-org.
+\newblock \emph{llama.cpp: LLM inference in C/C++}.
+\newblock \url{https://github.com/ggml-org/llama.cpp}
+\newblock \emph{(La baseline CPU di riferimento; la soglia S3 di wwrr si
+  misura contro questa, sulla stessa macchina.)}
+
+% Dory2.0: fonte del vendor, dichiarata tale. I numeri (AIME25 74.8 -> 94.6
+% da k=1 a k=4) sono single-run senza varianza e non verificabili qui.
+\bibitem{doryblog}
+NVIDIA.
+\newblock \emph{Dory2.0 4B: A Looped Language Model That Teaches Itself},
+  pagina NVIDIA Research / Nemotron Labs. Consultato il 26 dicembre 2026.
+\newblock \url{https://research.nvidia.com/labs/nemotron/dory2.0/}
+\newblock \emph{(Fonte del vendor: architettura a loop e numeri dichiarati
+  dal vendor, non verificati in questo repo.)}
+
+\bibitem{dorycard}
+NVIDIA.
+\newblock \emph{NVIDIA-Nemotron-Labs-Dory2.0-4B-BF16}, model card su
+  Hugging Face. Consultato il 26 dicembre 2026.
+\newblock \url{https://huggingface.co/nvidia/NVIDIA-Nemotron-Labs-Dory2.0-4B-BF16}
+\newblock \emph{(Fonte del vendor: 52 layer = 14 + 24 ricorrenti + 14, loop
+  dial k = 1..4 per richiesta; dichiarata dal vendor.)}
+
+% Verificato su arXiv: il paper e' sulla stessa meccanica (Elastic Latent
+% Recurrence) ma NON su Dory2.0. E' citato perche' la nota di lavoro lo
+% linkava; la meccanica di Dory sta in blog + model card.
+\bibitem{elr}
+F. Ladhak, S. Acharya, S. Akle Serano, S. Sun, B. Ginsburg, K. C. Puvvada.
+\newblock \emph{One Model to Loop Them All: Elastic Latent Recurrence for
+  Language Models}.
+\newblock arXiv:2610.12582, 2026.
+\newblock \url{https://arxiv.org/abs/2610.12582}
+\newblock \emph{(Paper sulla stessa meccanica, \textbf{non} su Dory2.0:
+  citato con questa riserva dichiarata.)}
+
+\bibitem{ds4}
+S. Sanfilippo (antirez).
+\newblock \emph{ds4 (DwarfStar)}, repository GitHub. Consultato il 26
+  dicembre 2026.
+\newblock \url{https://github.com/antirez/ds4}
+\newblock \emph{(Progetto altrui, fonte esterna: non verificata qui nei
+  dettagli; citata come termine di confronto per forma mentale --- C puro,
+  perimetro stretto, misura contro le baseline.)}
+
+\bibitem{wwrr}
+F. Seragni.
+\newblock \emph{wwrr: un motore di inferenza C11 per SLM su CPU}, repository
+  GitHub. Soglie S1--S4 in \texttt{docs/DESIGN.md}, approvate il 26
+  dicembre 2026.
+\newblock \url{https://github.com/SeraFRA/wwrr}
+\newblock \emph{(Progetto fratello, stesso autore: lo stato M0/M1 dichiarato
+  al 26-12 viene dalla nota di lavoro, non da una misura qui.)}
+
 \end{thebibliography}

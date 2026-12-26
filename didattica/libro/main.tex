@@ -27,6 +27,12 @@
 \usepackage{graphicx}
 \usepackage[hidelinks]{hyperref}
 
+% I cammini lunghi in \texttt non si spezzano (l'argomento e' in un hbox):
+% senza questo stretch di emergenza TeX preferisce l'overfull hbox.
+% Riguarda solo i paragrafi che altrimenti sborderebbero: i capitoli
+% esistenti non cambiano impaginazione.
+\setlength{\emergencystretch}{3em}
+
 \definecolor{shadecolor}{gray}{0.95}
 \definecolor{commento}{rgb}{0.35,0.45,0.35}
 \definecolor{parola}{rgb}{0.10,0.25,0.55}
@@ -84,8 +90,17 @@
 \include{capitoli/12-misurare}
 \include{capitoli/13-obitorio}
 
+\part{Cosa è arrivato dopo}
+\include{capitoli/14-il-banco-con-gli-agenti-veri}
+\include{capitoli/15-quattro-contratti}
+\include{capitoli/16-archivio-portabile}
+
+\part{La teoria intorno}
+\include{capitoli/17-i-database-semantici}
+\include{capitoli/18-i-motori-di-inferenza}
+
 \backmatter
-\include{capitoli/14-conclusione}
+\include{capitoli/19-conclusione}
 \include{bibliografia}
 
 \end{document}

@@ -8,6 +8,10 @@ dire log, cosa c'entra un checksum), nella Parte II scende nel motore (arena,
 indice a offset, morte atomica, tempo, ricerca per forma), nella Parte III
 costruisce il prodotto (layer MCP, i tre modi, la lavagna, il prefetch) e
 nella Parte IV spiega come si misura e cosa è stato **escluso**, col motivo.
+Le Parti V e VI raccontano cosa è arrivato dopo --- il banco con agenti LLM
+veri (fasi 13-15), i contratti [I14]-[I16] e [P13], l'archivio .ddbp con lo
+spike Lean, il registry MCP e la PR #3 --- e la teoria del contorno: i
+database semantici e i motori di inferenza.
 
 Ogni numero nel libro è misurato dai banchi del repository o riportato dalle
 corse preregistrate; ogni limite è dichiarato nel capitolo in cui compare.
@@ -45,7 +49,11 @@ capitoli/01..04              Parte I  — le fondamenta (database, strutture dat
 capitoli/05..07              Parte II — il motore (arena, tempo, forma)
 capitoli/08..11              Parte III— il prodotto (MCP, modi, lavagna, prefetch)
 capitoli/12..13              Parte IV — la misura e l'obitorio
-capitoli/14-conclusione.tex  cosa resta, cosa manca
+capitoli/14..16              Parte V  — cosa è arrivato dopo (banco con agenti
+                             veri, contratti I14-I16/P13, .ddbp/Lean/registry/PR#3)
+capitoli/17..18              Parte VI — la teoria intorno (database semantici,
+                             motori di inferenza)
+capitoli/19-conclusione.tex  cosa resta, cosa manca
 bibliografia.tex             le fonti, verificate
 ```
 

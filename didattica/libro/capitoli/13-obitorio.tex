@@ -29,6 +29,10 @@ in vettori, e una ricerca per distanza: i sinonimi si trovano.
 Resta un'ipotesi aperta e dichiarata: una versione ``con la rete accanto'',
 opzionale, per chi accetta i costi. Non è nel nucleo, e il nucleo non deve
 sapere che esiste.
+\emph{Nota del 26-12:} la ricerca semantica resta fuori dal nucleo (gli
+embedding li calcola chi chiama), ma lo spike misurato del 26-12 ---
+capitolo 17 --- dice perché il coseno da solo non basta: attira il nome,
+non il contenuto.
 
 \section*{SQL}
 
@@ -93,6 +97,11 @@ sbagliata cancella dati che servono. Il muro dice ``sono pieno'': è brutale
 ma vero. Una versione futura può avere evizione \emph{solo} delle chiavi
 marcate ``sacrificabili''; non delle altre senza avviso. Sta nell'obitorio
 con questa nota, non in produzione con un'ipotesi.
+\emph{Nota del 26-12:} con \texttt{[I14]} (capitolo 15) una forma di
+evizione è entrata nel motore --- solo delle voci \emph{effimere},
+campionata (16 candidate da cursore rotante), con il muro onesto in fondo
+e le voci immortali intoccabili senza avviso. La voce resta qui come
+storia della decisione: il codice ha vinto, e il libro lo dichiara.
 
 \section*{Il clock dentro il file (\texttt{PDB2})}
 

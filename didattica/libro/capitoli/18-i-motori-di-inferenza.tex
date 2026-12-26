@@ -1,0 +1,158 @@
+\chapter[I motori di inferenza]{I motori di inferenza: cosa fa un inference engine, il caso Dory2.0 e wwrr}
+
+\epigraph{\emph{La memoria è una parte del sistema; dall'altra parte del
+filo c'è chi la consuma.}}{}
+
+\section{Cosa fa un motore di inferenza}
+
+Fin qui il libro ha costruito la \textbf{memoria}; dall'altra parte del
+filo c'è chi la consuma: un \textbf{motore di inferenza} (inference
+engine). Cinque pezzi:
+
+\begin{enumerate}
+  \item un \textbf{loader} che legge i pesi del modello (formato
+        safetensors: header JSON + tensori);
+  \item una \textbf{forward pass} (embedding $\rightarrow$ strati
+        transformer $\rightarrow$ lm head $\rightarrow$ logits);
+  \item la \textbf{KV cache} (chiavi e valori dell'attenzione di ogni
+        layer, riusati fra un token e il successivo);
+  \item la \textbf{decodifica} (greedy = argmax del logit; sampling =
+        estrazione con temperatura e top-p);
+  \item il \textbf{tool calling} (il modello emette una chiamata
+        strutturata che l'harness esegue e di cui rilegge il risultato).
+\end{enumerate}
+
+Il banco di questo repo (capitolo 14) gira su \textbf{vLLM} (pin 0.34.0
+nelle fasi 13-15); la baseline CPU del mondo è \textbf{llama.cpp}
+(ggml).
+
+\section{Perché su CPU è memory-bound}
+
+Ogni token generato deve \textbf{streammare tutti i pesi} dalla RAM ---
+un 0.5B in fp16 sono $\sim$1 GB da attraversare per token
+(\textbf{aritmetica sul nome del modello, non una misura}) --- quindi il
+collo di bottiglia è la \textbf{banda di memoria}, non il calcolo, e la
+metrica regina è il \textbf{tok/s}. La leva principale è la
+\textbf{quantizzazione dei pesi} (fp16 $\rightarrow$ int8
+$\rightarrow$ int4: meno byte da streammare per token), la stessa idea
+della SQ8 sui vettori del capitolo 17.
+
+\section{Il caso Dory2.0 (il candidato della fase 16)}
+
+Le fonti: la nota di lavoro nella memoria del progetto
+(\texttt{memoria.db}, \textbf{non committata}), letta il 26-12 sulle
+fonti primarie; il kernel dello smoke in
+\texttt{strumenti/bench/kernel-fase16-smoke/} (\textbf{non tracciato}) e
+il suo output in \texttt{gbench-study/kaggle-output-fase16-smoke/}
+(gitignored) --- i numeri qui sotto sono quelli di quei file, verificati
+in sessione, e le fonti esterne sono \textbf{dichiarate tali}.
+
+\texttt{NVIDIA-Nemotron-Labs-Dory2.0-4B-BF16}: dense 4B, architettura
+ibrida a 52 layer = input 14 + \textbf{blocco ricorrente condiviso} 24 +
+output 14, con un \textbf{loop dial k = 1..4 per richiesta}
+(\texttt{n\_recurrent\_loops} /
+\texttt{extra\_body.vllm\_xargs.num\_loops}): la profondità effettiva va
+da 52 a 124 layer-visit a \textbf{zero parametri nuovi} (28 + 24k;
+fonte: model card e blog NVIDIA, \textbf{esterna al repo}). ``Teaches
+itself'' = \textbf{depth distillation in training} (on-policy: il
+teacher è lo stesso modello a $k' > k$, lo student a $k$, solo prompt
+math/code; teacher k = 4 congelato).
+
+Attenzione onesta della nota di lavoro: il paper arXiv linkato
+\textbf{non è su Dory2.0} (è un altro lavoro sulla stessa meccanica ---
+Elastic Latent Recurrence) --- la meccanica sta in \textbf{blog + model
+card}, e i numeri del vendor (AIME25 74.8 $\rightarrow$ 94.6 da k=1 a
+k=4, single-run senza varianza) \textbf{non sono verificabili qui}: si
+leggono come \textbf{dichiarati dal vendor}, non come misura nostra.
+
+Il nostro smoke: la \textbf{v1 su Kaggle (2 $\times$ Tesla T4 da 15360
+MiB) con \texttt{--dtype bfloat16} è fallita} --- il serving non è mai
+partito entro 1500 s (``RuntimeError: Engine core initialization
+failed'', in \texttt{smoke-fase16.json}; la riga di causa radice
+\textbf{non sta} nei 4000 caratteri di log catturati --- limite
+dichiarato) --- con \textbf{zero generazioni misurate}; la \textbf{v2 è
+stata rilanciata cambiando una parola}: \texttt{--dtype float16} invece
+di \texttt{bfloat16} (tradeoff dichiarato: stessi bit, esponente più
+stretto --- ok per misurare tempi, il dtype va dichiarato nel
+preregistro della fase 16 vera).
+
+Il notebook stesso dichiara che le GPU Kaggle (T4/P100 = sm75/sm60) non
+hanno i kernel \texttt{FLASH\_ATTN} (che vuole sm80+), e che
+l'architettura \texttt{Dory2ForCausalLM} \textbf{non è in mainline
+vLLM}: serve la branch custom
+\texttt{fladhak/vllm@dory2-rebase-20261103} (PR vllm\#69214 in review).
+Rischio tempo \textbf{dichiarato}: a k=4 sono 124/52 = $2{,}4\times$
+layer-visit contro k=1, e il limite di sessione Kaggle è $\sim$12 h ---
+una fase 16 va \textbf{dimensionata su uno smoke che misura i secondi
+per generazione a k = 1/2/4 prima} di fissare il numero di task.
+
+\section{Un fratello di spirito fuori dal repo: ds4}
+
+Fonte esterna, \textbf{non verificata qui}: \textbf{ds4 / DwarfStar di
+antirez} (\texttt{github.com/antirez/ds4}), motore di inferenza C nativo
+per LLM locali --- C puro, perimetro stretto, misura contro le
+baseline: la stessa forma mentale di questo progetto.
+
+\section{Il progetto fratello wwrr}
+
+\texttt{github.com/SeraFRA/wwrr}; copia locale letta in sessione
+(\texttt{README.md} e \texttt{docs/DESIGN.md}, soglie approvate
+dall'umano il 26-12-2026): un motore di inferenza \textbf{C11 per SLM su
+CPU, scritto per essere letto e misurato prima di essere scritto} ---
+``Follow the white rabbit'': possedere la pipeline invece di affittarla,
+e il Bianconiglio è sempre in ritardo, quindi la missione è la
+\textbf{latenza}.
+
+La vertical slice: \textbf{un} modello (Qwen2.5-0.5B in safetensors,
+iperparametri letti dal \texttt{config.json} --- nessun numero di
+architettura scritto a mano), \textbf{una} precision (fp16 nei pesi,
+accumulo in fp32 dove serve, dichiarato nel codice), CPU single-thread,
+\textbf{decoding greedy}, loader safetensors minimo e forward pass
+completo su prompt breve.
+
+Le soglie \textbf{S1-S4 preregistrate e approvate prima del codice}:
+
+\begin{itemize}
+  \item \textbf{S1} loader: tensori caricati == dichiarati nell'header,
+        shape corrispondenti, file troncato o corrotto rifiutato ad alta
+        voce, \texttt{EXIT != 0};
+  \item \textbf{S2} correttezza del forward contro riferimento
+        \textbf{transformers} pinnato: top-1 del token successivo
+        identico su tutti gli 8 prompt della fixture committata,
+        scostamento massimo assoluto sui logits $\le 0{,}1$ (nostri fp16
+        contro riferimento fp32; il valore definitivo si fissa col
+        riferimento pinnato, prima del codice);
+  \item \textbf{S3} velocità $\ge 20\%$ (1/5) dei tok/s di llama.cpp
+        \texttt{-t 1} sulla \textbf{stessa macchina}, con
+        \textbf{pubblicazione obbligatoria anche in sconfitta} (estratto
+        committato ricalcolato da un gate);
+  \item \textbf{S4} memoria: picco RSS $\le 1{,}5\times$ il peso dei
+        parametri in fp16 ($\sim$1 GB: aritmetica sul nome del modello,
+        non una misura).
+\end{itemize}
+
+L'\textbf{obitorio in 4 punti}: (1) non competere sul tok/s grezzo con
+ggml/llama.cpp --- ci si misura contro (S3), non si insegue la corona a
+costo della leggibilità del C11; (2) non supportare ogni modello ---
+pochi, uno alla volta, ognuno guadagnato con un gate; (3) \textbf{no
+GPU} --- il perimetro è la CPU; (4) \textbf{niente esotico prima dello
+standard} --- no Dory con le sue op esotiche (loop ricorrenti, manopola
+di profondità) prima che il transformer standard funzioni e sia
+misurato, e nella slice solo greedy. Milestones M0-M3 con criteri di
+uscita misurabili; allo stato del 26-12 (nota di lavoro
+\texttt{in-corso/wwrr-m0m1}) \textbf{M0+M1 sono in corso}: ambiente
+pinnato, fixture di 8 prompt con riferimento fp32 per S2, baseline
+llama.cpp con tag e sha256, e il loader safetensors in C11 con gate S1 e
+mutanti rossi fuori albero.
+
+\section{Il contratto con ddbb}
+
+Per \textbf{dichiarazione}, non per codice condiviso: \textbf{wwrr
+espone gli hidden states nativi, ddbb riceve i vettori da chi chiama}
+--- ddbb resta engine-agnostic, come col lessico \texttt{[P13]}: ciò che
+si deduce si deduce, ciò che è una decisione la dichiara chi chiama. E
+il perché è il finding dello spike 2 del capitolo 17: correggere
+l'anisotropia degli hidden states grezzi (pooling addestrato, prompt
+istruiti) è possibile solo \textbf{dentro} il motore --- possedendo la
+pipeline (loader, forward, hidden states nativi) --- che è anche il
+canale per il \textbf{prefill semantico} di ddbb.

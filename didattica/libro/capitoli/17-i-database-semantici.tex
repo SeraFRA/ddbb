@@ -1,0 +1,143 @@
+\chapter[I database semantici]{I database semantici: embedding, coseno, HNSW, e perché il coseno attira il nome}
+
+\epigraph{\emph{Il coseno attira il nome, non il contenuto.}}{}
+
+\section{Dalla forma al significato}
+
+Fin qui il libro ha costruito una memoria che cerca per \textbf{forma}
+(bigrammi posizionali + MinHash + banding LSH, capitolo 7): i refusi si
+trovano, i sinonimi no --- e il layer MCP lo dichiara nella description
+del tool. Un \textbf{database semantico} prova a cercare per
+\textbf{significato}: ogni testo diventa un vettore di numeri (un
+\textbf{embedding}, calcolato da un modello), e la similarità fra due
+testi è la geometria fra i loro vettori --- di solito il \textbf{coseno}
+(prodotto scalare diviso per le norme: 1 stessa direzione, 0 ortogonali,
+$-1$ opposte).
+
+\section{L'indice: HNSW, approssimato per costruzione}
+
+Con molti vettori il confronto esatto con tutti (brute force) non scala,
+quindi si usano indici \textbf{approssimati} --- il più diffuso è
+\textbf{HNSW} (Hierarchical Navigable Small World, Malkov e Yashunin):
+un grafo a strati dove i layer alti hanno pochi nodi e collegamenti
+lunghi e quelli bassi sono densi, e la ricerca naviga dall'alto verso il
+basso restringendo i candidati. HNSW è approssimato \textbf{per
+costruzione}: la \textbf{recall@k} (il vicino vero sta nel top-k?) va
+\textbf{misurata, non promessa}, e i parametri ($M$ connessioni per
+nodo, \texttt{ef\_construction}, \texttt{ef} in query) si dichiarano
+prima.
+
+Per stare in memoria i vettori si \textbf{quantizzano}: la
+\textbf{SQ8} scalare per-vettore (scale = $\max|v|/127$,
+$q = \mathrm{round}(v/\mathrm{scale})$ in int8, ricostruito
+$q \times \mathrm{scale}$) porta un vettore di 384 dimensioni da 1536
+byte (fp32) a 388 byte (384 + 4 di scale) --- $3{,}96\times$.
+
+\section{La trappola: l'anisotropia}
+
+Gli spazi di embedding grezzi sono \textbf{anisotropi}: i vettori stanno
+in un cono stretto, i coseni si comprimono in una banda alta e stretta,
+e pochi \textbf{hub} dominano il ranking di tutto. I numeri di questo
+repo l'hanno misurata due volte, nello spike qui sotto.
+
+\section{I tre reader misurati sullo stesso corpus}
+
+Spike del 26-12 sul branch \texttt{sperimentale-semantico-hnsw} ---
+\textbf{non su main} ---, preregistrato in
+\texttt{banco/semantico-hnsw-DESIGN.md} con soglie S0-S5 e H0-H6 scritte
+\textbf{prima} delle corse; estratti
+\texttt{strumenti/bench/verdetti/semantico-hnsw.json} e
+\texttt{semantico-hiddenstates.json}. Il corpus è lo stesso
+\texttt{[P13]} del capitolo 15.
+
+\subsection{e5-small: il nome, sempre}
+
+\texttt{multilingual-e5-small} (384 dimensioni, CPU, prefissi
+\texttt{query:}/\texttt{passage:}). Top-1 sempre sull'entità
+\textbf{nominata}: 20/20. Recall del bersaglio (la chiave gold che la
+domanda non nomina): \textbf{0/20 a k=1} --- la soglia direzionale S5 è
+andata \textbf{rossa} (\texttt{EXIT = 1}), pari al sintattico pubblicato
+0/20 e contro l'associato \texttt{[P13]} 20/20; a k=3 arriva a 12/20
+(famiglia A 10/10, famiglia B 2/10: dove la risposta non condivide
+parole con la domanda, nel top-3 non ci entra).
+
+L'HNSW sopra di lui ($M = 16$, \texttt{ef\_construction} = 200,
+\texttt{ef} = 50, seed 100, space cosine) ha \textbf{accordo 1,000} con
+l'esatto a k=1 e k=3 --- con 30 note per famiglia l'indice approssima
+l'esatto, e il DESIGN lo dichiara: \textbf{non è una misura di scala}.
+La SQ8 simulata in numpy: 1536 $\rightarrow$ 388 byte per vettore
+(92160 $\rightarrow$ 23280 byte su 60 note) con caduta di recall
+$|0{,}000|$ a entrambi i k. Il mutante fuori albero (indice non
+costruito) è stato visto rosso: accordo 0,000, recall@3 0/20,
+\texttt{EXIT = 1}.
+
+Un bug vero trovato prima del commit: la matrice di similarità fp32
+\textbf{traboccava dal loop della famiglia precedente}, e il gate S4
+stampava 4/20 dove la sezione recall ne stampava 12/20 --- è stata la
+\textbf{contraddizione fra due numeri dello stesso run} a farla vedere.
+
+\subsection{Gli hidden states grezzi di Qwen2.5-0.5B: peggio}
+
+Hidden size 896, 24 layer, 25 tensori; 160 forward a 0,138 s l'uno,
+sola forward pass con \texttt{output\_hidden\_states=True},
+\textbf{nessuna generazione}. La variante primaria (ultimo layer,
+pooling last-token) fa \textbf{r@1 1/20 e r@3 2/20}, con top-1
+pertinente 1/10 (famiglia A) e 0/10 (B) contro la soglia $\ge 8/10$ ---
+\textbf{H3 rosso} su entrambe le famiglie --- e il top-1 non cade
+nemmeno sul nome: cade su pochi \textbf{hub di rumore}
+(\texttt{note/vacanze-estate}, \texttt{note/password-wifi},
+\texttt{in-corso/appunto-sei}). \textbf{H6 rosso}: r@3 2/20 contro il
+12/20 di e5-small.
+
+La migliore delle sei varianti di pooling provate (echo2-mean) arriva a
+r@3 4/20 e top-1 nominata 11/20 --- comunque sotto e5-small, e
+\textbf{nessuna} variante avvicina l'associato pubblicato (20/20). La
+diagnostica post-hoc (\textbf{dichiarata tale}, script fuori albero non
+committato) spiega il modo di fallire: i coseni last-token sono compressi
+in $[0{,}645;\, 0{,}870]$ con media 0,776 (std 0,048) e il top-1 cade su
+soli \textbf{3 hub distinti} su 10 domande --- \textbf{anisotropia a cono
+stretto, ranking dominato dagli hub}. È un modo di fallire
+\textbf{diverso} da e5-small (che almeno cadeva sul nome, 20/20) e
+\textbf{peggiore} in recall.
+
+I mutanti fuori albero visti rossi: vettori azzerati (H4a rosso: delle
+480 norme, 0 sane) e pooling sbagliato (H4b rosso, coseno medio 1,0000
+contro la soglia $< 0{,}9999$).
+
+\subsection{L'associazione \texttt{[P13]}: un contatore, zero embedding}
+
+20/20. Il contrasto con i due reader qui sopra è il punto di tutto il
+capitolo.
+
+\section{Le due lezioni, e le riserve dello spike}
+
+Con le parole dello spike: \textbf{``il coseno attira il nome, non il
+contenuto''} --- la frase pesa sull'entità che nomina, non su ciò che
+chiede (è lo stesso modo di fallire già pubblicato per i due MiniLM,
+\texttt{BENCHMARK.md} §7: chiedi ``chi firma il contratto del Centro
+studio'' e il vicino più prossimo è la nota \emph{su} Centro ---
+indirizzo, telefono --- non quella che contiene la firma); e
+\textbf{``gli hidden states grezzi non sono una metrica di
+similarità''} --- servirebbero pooling addestrato e prompt istruiti,
+\textbf{non misurati qui} (limite dichiarato).
+
+Le riserve dello spike, dichiarate in testa al DESIGN: i bracci
+sintattico \texttt{[P12]} e associato \texttt{[P13]} \textbf{non sono
+stati rieseguiti} (i loro numeri sono quelli pubblicati, letti
+meccanicamente dagli estratti committati --- soglie S1/H1); un solo
+modello di embedding e un solo LM causale; nessun LLM a valle; latenza
+HNSW \textbf{non misurata} (corpus troppo piccolo); testi con prefissi
+e5 dentro un LM causale (scelta di controllo, non ottimale); gli
+estratti \textbf{non} sono ricalcolati da \texttt{verdetti.py controlla}.
+
+\section{Dove si colloca in ddbb}
+
+Il prodotto è C11 zero-dipendenze, quindi gli embedding li calcola
+\textbf{chi chiama} --- la stessa regola del lessico \texttt{[P13]}:
+ciò che si deduce si deduce, ciò che è una decisione la dichiara chi
+chiama --- e il grafo sarebbe un \textbf{derivato} con solo offset,
+ricostruibile da una fonte sola. L'idea dell'umano (26-12, nota di
+lavoro nella memoria del progetto) è un \textbf{braccio semantico HNSW
+con quantizzazione obbligatoria}; l'aritmetica di partenza
+(\textbf{dichiarata, non misurata}): 65\,536 chiavi $\times$ 384
+dimensioni $\times$ 4 byte = 96 MiB in fp32, $\sim$24 MiB in SQ8.

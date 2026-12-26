@@ -69,13 +69,25 @@ La \textbf{Parte~IV} è la parte scomoda e più utile: come si misura, e
 perché le misure ci hanno smentito due volte. Chi ha fretta legga il
 capitolo~12: è lì che il progetto smette di essere un'opinione.
 
+La \textbf{Parte~V} racconta cosa è arrivato dopo: il banco con agenti
+LLM veri (le fasi 13, 14 e 15, coi verdetti preregistrati e le tesi
+falsificate), i quattro contratti nuovi, e l'archivio portabile con la
+sua prova formale e il registry. La \textbf{Parte~VI} è la teoria del
+contorno: i database semantici e i motori di inferenza, cioè il mondo
+con cui ddbb parla.
+
 \section*{Le convenzioni}
 
 I nomi tra parentesi quadre sono i contratti del progetto, quelli scritti
 \emph{prima} del codice: \texttt{[I1]}--\texttt{[I11]} sono gli invarianti
 del motore, \texttt{[M*]} i contratti del layer MCP, \texttt{[P*]} quelli
 del prefetch, \texttt{[L*]} quelli della lavagna, \texttt{[S*]} quelli dei
-modi del database, \texttt{[W*]} quelli del write-ahead log. Quando nel
+modi del database, \texttt{[W*]} quelli del write-ahead log. Più tardi sono
+arrivati \texttt{[I14]}--\texttt{[I16]} (il muro come politica, la
+promozione, l'indice che si dimensiona), \texttt{[P13]} (l'associazione
+appresa dall'uso), \texttt{[PACK]} (l'archivio \texttt{.ddbp}),
+\texttt{[CODA]} e il tetto del frame (la PR~\#3), con i gate
+\texttt{[N]} e \texttt{[O]}. Quando nel
 testo compare \texttt{[I7]}, significa: questo comportamento ha un nome, una
 frase di contratto e un gate che lo verifica. Se il gate non c'è, la frase
 non vale.
