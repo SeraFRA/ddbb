@@ -169,3 +169,139 @@ CPU, hnswlib compilato da sorgente col g++ di MSYS2). Estratto committato:
   per famiglia — il gate S4 stampava 4/20 dove la sezione recall ne stampava
   12/20; e' la contraddizione fra due numeri dello stesso run ad averlo
   fatto vedere. Dopo il fix i due numeri coincidono (12/20).
+
+---
+
+## SPIKE 2 PREREGISTRATO — gli hidden states dello STESSO LM causale come lettore
+
+Sezione aggiunta il **26-12-2026** (ora locale 16:14), **PRIMA di qualsiasi
+corsa**: nessun forward e' ancora stato eseguito, nessun numero e' ancora
+stato misurato. Commit della sola preregistrazione precedente alla corsa.
+Domanda dell'umano: il «lettore» semantico non e' un modello di embedding
+esterno ma gli **hidden states dello stesso LM causale** che risponderebbe.
+Stessa fixture, stessa metrica (recall del pacco / `bersaglio_nel_pacco`),
+stesso corpus dello spike 1. Script: `banco/semantico_hiddenstates.py`.
+SPIKE SOLO NEL BANCO: zero codice prodotto C, **nessuna generazione** (il LM
+non risponde alle domande: solo forward con `output_hidden_states=True`).
+
+### 1. Modello e testi
+
+- Modello: **Qwen/Qwen2.5-0.5B** via `transformers`, CPU, torch CPU, dtype
+  **fp32** dichiarato, `model.eval()`, `output_hidden_states=True`. Struttura
+  attesa verificata a runtime: hidden size **896**, **24 layer** → **25
+  tensori** hidden states (embedding + 24 layer). Se il download del modello
+  fallisce lo spike si ferma li' con l'errore vero, dichiarato.
+- Testi **byte-identici** a quelli dello spike 1 (estratto committato
+  `semantico-hnsw.json`, campo `prefissi`): note = `passage: <chiave>: <valore>`,
+  domande = `query: <domanda>` (campioni: `passage: pratiche/rossi-termine:
+  la pratica di Rossi si chiama termine-rosso` / `query: a che ora era
+  fissato il termine della pratica di Rossi?`). L'unica variabile rispetto
+  allo spike 1 e' il **lettore** (e5-small → hidden states Qwen): i prefissi
+  e5 dentro un LM causale non hanno un significato suo, ma tenerli rende il
+  confronto controllato. Scelta dichiarata, non ottimizzata.
+- Nessun chat template, testo grezzo; **un forward per testo** (nessuna
+  padding: il mean e' sui token veri, non sui pad). Tokenizer del modello.
+
+### 2. Layer e pooling (dichiarati PRIMA)
+
+Layer: **ultimo** (`hidden_states[-1]`, indice 24) e **intermedio**
+(`hidden_states[12]`, output del layer 12 di 24: stesso forward, costo
+zero aggiuntivo — dichiarato).
+
+Varianti di pooling (6), tutte riusano gli stessi forward:
+
+| # | variante | layer | pooling |
+|---|---|---|---|
+| V1 | `last-lasttoken` | 24 (ultimo) | last-token — **PRIMARIA** |
+| V2 | `last-mean` | 24 | mean sui token |
+| V3 | `last-echo2-lasttoken` | 24 | echo (testo ripetuto 2 volte, separatore `\n`), last-token |
+| V4 | `last-echo2-mean` | 24 | echo, mean |
+| V5 | `mid12-lasttoken` | 12 | last-token |
+| V6 | `mid12-mean` | 12 | mean |
+
+Forward previsti: **160** = 80 testi (60 note + 20 domande) × 2 condizioni
+(normale + echo). Contati e stampati a runtime, con i tempi (solo
+informativi: corpus minuscolo).
+
+La variante **primaria V1** e' dichiarata prima: e' il letto naturale di un
+LM causale (lo stato dell'ultimo token e' cio' che il modello userebbe per
+predire il token successivo). Le soglie direzionali H5/H6 si applicano a V1;
+tutte le 6 varianti si riportano côte à côte **senza soglia** (il confronto
+fra varianti e' la misura, non un gate).
+
+### 3. Metriche (stesse dello spike 1, pari a pari)
+
+Per OGNI variante: vettori di note e domande L2-normalizzati, **coseno
+esatto** (numpy), recall del gold (`chiave_bersaglio`) a **k=1 e k=3** per
+famiglia (A e B separati) e totale; **top-1 sulla chiave nominata**
+(conteggio per famiglia e totale — la stessa metrica che allo spike 1 ha
+dato 20/20); top-1 pertinente (nominata o bersaglio).
+
+Opzionale, solo se avanza tempo: accordo **HNSW vs esatto** per la sola
+variante primaria, parametri identici allo spike 1 (M=16, ef_construction=200,
+ef=50, seed 100, space cosine). Se non fatto, si dichiara non fatto.
+
+### 4. SOGLIE numerate (dichiarate PRIMA di qualsiasi corsa; EXIT != 0 se una salta)
+
+Strutturali (se saltano, la misura non vale):
+
+- **H0 — struttura del modello.** hidden size **896** e **25** tensori hidden
+  states, verificati a runtime prima di vettorizzare.
+- **H1 — legame col pubblicato.** le 20 coppie (domanda, bersaglio, nominata,
+  famiglia) della fixture coincidono con `strumenti/bench/verdetti/
+  p13-semantico.json` (20/20). Come S1 dello spike 1.
+- **H2 — conteggi.** 60 note e 20 domande vettorizzate; forward conteggiati
+  = **160** (80 normali + 80 echo); i conteggi veri si stampano.
+- **H3 — lettore non sabotato (V1).** top-1 pertinente (nominata o bersaglio)
+  in **>= 8/10** scene per famiglia. Come S3 dello spike 1
+  (`SOGLIA_NOMINATA = 8`).
+- **H4 — pooling sane** (acciuga i mutanti): (a) ogni vettore grezzo ha norma
+  **finita e > 0**, e dopo normalizzazione L2 norma **1 ± 1e-4**, valori tutti
+  finiti; (b) a parita' di layer ultimo, i vettori `mean` e `last-token`
+  degli stessi 80 testi **non sono la stessa misura travestita**: coseno medio
+  a coppie **< 0,9999** e finito.
+
+Direzionali (il rosso qui e' la tesi falsificata, non la misura rotta — si
+riporta onestamente, come S5 dello spike 1):
+
+- **H5 — vs pubblicato.** recall gold @k=1 esatto di V1 **> sintattico
+  pubblicato** (letto meccanicamente dall'estratto `p13-semantico.json`:
+  0/20), cioe' **>= 1/20**.
+- **H6 — vs spike 1.** recall gold @k=3 esatto di V1 **> spike 1 e5-small**
+  (letto meccanicamente dall'estratto `semantico-hnsw.json`: 12/20), cioe'
+  **>= 13/20**.
+
+Senza soglia (dichiarati, non gate): recall e top-1 nominata di OGNI variante
+(V1-V6), ripartizione per famiglia, tempi di forward, accordo HNSW (se fatto),
+confronto variante-per-variante con spike 1 e pubblicati.
+
+### 5. Cosa NON si misura (limiti dichiarati in testa)
+
+- **Nessuna generazione**: il LM non risponde alle domande; si leggono solo
+  gli hidden states. Accuracy a valle con LLM: non misurata.
+- **HNSW su hidden states: opzionale**, solo V1, solo se avanza tempo.
+- I bracci **sintattico [P12] e associato [P13] NON sono rieseguiti**: numeri
+  pubblicati letti dagli estratti committati, non riverificati sul filo.
+- **Un solo LM causale** (Qwen2.5-0.5B): il risultato non si generalizza a
+  «gli hidden states dei LM» in generale.
+- **Un solo layer intermedio** (indice 12): non si esplorano tutti i 24 layer.
+- Testi con prefissi e5 (scelta di controllo, §1): non e' il prompt ottimale
+  per un LM causale; un prompt diverso potrebbe dare numeri diversi — non
+  misurato qui.
+- Latenza/throughput e memoria dei pesi del modello: fuori perimetro (corpus
+  minuscolo; come spike 1 §6).
+- L'estratto (`strumenti/bench/verdetti/semantico-hiddenstates.json`) e'
+  committato per tracciabilita', ma `verdetti.py controlla` **non** lo
+  ricalcola: limite dichiarato, come spike 1.
+
+### 6. Mutanti fuori albero (il gate si guarda mordere)
+
+Copia di `banco/semantico_hiddenstates.py` in `/c/tmp/mutante-hiddenstates/`
+con difetto iniettato: il gate deve andare **ROSSO** li', con EXIT != 0 e la
+soglia saltata nominata.
+
+- **M1 — vettori azzerati**: dopo il pooling ogni vettore e' moltiplicato per
+  0 → **H4a** rosso (norma grezza 0).
+- **M2 — pooling sbagliato**: la funzione di pooling ignora la variante
+  richiesta e restituisce sempre il last-token → **H4b** rosso (coseno medio
+  mean-vs-lasttoken = 1,0, non < 0,9999).
