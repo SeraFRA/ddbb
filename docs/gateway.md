@@ -60,7 +60,10 @@ a lock on *writers*: readers (the hook, the viewer) may always read.
   *that* client's outbound queue. The queue is capped at 4 MiB per client; a
   client that stops reading and exceeds the cap is disconnected. Frames are
   passed to the JSON parser with their exact byte length, so an embedded NUL
-  cannot turn a malformed frame into a valid prefix.
+  cannot turn a malformed frame into a valid prefix. The cap is on the answer,
+  not only on the accumulation: a **single** answer of 4 MiB or more expels the
+  client **even if it reads at once** — a declared renunciation, values that
+  large are read in process (`mcp_gestisci`), not through the port.
 
 Loopback only, by construction [L6]: the socket binds `127.0.0.1`. There is no
 authentication because there is no network.

@@ -62,6 +62,11 @@
  *  - la coda di uscita ha un tetto di 4 MiB per cliente: chi non legge
  *    e lo supera viene disconnesso, senza far crescere la memoria a
  *    dismisura;
+ *  - una risposta SINGOLA che da sola tocca il tetto (4 MiB o piu')
+ *    espelle il cliente ANCHE se legge subitto: il tetto vale sulla
+ *    risposta, non solo sull'accumulo di piu' risposte. E' una
+ *    rinuncia dichiarata: i valori cosi' grandi si leggono in
+ *    processo (mcp_gestisci), non attraverso la porta;
  *  - il protocollo non ha AUTENTICAZIONE: chi arriva sulla porta
  *    parla col motore — per questo la porta e' solo su 127.0.0.1 [L6].
  */

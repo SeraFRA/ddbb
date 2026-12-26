@@ -108,13 +108,17 @@ static void conn_a_vuoto(struct gateway_conn *c)
 
 /* ------------------------------------------------------------ il giro */
 
+/* accoda UNA risposta intera (col suo newline: la riga e' un'unita'
+ * [M1]). Ritorna 0 = accodata, 1 = oltre il tetto GATEWAY_CODA_MAX
+ * (dichiarato in gateway.h), 2 = memoria finita: la causa si dichiara
+ * dove nasce, chi risponde non deve indovinarla. */
 static int coda_risposta(struct gateway_conn *c, const char *risposta,
                          size_t n)
 {
     size_t pendenti = c->out_len - c->out_off;
     if (n >= GATEWAY_CODA_MAX ||
         pendenti > GATEWAY_CODA_MAX - n - 1)
-        return -1;
+        return 1;                   /* il tetto, non la memoria */
 
     size_t necessari = pendenti + n + 1;
     if (c->out_off > 0) {
@@ -134,7 +138,7 @@ static int coda_risposta(struct gateway_conn *c, const char *risposta,
         }
         char *buf = realloc(c->out, nuova);
         if (!buf)
-            return -1;
+            return 2;                   /* OOM: non e' il tetto */
         c->out = buf;
         c->out_cap = nuova;
     }
@@ -158,9 +162,16 @@ static size_t serva_riga(gateway_t *g, struct gateway_conn *c,
     if (risposta) {
         /* il filo parla A RIGHE: la risposta porta il suo newline, o
          * il cliente non la riconosce mai come oggetto finito [M1] */
-        if (coda_risposta(c, risposta, rl) != 0) {
-            fprintf(stderr, "[gateway] coda di uscita oltre %zu byte:"
-                            " cliente espulso\n", GATEWAY_CODA_MAX);
+        int esito = coda_risposta(c, risposta, rl);
+        if (esito != 0) {
+            /* un controllo solo [morte atomica]: la causa e' gia'
+             * nell'esito, qui si dice soltanto */
+            if (esito == 1)
+                fprintf(stderr, "[gateway] coda di uscita oltre %zu byte:"
+                                " cliente espulso\n", GATEWAY_CODA_MAX);
+            else
+                fprintf(stderr, "[gateway] memoria esaurita accodando la"
+                                " risposta: cliente espulso\n");
             conn_a_vuoto(c);
         }
         free(risposta);
@@ -286,8 +297,12 @@ size_t gateway_gira(gateway_t *g, int timeout_ms)
                     if (c->fd == INVALID_SOCKET)
                         break;
                 }
+                /* espulsa mentre servivamo (tetto o OOM in
+                 * coda_risposta): si ESCE dal giro di recv, non si
+                 * continua su una connessione morta — il guard che
+                 * salta il cliente e' quello sotto, fuori da qui */
                 if (c->fd == INVALID_SOCKET)
-                    continue;
+                    break;
                 if (inizio > 0) {
                     memmove(c->in, c->in + inizio, c->in_len - inizio + 1);
                     c->in_len -= inizio;
