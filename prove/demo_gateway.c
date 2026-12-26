@@ -19,9 +19,16 @@
  *              riceve la SUA risposta; e i byte del cliente che non
  *              legge aspettano LUI (nel kernel o, oltre il buffer
  *              del kernel, nella coda del custode: i due mondi sono
- *              lo stesso contratto, il secondo non si provoca da
- *              banco perche' dipende dai buffer del sistema, e una
- *              soglia che dipende dal sysctl non e' una soglia).
+ *              lo stesso contratto).
+ *   GATE [M1] UN FRAME CON NUL NON SI TRONCA: il frame arriva INTERO
+ *              a mcp_gestisci [L3], che lo rifiuta come JSON
+ *              malformato — non come prefisso valido.
+ *   GATE [CODA] IL TETTO DELLA CODA (i limiti stanno in testa a
+ *              gateway.h): chi non legge oltre 4 MiB viene espulso
+ *              LUI e gli altri parlano ancora. Deterministico da
+ *              quando il tetto esiste: prima quel secondo mondo non
+ *              si provocava da banco perche' dipendeva dai buffer
+ *              del sistema.
  *   GATE [W1] IL WAL E' DEL CUSTODE: due clienti scrivono, il
  *              custode muore senza salva, il replay li ridara'
  *              tutti e due — le put di TUTTI si inchiostrano nello
@@ -41,8 +48,13 @@
 #ifdef _WIN32
 # pragma GCC diagnostic push
 # pragma GCC diagnostic ignored "-Wpedantic"
+# include <winsock2.h>       /* setsockopt/SO_RCVTIMEO: le letture di
+                               * controllo del gate [CODA] hanno timeout */
 # include <windows.h>
 # pragma GCC diagnostic pop
+#else
+# include <sys/socket.h>     /* setsockopt, SO_RCVTIMEO */
+# include <sys/time.h>       /* struct timeval */
 #endif
 
 #include "motore.h"
@@ -75,6 +87,23 @@ static int cmp_double(const void *a, const void *b)
 {
     double x = *(const double *)a, y = *(const double *)b;
     return (x > y) - (x < y);
+}
+
+/* le letture di CONTROLLO del banco non devono bloccarlo: un timeout
+ * breve sulla socket del cliente. Il cliente vero resta bloccante per
+ * contratto (gateway.h): qui si prova il custode, non il cliente. */
+static void timeout_lettura(gateway_cliente_t *c, int ms)
+{
+#ifdef _WIN32
+    DWORD to = (DWORD)ms;
+    (void)setsockopt(c->fd, SOL_SOCKET, SO_RCVTIMEO,
+                     (const char *)&to, sizeof to);
+#else
+    struct timeval tv;
+    tv.tv_sec = ms / 1000;
+    tv.tv_usec = (ms % 1000) * 1000;
+    (void)setsockopt(c->fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
+#endif
 }
 
 /* ------------------------------------------------------- il filo cliente */
@@ -238,20 +267,21 @@ int main(void)
         json_libera(rb);
     }
 
-    /* un NUL dentro il frame non deve troncare una richiesta valida */
+    /* GATE [M1]: un NUL dentro il frame non deve troncare una richiesta
+     * valida — il frame arriva intero a mcp_gestisci [L3] */
     {
         static const char richiesta[] =
             "{\"jsonrpc\":\"2.0\",\"id\":70,\"method\":\"ping\"}"
             "\0garbage\n";
         if (gateway_cliente_scrivi(&A, richiesta, sizeof richiesta - 1) != 0) {
-            fprintf(stderr, "GATE [L3] ROTTO: invio del frame con NUL\n");
+            fprintf(stderr, "GATE [M1] ROTTO: invio del frame con NUL\n");
             return 1;
         }
         for (int i = 0; i < 5; i++)
             gateway_gira(g, 2);
         char riga[1024];
         if (gateway_cliente_leggi(&A, riga, sizeof riga) != 1) {
-            fprintf(stderr, "GATE [L3] ROTTO: il frame malformato non"
+            fprintf(stderr, "GATE [M1] ROTTO: il frame malformato non"
                     " riceve risposta\n");
             return 1;
         }
@@ -259,13 +289,13 @@ int main(void)
         const jval_t *id = json_get(errore, "id");
         if (!errore || !json_get(errore, "error") || !id ||
             id->tipo != J_NULL) {
-            fprintf(stderr, "GATE [L3] ROTTO: il NUL ha trasformato il"
+            fprintf(stderr, "GATE [M1] ROTTO: il NUL ha trasformato il"
                     " frame in una richiesta valida\n");
             json_libera(errore);
             return 1;
         }
         json_libera(errore);
-        printf("[L3] un NUL nel frame viene rifiutato, non troncato\n");
+        printf("[M1] un NUL nel frame viene rifiutato, non troncato\n");
     }
 
     /* GATE [L4]: tre clienti, righe spezzate e mescolate, e un
@@ -333,6 +363,145 @@ int main(void)
         }
         printf("     servita la riga di A spezzata in due, C mentre B"
                " non leggeva, e la coda di B nell'ordine giusto\n");
+    }
+
+    /* GATE [CODA]: il tetto di 4 MiB della coda di uscita (limiti in
+     * testa a gateway.h) espelle il cliente che non legge, e solo
+     * lui. Deterministico da quando il tetto esiste: una voce da 1 MiB,
+     * get senza leggere, l'espulsione deve scattare dentro l'alluvione. */
+    printf("[CODA] il tetto di 4 MiB espelle chi non legge, non gli"
+           " altri...\n");
+    {
+        /* la voce grossa, scritta IN PROCESSO sul custode: una put
+         * attraverso la porta sarebbe una riga da 1 MiB e il banco
+         * dipenderebbe dai buffer del kernel per scriverla */
+        const size_t VLEN = 1u << 20;
+        char *val = malloc(VLEN + 1);
+        char *req = malloc(VLEN + 512);
+        if (!val || !req) {
+            fprintf(stderr, "memoria\n");
+            return 1;
+        }
+        memset(val, 'A', VLEN);
+        val[VLEN] = '\0';
+        int nput = snprintf(req, VLEN + 512,
+            "{\"jsonrpc\":\"2.0\",\"id\":200,\"method\":\"tools/call\","
+            "\"params\":{\"name\":\"put\",\"arguments\":{\"key\":"
+            "\"lavagna/grande\",\"value\":\"%s\"}}}", val);
+        char *rput = NULL;
+        size_t rlput = 0;
+        if (mcp_gestisci(mo, req, (size_t)nput, &rput, &rlput) != 0 || !rput) {
+            fprintf(stderr, "GATE [CODA] ROTTO: la put grossa non"
+                    " scrive\n");
+            return 1;
+        }
+        free(rput);
+        free(req);
+        free(val);
+
+        /* quanto e' grossa UNA risposta: una get letta da A */
+        static char riga_grande[2 << 20];
+        const char *GET_GRANDE =
+            "{\"jsonrpc\":\"2.0\",\"id\":%d,\"method\":\"tools/call\","
+            "\"params\":{\"name\":\"get\",\"arguments\":{\"key\":"
+            "\"lavagna/grande\"}}}";
+        char q[256];
+        snprintf(q, sizeof q, GET_GRANDE, 201);
+        if (gateway_cliente_scrivi(&A, q, strlen(q)) != 0 ||
+            gateway_cliente_scrivi(&A, "\n", 1) != 0) {
+            fprintf(stderr, "GATE [CODA] ROTTO: la get di misura non"
+                    " parte\n");
+            return 1;
+        }
+        for (int i = 0; i < 200 && gateway_gira(g, 2) == 0; i++)
+            ;
+        if (gateway_cliente_leggi(&A, riga_grande, sizeof riga_grande) != 1) {
+            fprintf(stderr, "GATE [CODA] ROTTO: la get di misura non"
+                    " risponde\n");
+            return 1;
+        }
+        size_t R = strlen(riga_grande);
+        /* soglia numerata: get non tronca, la risposta porta il
+         * valore INTERO */
+        if (R < VLEN) {
+            fprintf(stderr, "GATE [CODA] ROTTO: risposta di %zu byte,"
+                    " attesi almeno %zu\n", R, VLEN);
+            return 1;
+        }
+
+        /* l'alluvione: un cliente NUVO D che non legge mai */
+        gateway_cliente_t D;
+        if (gateway_cliente_apri(&D, porta) != 0) {
+            fprintf(stderr, "GATE [CODA] ROTTO: il cliente D non"
+                    " entra\n");
+            return 1;
+        }
+        for (int i = 0; i < 5; i++)
+            gateway_gira(g, 2);
+        if (gateway_clienti(g) != 4) {
+            fprintf(stderr, "GATE [CODA] ROTTO: attesi 4 clienti,"
+                    " contati %zu\n", gateway_clienti(g));
+            gateway_cliente_chiudi(&D);
+            return 1;
+        }
+        /* le letture di controllo (D e la verifica su B) non
+         * bloccano il banco: timeout breve */
+        timeout_lettura(&D, 200);
+        timeout_lettura(&B, 3000);
+
+        const int N_GET = 16;   /* 16 MiB offertsi contro un tetto di 4 */
+        int espulsa_a = -1;
+        for (int i = 1; i <= N_GET; i++) {
+            snprintf(q, sizeof q, GET_GRANDE, 210 + i);
+            int scritto = gateway_cliente_scrivi(&D, q, strlen(q)) == 0 &&
+                          gateway_cliente_scrivi(&D, "\n", 1) == 0;
+            for (int j = 0; j < 3; j++)
+                gateway_gira(g, 2);
+            if (gateway_clienti(g) == 3) {
+                espulsa_a = i;          /* D espulso, A B C vivi */
+                break;
+            }
+            if (!scritto)
+                break;                  /* socket morto: sotto si dichiara */
+        }
+        /* soglia numerata: con 16 MiB offertsi e un tetto di 4 MiB
+         * l'espulsione DEVE scattare (i buffer del kernel non ne
+         * assorbono 12) */
+        if (espulsa_a < 0) {
+            fprintf(stderr, "GATE [CODA] ROTTO: %d get da %zu byte senza"
+                    " leggere e nessun tetto e' scattato\n", N_GET, R);
+            gateway_cliente_chiudi(&D);
+            return 1;
+        }
+
+        /* gli altri non si muovono [L4]: B risponde ancora */
+        jval_t *jb = chiedi_al_custode(g, &B,
+            "{\"jsonrpc\":\"2.0\",\"id\":230,\"method\":\"ping\"}");
+        if (!jb || json_num(json_get(jb, "id"), NULL) != 230.0) {
+            fprintf(stderr, "GATE [CODA] ROTTO: l'espulsione di D ha"
+                    " fermato gli altri\n");
+            json_libera(jb);
+            gateway_cliente_chiudi(&D);
+            return 1;
+        }
+        json_libera(jb);
+
+        /* la porta di D e' chiusa sul filo: si svuota quel che il
+         * kernel aveva gia' consegnato, poi la lettura dice 0
+         * (chiusa), non -1 (timeout: sarebbe un cliente appeso) */
+        int rc = 1;
+        for (int k = 0; k < N_GET + 2 && rc == 1; k++)
+            rc = gateway_cliente_leggi(&D, riga_grande, sizeof riga_grande);
+        if (rc != 0) {
+            fprintf(stderr, "GATE [CODA] ROTTO: il cliente espulso non"
+                    " risulta chiuso (lettura rc=%d)\n", rc);
+            gateway_cliente_chiudi(&D);
+            return 1;
+        }
+        gateway_cliente_chiudi(&D);
+        printf("     espulso al get #%d su %d (risposte da %zu byte);"
+               " B risponde ancora e la porta di D e' chiusa\n",
+               espulsa_a, N_GET, R);
     }
 
     /* GATE [W1]: le put di DUE clienti nello stesso segmento, il
