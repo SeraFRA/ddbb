@@ -27,11 +27,11 @@ record is a 24-byte header followed by the key bytes and the value bytes:
 
 | Offset | Size | Field |
 | --- | --- | --- |
-| 0 | 4 | flags; the top bit of the birth field is the dead (tombstone) bit |
+| 0 | 4 | FNV-1a fingerprint of the key (32 bits) |
 | 4 | 4 | key length |
 | 8 | 4 | value length |
 | 12 | 4 | `ttl` in ticks (`0` = forever) |
-| 16 | 4 | birth tick (`nato`), with the dead bit folded in |
+| 16 | 4 | birth tick (`nato`); its top bit is the dead (tombstone) bit |
 | 20 | 4 | CRC-32 over bytes `0..19` **and** the key and value payload |
 | 24 | `klen` | key bytes |
 | 24+`klen` | `vlen` | value bytes |
@@ -48,17 +48,22 @@ MCP layer copies into its own buffer before it answers.
 
 ## The index holds offsets, never pointers
 
-A second structure — an open-addressing hash table — stores, per key, the
-**offset** of the record inside the arena plus its length. That is the whole
-reason the arena can be moved by `realloc`, sorted by compaction, or reloaded
-from disk without touching a single pointer.
+Two derived structures stand between a key and its bytes. An open-addressing
+hash table holds, per slot, the key's 32-bit fingerprint and an entry number;
+the **entry table** holds, per entry number, the **offset** of the record inside
+the arena, the offset of its similarity signature and its heat. Offsets, not
+pointers: that is the whole reason the arena can be moved by `realloc`, sorted
+by compaction, or reloaded from disk without fixing up a single pointer.
 
-Lookup is: hash the key, probe, compare `klen` bytes, return the value slice.
+Lookup is: hash the key, probe, compare the fingerprint and then the `klen`
+bytes, return the value slice.
 Deletion does not free bytes: it sets the dead bit, increments `n_tomb` and
 `spazzatura`, and folds the death into the timing wheel in the *same*
-function (atomic death — a key is never half-alive). The tombstone keeps the
-key bytes so a later `put` of the same key has a slot to overwrite, and so
-the "was it here?" question stays answerable.
+function (atomic death — a key is never half-alive). The slot becomes a
+tombstone: probing walks past it, so the keys behind it stay reachable, and the
+next `put` that crosses it may reuse the slot. The record itself is never
+rewritten in place: an overwrite appends a new record and buries the old one,
+and the dead bytes wait for the next compaction.
 
 ## The ordered region, and why ranges work at all
 
@@ -170,14 +175,27 @@ same first answer for every query whose best match clears 0.5.
 
 Step 3 is the invariant [I1]/[I9] in practice: derived data is rebuilt from a
 single source by a single function, so a stale filter cannot survive a
-compaction and no index can drift from the arena. It runs on `save`, on
-reload, and when the arena hits its safety ceiling. Reloading 50 000 keys from
-disk takes 64 ms including the rebuild.
+compaction and no index can drift from the arena. It runs on `pack` (always), on
+`save` when there is garbage or a tombstone to drop, and when a `put` meets the
+ceiling with garbage in the arena. A reload does not compact: it runs the same
+derivation over the records it validated. Reloading 50 000 keys from disk takes
+64 ms including the rebuild.
+
+One thing is *not* rebuilt, because the arena does not have it: **heat**. The
+entry table is born again, so every survivor restarts at one touch, dated now.
+What that costs is written [below](#the-ceiling-a-policy-not-a-wall-i14).
 
 ## The ceiling: a policy, not a wall [I14]
 
-The arena has a hard ceiling (`CAPACITA_MAX`, and 65 536 live keys by default).
-When a `put` no longer fits, the engine now decides in this order:
+The arena has a hard ceiling, and it is counted in **bytes**: `CAPACITA_MAX`,
+256 MiB (`motore_tetto` changes it for a C caller). There is no ceiling on the
+number of keys: 100 000 short ones live in 3.3 MB of arena. The number 65 536
+belongs to the readers that *scan*, not to the engine — `search`, the name
+resolution of `open` and the prefetcher look at no more than 65 536 live keys,
+and the ones past that are still there for `get`, `range` and `ask`, but no
+search and no prediction will name them.
+
+When a `put` no longer fits, the engine decides in this order:
 
 1. **grow** — a `realloc`, no work;
 2. **compact** — if there is garbage, one pass, and the answer may already fit;
@@ -185,10 +203,16 @@ When a `put` no longer fits, the engine now decides in this order:
 4. only when nothing is sacrificable: `MOTORE_ERR_PIENO`, the wall, declared.
 
 "Coldest" is **heat**: a touch counter plus the tick of the last touch. It
-lives in the derived record table, not in the record, so the on-disk format
+lives in the derived entry table, not in the record, so the on-disk format
 does not change — and that has a consequence stated here rather than
 discovered in production: **heat is volatile**. After a restart every key is
 cold and the policy falls back on age (`born`, which the disk *does* have).
+
+A restart is not the only thing that clears it: **every compaction does**,
+because it rebuilds the entry table. So a `save` after a delete or an overwrite,
+and every `pack`, put all keys back to one touch — a `save` with nothing to drop
+leaves heat alone. Step 2 above is a compaction too: when there was garbage to
+drop, step 3 chooses among keys that have just been levelled.
 
 Eviction is **scoped, not greedy**: only ephemeral entries (`ttl > 0`) are
 candidates. An immortal key (`ttl` 0) is the durable register and is never
@@ -230,6 +254,11 @@ The consequence is stated up front, like the TTL's: **a caller who never
 advances never promotes anything**. Movement of the clock and the policy that
 depends on it live in the same place and have the same owner.
 
+And because the rule reads heat, it inherits its limit: a compaction between the
+touches and the `advance` resets the count, and the key has to earn its three
+touches again. A caller who wants the promotion calls `advance` *before* the
+`save`.
+
 What promotion writes is exactly one field, `ttl`, and it writes it through the
 single function that also recomputes the record's CRC-32 — because the checksum
 covers the first twenty bytes, `ttl` included. Writing the field alone leaves a
@@ -266,7 +295,7 @@ it with `ttl` 0. `advance` reports how many it promoted (`promoted`), `audit`
 reports the running total.
 
 What it buys is the failure the working memory had in real use: an agent running
-for weeks fills 65 536 keys, and the notes it keeps *using* are the ones that
+for weeks fills its arena, and the notes it keeps *using* are the ones that
 stay ephemeral forever — served constantly, and still candidates for eviction
 under pressure. With promotion they stop being candidates: the ceiling stops
 being a wall for them, and what dies is the cold ephemeral garbage.
@@ -298,7 +327,7 @@ tutorial attached. The `encoding` verb is its only door.
 
 ## The error vocabulary
 
-Six codes, and they mean what they say:
+Zero for done, seven refusals, and they mean what they say:
 
 | Code | Value | Meaning |
 | --- | --- | --- |
@@ -307,8 +336,9 @@ Six codes, and they mean what they say:
 | `MOTORE_ERR_PIENO` | -2 | arena at its ceiling **and** nothing left to sacrifice [I14] |
 | `MOTORE_ERR_MANCA` | -3 | key absent, on delete or read-death |
 | `MOTORE_ERR_IO` | -4 | the file said no |
-| `MOTORE_ERR_FORMATO` | -5 | the bytes on disk are neither `PDB1` nor `PDB2` |
+| `MOTORE_ERR_FORMATO` | -5 | the bytes on disk are none of `PDB1`, `PDB2`, `DDBP` — or an archive whose seal does not match |
 | `MOTORE_ERR_TTL` | -6 | `ttl` beyond the ring's window |
+| `MOTORE_ERR_ESISTE` | -7 | `unpack`: the destination file is already there, and it is not touched |
 
 ## Design borders, kept on purpose
 

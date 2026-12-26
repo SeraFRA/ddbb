@@ -278,15 +278,21 @@ Per l'AI che ci lavora e per l'umano che la guida. Nasce da dieci capitoli
   lista per prefisso. Dopo scritture che pesano: `salva`. L'onestà è
   quella del motore: confidenza dichiarata, silenzio invece di
   invenzione.
-- **Il muro delle 65536 chiavi è una politica, non un errore** [I14]
-  (0.2.0): al tetto dell'arena il motore prima compatta, poi sacrifica
+- **Il muro dell'arena è una politica, non un errore** [I14]
+  (0.2.0): il tetto si conta in **byte** (`CAPACITA_MAX`, 256 MiB), non in
+  chiavi — 65536 è quante ne guardano `search`, la risoluzione di `open` e
+  il prefetcher, e oltre quel numero una chiave c'è ma nessuna ricerca la
+  nomina. Al tetto il motore prima compatta, poi sacrifica
   le voci **effimere** più fredde — campione di 16 con cursore che gira,
   così la put al muro resta O(1) — e solo se non c'è nulla da
   sacrificare torna `MOTORE_ERR_PIENO`. Le immortali (ttl 0) non si
   toccano mai senza avviso: sono il registro durevole. Il **calore**
   (tocchi + tick dell'ultimo tocco) vive SOLO in RAM nella tabella
   derivata: il formato su disco non lo porta, un riavvio riparte
-  freddo e la politica ricade sull'età (`nato`, che il disco ha).
+  freddo e la politica ricade sull'età (`nato`, che il disco ha). Lo
+  azzera anche **ogni compattazione** (`pack`, e `salva` quando c'è
+  qualcosa da buttare), perché rifà la tabella: tutte tornano a un tocco,
+  e chi vuole la promozione [I15] chiama `advance` prima di `salva`.
   Volatile per scelta, dichiarato nei docs: non è un bug da
   riscoprire ogni volta. Il gate è `[N]` in `prove/demo_motore.c`, e
   si prova al negativo in due modi (ignorando il calore; sacrificando
@@ -305,8 +311,9 @@ Per l'AI che ci lavora e per l'umano che la guida. Nasce da dieci capitoli
   prova solo la RAM non prova il prodotto.
 - **L'associazione si apprende dall'uso, non da un modello** [P13]
   (0.2.x): chi si è toccato **nello stesso turno** si accende insieme. Il
-  turno lo delimita il chiamante (`prefill` lo chiude), le chiavi toccate
-  da lì sono legate a due a due (max 8 per turno, entrambe le direzioni),
+  turno lo delimita il chiamante (`prefill` lo chiude), le chiavi **lette**
+  da lì (`get`, `open`; le scritture non contano) sono legate a due a due
+  (max 8 per turno, entrambe le direzioni),
   il peso dimezza ogni 512 tick e a 20 emivite non accende più. L'attivazione
   **non compete col seme**: [P12] decide il pacco come sempre, poi ogni
   seme porta i suoi compagni con `confidenza = seme × forza` (≤ 1). Da lì i

@@ -42,7 +42,9 @@ gate asks for the db by three spellings and expects all three to fall.
 The lock is `<db>.lock`, taken with `LockFileEx` on Windows and `fcntl` on
 POSIX, carrying the owner's pid at offset 64. The OS releases it when the
 process dies, even on a crash, so a stale lock cannot survive a `kill -9`. It is
-a lock on *writers*: readers (the hook, the viewer) may always read.
+a lock on *owners*: the hook, which only reads, takes none. `ddbb_ui --db` opens
+the file as an owner, so it refuses a db that is already held: to look at a live
+db, go through the gateway.
 
 ## Nothing else changes
 
@@ -71,10 +73,11 @@ authentication because there is no network.
 ## The port file
 
 `<db>.porta` is derived state: written atomically (`tmp` + rename) when the
-gateway starts, safe to delete while stopped. `prefetch_hook db lavagna` and
-the viewer read it to find the board without being told the port. If the file
-is missing or the port answers nothing, they fall back to reading the snapshot
-and say nothing — fail-open, as everywhere else.
+gateway starts, safe to delete while stopped. `prefetch_hook db lavagna` reads it
+to find the board without being told the port. If the file is missing or the
+port answers nothing, that turn gets no prediction and no error — fail-open, as
+everywhere else; it does not fall back to the snapshot. The viewer does not read
+it: `--gateway` wants the port.
 
 ## The viewer
 
@@ -82,16 +85,16 @@ and say nothing — fail-open, as everywhere else.
 
 | Flag | Effect |
 | --- | --- |
-| `--db FILE` | open the file directly (read-only path; no lock taken) |
+| `--db FILE` | open the file directly, taking its lock: it refuses a db another process owns |
 | `--gateway PORTA` | read the live board through the gateway |
 | `--html FILE` | write a self-contained page (no HTTP server, no JS bundle) |
-| `--prova` | run the viewer's own gate and exit |
+| `--prova` | draw a synthetic db held in RAM: no file, no lock |
 | `--json` | machine-readable dump |
-| `--voci N` | how many entries to render |
-| `--ogni N` | live mode: refresh every N seconds |
+| `--voci N` | how many entries to render (default 16, at most 64) |
+| `--ogni N` | live mode: rewrite the page every N seconds (needs `--html FILE`) |
 
 The page reloads itself; there is no server, no dependency, and no second
-derivation of the numbers — `motore_statistiche` is the only source for both
+derivation of the numbers — `motore_metriche` is the only source for both
 the text and the view, so the screen cannot disagree with `metrics`.
 
 ## Why the prefetcher likes this shape

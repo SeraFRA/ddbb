@@ -85,8 +85,8 @@ un fault: i controlli sul vivo si saltano, e il referto lo dice.
 
 1. `DDBB_BIN=/percorso/mcp_server` — chi la mette sa quel che fa;
 2. `mcp_server` nel `PATH`;
-3. la cache del pacchetto, dove `python -m ddbb scarica` mette l'allegato
-   del rilascio **verificandone l'impronta** contro `SHA256SUMS-<versione>`.
+3. la cache del pacchetto, dove `python -m ddbb download` mette l'allegato
+   del rilascio **verificandone l'impronta** contro `SHA256SUMS-<versione>.txt`.
 
 Nessun binario viaggia dentro la ruota: un blob dentro un `.whl` e' un
 blob che nessuno ricompila. Senza rete e senza `DDBB_BIN` la funzione
@@ -104,8 +104,11 @@ sorgenti.
 
 - la ricerca e' per **forma**, non per significato: i sinonimi non si
   trovano, e nessun addestramento li inventa;
-- il motore tiene fino a 65536 chiavi vive: e' una memoria di lavoro, non
-  un magazzino;
+- la ricerca guarda al massimo 65536 chiavi, e l'arena arriva a 256 MiB:
+  e' una memoria di lavoro, non un magazzino;
+- senza `--db` il database vive in RAM e finisce col comando; con `serve`,
+  `--db` va **prima** (`python -m ddbb --db memoria.db serve`), perche' cio'
+  che segue `serve` oggi viene ignorato;
 - il modo del db (`deterministic`, `trained`, `small`) si sceglie per
   **processo**, non per chiave;
 - un refuso di un carattere, non due.

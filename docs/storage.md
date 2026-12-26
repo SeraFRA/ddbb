@@ -22,8 +22,8 @@ answers `0`, meaning "this file never knew a clock". Both facts are deliberate;
 see [the clock](#the-clock-travels-with-the-data).
 
 The record header is the in-RAM one (see
-[engine.md](engine.md#the-shape-of-a-key-in-ram)): flags, key length, value
-length, `ttl`, birth tick, and a **CRC-32 over bytes 0..19 plus the key and
+[engine.md](engine.md#the-shape-of-a-key-in-ram)): key fingerprint, key
+length, value length, `ttl`, birth tick, and a **CRC-32 over bytes 0..19 plus the key and
 the value**. On load:
 
 - the magic and version are checked first — a wrong header is
@@ -36,9 +36,9 @@ the value**. On load:
 - the declared count at offset 8 is a declaration, not a measurement: the
   loader trusts the records it validated and reports the difference.
 
-The snapshot is **compacted by construction**: `save` compacts first, so a
-snapshot never contains garbage or tombstones. That is why the file is smaller
-than the arena after a session full of overwrites.
+The snapshot is **compacted by construction**: `save` compacts first whenever
+there is anything to drop, so a snapshot never contains garbage or tombstones.
+That is why the file is smaller than the arena after a session full of overwrites.
 
 ## `DDBP`, the portable archive (`pack`/`unpack`)
 
@@ -58,7 +58,7 @@ little-endian **explicitly** (byte by byte, not native memcpy). Layout
 | --- | --- | --- |
 | 0 | 4 | magic `D`,`D`,`B`,`P` |
 | 4 | 4 | format version (u32 LE, currently `1`) |
-| 8 | 16 | engine version (ASCII, zero-padded, e.g. `0.3.0`) |
+| 8 | 16 | engine version (ASCII, zero-padded, e.g. `0.4.1`) |
 | 24 | 4 | the tick of the pack (u32 LE) |
 | 28 | 4 | declared live keys (u32 LE) |
 | 32 | 4 | payload bytes (u32 LE) |
@@ -95,7 +95,8 @@ target — a limit inherited from PDB2 and declared).
 
 Declared limits, on purpose: **heat does not travel** (RAM only [I14]: after
 reopening from an archive every key is as cold as after a PDB2 reopen — one
-birth touch from the loader, not the history); **the tick travels** with the
+birth touch from the loader, not the history — and since `pack` compacts, the
+db that was packed starts from one touch per key as well); **the tick travels** with the
 file as in PDB2; **the archive is a derivative, never a second source of
 truth**; **privacy: an archive contains VALUES, credentials included** —
 treat it like the db (permissions, deletion). The format contract and the
@@ -159,6 +160,17 @@ sitting in the process buffer — durability that lies. The cost is measured at
    the two and says so on stderr. Before that field existed the mismatch was a
    declared limit, and its cost was real — entries born above the caller's tick
    looked born in the future, `now - born` wrapped, and they died at load.
+5. **Truncate after the snapshot, never before.** `save` truncates the log,
+   so the log only ever spans two snapshots. A crash between snapshot and
+   truncation replays the last batch again — idempotent with a frozen clock.
+   The opposite order would drop a batch that the old snapshot does not
+   contain. Deleting a key that is already gone is legal during replay: it may
+   have expired on its own.
+
+One writer, no group commit: batching 32 records amortises the `fsync` about
+30×, but at an agent's pace that batch never fills in a whole session, so it
+would degenerate into "fsync only at `save`" — i.e. not a WAL. The number, not
+the taste, closed that option.
 
 ### The clock travels with the data
 
@@ -176,17 +188,6 @@ Consequences worth knowing:
 | the same file opened by an older binary | it cannot read `PDB2` at all: `MOTORE_ERR_FORMATO` |
 | a `PDB1` file opened by this binary | it loads; the clock restarts from the caller's tick, and `doctor` declares it (`PDB1 … the old format does not carry the clock`) |
 | the caller asks for a *higher* tick than the file | the caller's tick wins: moving forward is its business |
-5. **Truncate after the snapshot, never before.** `save` truncates the log,
-   so the log only ever spans two snapshots. A crash between snapshot and
-   truncation replays the last batch again — idempotent with a frozen clock.
-   The opposite order would drop a batch that the old snapshot does not
-   contain. Deleting a key that is already gone is legal during replay: it may
-   have expired on its own.
-
-One writer, no group commit: batching 32 records amortises the `fsync` about
-30×, but at an agent's pace that batch never fills in a whole session, so it
-would degenerate into "fsync only at `save`" — i.e. not a WAL. The number, not
-the taste, closed that option.
 
 ## What a crash actually costs
 

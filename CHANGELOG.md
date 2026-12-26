@@ -8,16 +8,26 @@ lo legge chi arriva da fuori; il racconto lungo resta in italiano in
 Cosa questa 0.2 **non** promette, dichiarato in testa perche' e' la parte
 che conta: la ricerca e' per **forma**, non per significato (i sinonimi non
 si trovano, nessun addestramento li inventa); un refuso di UN carattere,
-non due; il motore tiene al massimo 65536 chiavi vive (una memoria di
-lavoro, non un magazzino) e, passato il tetto dell'arena, sacrifica le voci
+non due; l'arena arriva a 256 MiB e la ricerca guarda al massimo 65536 chiavi
+(una memoria di lavoro, non un magazzino); passato il tetto dell'arena, il
+motore sacrifica le voci
 **effimere** piu' fredde — le immortali restano, e senza candidate il muro
 torna un errore dichiarato; il calore vive in RAM, quindi dopo un riavvio
-la politica ricade sull'eta'; la latenza e' per singola chiamata sul motore,
+o una compattazione la politica ricade sull'eta'; la latenza e' per singola chiamata sul motore,
 mai quella di un LLM.
 
 ## [Unreleased]
 
 This section fills with the next work; the released history stays below, dated.
+
+### Documentation
+
+- The ceiling is 256 MiB of arena, not 65 536 keys: that number is how many
+  keys `search`, the resolution of `open` and the prefetcher look at.
+- A compaction (`pack`, or a `save` with something to drop) clears the heat, so
+  `advance` goes before `save` when promotion matters.
+- `python -m ddbb serve` ignores what follows it: `--db` goes before `serve`.
+  The MCP configuration shown until now started an in-memory db.
 
 ## [0.4.1] - 2026-12-26
 

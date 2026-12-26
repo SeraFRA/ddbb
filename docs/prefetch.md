@@ -214,10 +214,11 @@ So the second signal is a graph, learned from use and nothing else. No
 embeddings, no model, no dependency: a counter per pair.
 
 **Learning.** A *turn* is delimited by the caller: `prefill` closes the turn it
-finds open. Every key touched since the previous `prefill` (`get`, `open`,
-`remember`) is linked to every other, in both directions, up to eight keys per
-turn — because a turn with twenty keys links everything to everything, which is
-noise, not association. One occurrence is worth 1/8 of a link; eight
+finds open. Every key **read** since the previous `prefill` (`get`, `open`) is
+linked to every other, in both directions, up to eight keys per turn. Writes
+(`put`, `remember`) and the looking verbs (`peek`, `describe`) do not enter the
+turn. The cap is eight because a turn with twenty keys links everything to
+everything, which is noise, not association. One occurrence is worth 1/8 of a link; eight
 occurrences saturate at 1. The difference between 8 and 200 co-occurrences is
 not a difference in meaning.
 

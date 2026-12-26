@@ -51,8 +51,8 @@ requested items, `arena` = bytes used.
 | `put`, `remember`, `get`, `open`, `delete`, `peek`, `encoding` | O(1) |
 | `range` | O(log n + k) on the sorted region, plus a linear pass over the young ones |
 | `describe` | O(1) for the value, O(log n + k) for the neighbours |
-| `ask` | O(n) — every live key's signature is compared |
-| `search` | O(n) for the scan, O(k log k) for the ranking |
+| `ask` | O(candidates): the index hands over the keys that share a bucket with the query, at most 8 192, and only those signatures are compared |
+| `search` | O(n) for the scan (it looks at 65 536 keys at most), O(k log k) for the ranking |
 | `exists` | one probe per key, up to 256 keys per call |
 | `advance` | O(1) amortised per tick crossed (timing wheel) |
 | `save` | O(arena) to write, O(n log n) to sort on compaction |
@@ -264,12 +264,14 @@ register [I15]: an entry touched at least `MOTORE_SOGLIA_PROMOZIONE` times
 (default 3) whose last touch is within `MOTORE_FINESTRA_PROMOZIONE` ticks
 (default 4096) becomes immortal. Moving the clock is the only moment in which
 somebody states what time it is, so the policy rides on it — and a caller who
-never calls `advance` never promotes anything, exactly like the TTL.
+never calls `advance` never promotes anything, exactly like the TTL. The touches
+are counted since the last compaction, so call `advance` before `save`, not
+after ([why](engine.md#the-witness-passes-promotion-i15)).
 
 ### `audit`
 
 Contract self-check: counts live entries by walking the arena and compares them
-with the internal counter. `{"live":N,"declared":N,"coherent":true,"evicted":N,"promoted":N}`;
+with the internal counter. `{"live":N,"declared":N,"coherent":true,"evicted":N,"promoted":N,"assoc":N,"turn":N}`;
 `coherent: false` means the contract is broken and the data should not be
 trusted. `evicted` is how many ephemeral entries the ceiling policy has
 sacrificed since this process started [I14], and `promoted` how many it has
@@ -321,7 +323,8 @@ the manifest itself: any flipped byte anywhere is refused on load. Answers
 
 Declared limits: the db itself is not modified and **the WAL is not
 truncated** (the archive is a derivative, never a second source of truth);
-**heat does not travel** (a reopen starts as cold as a PDB2 reopen); **the
+**heat does not travel** (a reopen starts as cold as a PDB2 reopen), and the
+compaction clears it in the open db too; **the
 tick travels** with the file; **the archive contains VALUES, credentials
 included** — treat it like the db. Refuses to overwrite the open db file
 itself. Full format in [storage.md](storage.md#ddbp-the-portable-archive-packunpack).
@@ -365,13 +368,15 @@ The arena seen from outside:
  "live":{"counted":1,"declared":1,"coherent":true},"entries":1,
  "slots":{"total":1024,"entry":1,"tombstones":0,"load_factor_x10":7},
  "bloom":{"bits":3072,"probes_saved":0},"time":{"expired_batch":0},
- "order":{"sorted_until":0,"fence":0},"tick":1,"fault":false}
+ "order":{"sorted_until":0,"fence":0},
+ "index":{"banks_bn":10,"banks_bytes":163840},"tick":1,"fault":false}
 ```
 
 `arena` (used, capacity, `capacity_max`, garbage), live entries counted *and*
 declared with the [I7] verdict (`live`), `entries`, `slots` (entries,
 tombstones, load factor declared ×10), `bloom` (bits, probes saved), `time`
-(expired in batch), `order` (sorted-until, fence), `tick`, and any declared
+(expired in batch), `order` (sorted-until, fence), `index` (the similarity index:
+buckets per bank as a power of two, and its bytes [I16]), `tick`, and any declared
 fault. Read-only: it writes nothing, moves no clock, compacts nothing. These are
 **figures, not keys** — names come from `range`, values from `open`/`get`.
 
@@ -432,7 +437,8 @@ question `get` cannot: *how does this key live, inside the arena?*
 - `touches`, `last` — the key's **heat** [I14]: how many times it was read or
   written, and the tick of the last touch. Present only while the key is alive,
   and **volatile by design**: heat lives in RAM, so a restart starts every key
-  at zero and the ceiling policy falls back on `born`.
+  cold and the ceiling policy falls back on `born`. A compaction does the same:
+  after `pack`, or a `save` that had something to drop, `touches` is back to 1.
 
 Read-only in the strict sense: it moves no clock, writes nothing, and does not
 even increment `probes_saved` — a diagnosis that changed the number it is

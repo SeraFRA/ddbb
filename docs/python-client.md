@@ -19,13 +19,14 @@ pip install ./python
 | `python -m ddbb key KEY` | how that key lives: its identity card |
 | `python -m ddbb doctor` | the diagnosis: what is broken, and why |
 | `python -m ddbb where` | the path of the binary it would use |
-| `python -m ddbb download [--force]` | download the release asset, verifying `SHA256SUMS-<versione>` |
+| `python -m ddbb download [--force]` | download the release asset, verifying `SHA256SUMS-<version>.txt` |
 | `python -m ddbb validate` | `ping` + list the verbs: "is my setup alive?" |
 | `python -m ddbb tools` | the verbs served in this mode |
 | `python -m ddbb serve` | replace this process with the server (for real MCP client configs) |
 | `python -m ddbb call VERB k=v …` | call one verb, print the payload as JSON |
 
 Global options come before the command: `--db FILE`, `--mode M`, `--tick N`.
+Without `--db` the db lives in RAM and is gone when the command ends.
 Arguments to `call` are `key=value` — the wire's English names, which the
 client passes through untouched — interpreted as boolean, then integer, then
 string; anything that needs real JSON goes through the API instead.
@@ -75,8 +76,9 @@ pretending (no dependency is allowed here).
 or `young`), ttl and absolute expiry, the real bytes (`header + key + value`),
 the bytes of its similarity signature, its share
 of the live arena, the Bloom verdict, and its **heat** (`heat N touches, last
-at tick T`) — volatile by design, since heat lives in RAM and a restart starts
-every key cold. It is the `OBJECT ENCODING` of this
+at tick T`) — volatile by design, since heat lives in RAM: a restart starts
+every key cold, and so does a compaction (`pack`, or a `save` with something to
+drop). It is the `OBJECT ENCODING` of this
 engine — the verb behind it is `encoding`, a service verb, so it answers in
 every mode and never appears in `tools/list`.
 
@@ -134,7 +136,7 @@ protocol — it sends and returns. Two behaviours are deliberate:
 1. **`DDBB_BIN`** — an explicit path. Whoever sets it knows what they are doing.
 2. **`mcp_server` on `PATH`**.
 3. **the package cache**, where `python -m ddbb download` puts the release asset
-   after checking its SHA256 against `SHA256SUMS-<versione>`.
+   after checking its SHA256 against `SHA256SUMS-<version>.txt`.
 
 `DDBB_CACHE` relocates that cache directory; `DDBB_NO_DOWNLOAD=1` forbids
 downloading (useful in CI and on air-gapped machines). With no network and no
@@ -150,9 +152,15 @@ instead of an absolute binary path.
 
 ```json
 {"mcpServers":{"ddbb":{
-  "command":"python","args":["-m","ddbb","serve","--db","memoria.db"],
+  "command":"python","args":["-m","ddbb","--db","/path/to/memoria.db","serve"],
   "env":{"MOTORE_MCP_MODO":"small"}}}}
 ```
+
+**Mind the order.** `--db` goes *before* `serve`: today whatever follows `serve`
+is ignored without a word, and the server then runs in RAM and forgets everything
+when it stops. The mode goes in `MOTORE_MCP_MODO`, as above, because `serve` does
+not pass `--mode` on either. Use an absolute path for the db: a relative one
+resolves in whatever folder the MCP client starts from.
 
 Standard input and output are inherited, so the wire stays the wire. The same
 shape works for any MCP-speaking client; only the file it writes differs.

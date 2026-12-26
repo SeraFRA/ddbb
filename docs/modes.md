@@ -86,7 +86,7 @@ recover:
 | `ask`, `exists` | "use 'search'" |
 | `put` | "use 'remember'" |
 | `range` | "no ordered range here: this searches the words" |
-| `delete`, `advance`, `audit`, `save`, `prefetch_stat` | "not served in this mode and has no twin here: the full profile is needed" |
+| `delete`, `advance`, `audit`, `save`, `prefetch_stat`, `forget`, `pack`, `unpack` | "not served in this mode and has no twin here: the full profile is needed" |
 | `judge` | "learning lives in the trained mode (`MOTORE_MCP_MODO=trained`)" |
 
 The mapping works in both directions: asking a full db for `remember` answers
@@ -95,7 +95,6 @@ depend on which side of the door you knocked.
 
 ## What the modes do *not* change
 
-The file format, the WAL, the lock, the owner rule, the 65 536-key ceiling, the
-error codes, and the engine's latency. A db written in one mode opens in
+The file format, the WAL, the lock, the owner rule, the ceiling, the error codes, and the engine's latency. A db written in one mode opens in
 another; only the vocabulary of the door changes. That is why the mode is a
 startup flag and not a file property.

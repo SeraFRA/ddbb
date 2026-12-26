@@ -276,7 +276,9 @@ simply never calls the two verbs and ignores the new keys if it ever sees
 them; `tools/list` of a 0.4 server announces two more verbs in the full modes
 (`small` is unchanged: 3 verbs).
 
-The values moved too. `encoding`'s `state` is `alive` / `absent` /
+### The values, from 0.1 to 0.2
+
+In 0.2 the values moved too. `encoding`'s `state` is `alive` / `absent` /
 `expired_unburied` (0.1: `viva` / `assente` / `scaduta_non_sepolta`), and its
 `region` is `sorted` / `young` (0.1: `ordinata` / `giovane`): those two are
 answers only, so there is nothing to accept on input. Where a value *is* an
