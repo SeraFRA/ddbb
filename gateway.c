@@ -108,20 +108,39 @@ static void conn_a_vuoto(struct gateway_conn *c)
 
 /* ------------------------------------------------------------ il giro */
 
-static int coda_prendi(struct gateway_conn *c, const char *piu, size_t n)
+static int coda_risposta(struct gateway_conn *c, const char *risposta,
+                         size_t n)
 {
-    if (c->out_len + n > c->out_cap) {
-        size_t nuova = c->out_cap ? c->out_cap * 2 : 4096;
-        while (nuova < c->out_len + n)
+    size_t pendenti = c->out_len - c->out_off;
+    if (n >= GATEWAY_CODA_MAX ||
+        pendenti > GATEWAY_CODA_MAX - n - 1)
+        return -1;
+
+    size_t necessari = pendenti + n + 1;
+    if (c->out_off > 0) {
+        if (pendenti > 0)
+            memmove(c->out, c->out + c->out_off, pendenti);
+        c->out_off = 0;
+        c->out_len = pendenti;
+    }
+    if (necessari > c->out_cap) {
+        size_t nuova = c->out_cap ? c->out_cap : 4096;
+        while (nuova < necessari) {
+            if (nuova > GATEWAY_CODA_MAX / 2) {
+                nuova = GATEWAY_CODA_MAX;
+                break;
+            }
             nuova *= 2;
+        }
         char *buf = realloc(c->out, nuova);
         if (!buf)
             return -1;
         c->out = buf;
         c->out_cap = nuova;
     }
-    memcpy(c->out + c->out_len, piu, n);
-    c->out_len += n;
+    memcpy(c->out + c->out_len, risposta, n);
+    c->out[c->out_len + n] = '\n';
+    c->out_len = necessari;
     return 0;
 }
 
@@ -139,16 +158,10 @@ static size_t serva_riga(gateway_t *g, struct gateway_conn *c,
     if (risposta) {
         /* il filo parla A RIGHE: la risposta porta il suo newline, o
          * il cliente non la riconosce mai come oggetto finito [M1] */
-        size_t prima = c->out_len;
-        if (coda_prendi(c, risposta, rl) != 0 ||
-            coda_prendi(c, "\n", 1) != 0) {
-            /* la riga e' un'unita' [M1]: se il newline non entra si torna
-             * indietro e si perde la risposta INTERA. Prima erano due
-             * append separati e un OOM sul secondo lasciava un JSON senza
-             * a capo, che si sarebbe fuso con la risposta successiva. */
-            c->out_len = prima;
-            fprintf(stderr, "[gateway] coda di uscita esausta:"
-                            " risposta persa\n");
+        if (coda_risposta(c, risposta, rl) != 0) {
+            fprintf(stderr, "[gateway] coda di uscita oltre %zu byte:"
+                            " cliente espulso\n", GATEWAY_CODA_MAX);
+            conn_a_vuoto(c);
         }
         free(risposta);
         return 1;
@@ -259,15 +272,22 @@ size_t gateway_gira(gateway_t *g, int timeout_ms)
                 for (size_t p = 0; p < c->in_len; p++) {
                     if (c->in[p] != '\n')
                         continue;
-                    if (p > inizio && c->in[p - 1] == '\r')
-                        c->in[p - 1] = '\0';
-                    else
+                    size_t riga_len = p - inizio;
+                    if (p > inizio && c->in[p - 1] == '\r') {
+                        riga_len--;
+                        c->in[inizio + riga_len] = '\0';
+                    } else {
                         c->in[p] = '\0';
+                    }
                     const char *riga = c->in + inizio;
-                    if (*riga)         /* la riga vuota e' rumore    */
-                        servite += serva_riga(g, c, riga, strlen(riga));
+                    if (riga_len > 0)  /* la riga vuota e' rumore    */
+                        servite += serva_riga(g, c, riga, riga_len);
                     inizio = p + 1;
+                    if (c->fd == INVALID_SOCKET)
+                        break;
                 }
+                if (c->fd == INVALID_SOCKET)
+                    continue;
                 if (inizio > 0) {
                     memmove(c->in, c->in + inizio, c->in_len - inizio + 1);
                     c->in_len -= inizio;

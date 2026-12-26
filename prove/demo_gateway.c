@@ -238,6 +238,36 @@ int main(void)
         json_libera(rb);
     }
 
+    /* un NUL dentro il frame non deve troncare una richiesta valida */
+    {
+        static const char richiesta[] =
+            "{\"jsonrpc\":\"2.0\",\"id\":70,\"method\":\"ping\"}"
+            "\0garbage\n";
+        if (gateway_cliente_scrivi(&A, richiesta, sizeof richiesta - 1) != 0) {
+            fprintf(stderr, "GATE [L3] ROTTO: invio del frame con NUL\n");
+            return 1;
+        }
+        for (int i = 0; i < 5; i++)
+            gateway_gira(g, 2);
+        char riga[1024];
+        if (gateway_cliente_leggi(&A, riga, sizeof riga) != 1) {
+            fprintf(stderr, "GATE [L3] ROTTO: il frame malformato non"
+                    " riceve risposta\n");
+            return 1;
+        }
+        jval_t *errore = json_parse(riga, strlen(riga));
+        const jval_t *id = json_get(errore, "id");
+        if (!errore || !json_get(errore, "error") || !id ||
+            id->tipo != J_NULL) {
+            fprintf(stderr, "GATE [L3] ROTTO: il NUL ha trasformato il"
+                    " frame in una richiesta valida\n");
+            json_libera(errore);
+            return 1;
+        }
+        json_libera(errore);
+        printf("[L3] un NUL nel frame viene rifiutato, non troncato\n");
+    }
+
     /* GATE [L4]: tre clienti, righe spezzate e mescolate, e un
      * cliente con risposte non lette che non ferma nessuno */
     printf("[L4] nessuno parla nel tempo degli altri: righe spezzate"
