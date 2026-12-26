@@ -19,6 +19,36 @@ mai quella di un LLM.
 
 This section fills with the next work; the released history stays below, dated.
 
+## [0.4.1] - 2026-12-26
+
+This release fixes two defects in `mcp_gateway`. The engine, the wire verbs and the on-disk formats are those of 0.4.0. If you run the gateway, take this one.
+
+### Fixed
+
+- **A client that stops reading no longer grows the gateway's memory without
+  bound.** Each client's pending output is now capped at 4 MiB
+  (`GATEWAY_CODA_MAX` in `gateway.h`); a client that goes over the cap is
+  disconnected, with the reason on stderr, and the others keep talking. In
+  0.4.0 the queue had no limit. Gate `[CODA]` in `prove/demo_gateway.c`.
+- **A frame with an embedded NUL is refused whole, not cut at the NUL.** The
+  gateway measured each line with `strlen`, so `{…"method":"ping"}\0garbage`
+  was served as a valid `ping`. The JSON parser now receives the exact frame
+  length and answers with an error. Gate `[M1]` in `prove/demo_gateway.c`.
+
+### Changed
+
+- **A single answer of 4 MiB or more disconnects the client, even one that
+  reads at once.** The cap is on the answer, not only on the accumulation, so
+  values that large can no longer be read through the gateway. `mcp_server` on
+  stdio has no such cap. Declared in `docs/gateway.md`.
+
+### Notes
+
+- A `.ddbp` archive carries the engine version in its manifest, so the same db
+  packed by 0.4.0 and by 0.4.1 gives files with different bytes. The payload
+  sha256 that `pack` reports is the same. Archives from 0.4.0 still open and
+  unpack; opening one directly prints a diagnostic line on stderr.
+
 ## [0.4.0] - 2026-12-20
 
 This release makes the open db portable. `pack` and `unpack` carry it to another machine as a deterministic, verifiable `.ddbp` archive: same content → same bytes → same sha256, with a sealed 100-byte manifest (format version, engine version, tick, live key count, payload sha256) that both the loader and `unpack` refuse when any byte flips. The wire catalog grows by two verbs — 16 in deterministic, 17 in trained, 3 in small — and the guards that count them are updated in the same commit.
