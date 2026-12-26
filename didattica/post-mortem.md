@@ -1393,3 +1393,31 @@ va provata contro i dati delle fasi precedenti, perche' una forma
 troppo larga (qui «cannot be determined») cattura risposte oneste e
 sposta i conti di un'altra fase senza che nessuno se ne accorga. Fix in
 `83e94b7`.
+
+**La matrice traboccata dal loop** — `d685d86` (spike semantico-hnsw, branch
+`sperimentale-semantico-hnsw`). Nella sezione di quantizzazione int8 di
+`banco/semantico_hnsw.py` la matrice di similarita' fp32 non veniva ricalcolata
+per famiglia: la variabile `sim` restava quella dell'ULTIMA famiglia del loop
+precedente (la B), e il recall fp32 della famiglia A si calcolava sulle
+similarita' della famiglia B. Il gate S4 stampava 4/20 a k=3 dove la sezione
+recall dello STESSO run (corretta) ne stampava 12/20: e' la contraddizione fra
+due numeri dello stesso output ad aver fatto vedere il bug, non un test
+dedicato. Lezione, riconfermata: due numeri che devono dire la stessa cosa e
+non la dicono sono un gate che si e' acceso da solo; e una variabile di loop
+riusata fuori dal suo loop e' un derivato senza fonte unica (una fonte sola,
+AGENTS.md). Fix: la matrice fp32 si ricalcola DENTRO il loop, per famiglia;
+dopo il fix i due numeri coincidono (12/20) e la caduta int8 misurata e' 0,000.
+
+**Il ramo morto col nome non definito** — `619991d` (spike 2 hidden states,
+branch `sperimentale-semantico-hnsw`). Nella PRIMA stesura di
+`banco/semantico_hiddenstates.py` la stampa del campione «echo» conteneva un
+condizionale in linea con un ramo morto che riferiva un nome non definito
+(`SEPARatore_ECHO`, maiuscola sbagliata): NameError se il ramo fosse stato
+vivo, e comunque una stampa illeggibile. Trovato nella rilettura subito dopo
+la scrittura, PRIMA di qualsiasi esecuzione; pyflakes (fatto girare prima
+della prima corsa, non dopo) lo avrebbe segnalato come nome non definito nei
+rami morti. NESSUN numero e' stato toccato: il difetto non e' mai entrato in
+una misura ne' in un commit — il file e' entrato in `619991d` gia' corretto.
+Lezione, riconfermata: una stampa deve essere UNA sola espressione, i
+condizionali in linea nelle stampe sono una trappola; e il gate statico va
+prima della corsa, perche' e' lui che vede i rami morti.
