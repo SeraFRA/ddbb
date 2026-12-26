@@ -68,6 +68,9 @@ COMMIT_PERSONALI_OK = 0
 #: caduto esattamente cosi', per una riga della sua whitelist.
 AUTORI_DI_SERVIZIO = (".noreply.github.com", "@users.noreply.github.com",
                       ".local", "vibe@mistral.ai",
+                      # l'autore dei commit di Claude Code: un agente, come
+                      # Vibe. L'indirizzo intero, non il dominio.
+                      "noreply" + "@" + "anthropic.com",
                       "actions" + "@" + "github.com")
 
 PATTERN = [
