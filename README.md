@@ -27,7 +27,7 @@ writes short notes, and later reads back only the one it needs.
 
 It speaks [MCP](https://modelcontextprotocol.io), so it works with Claude Code
 and other MCP clients. It is plain C11 with zero dependencies: one binary of
-≈170 KB (Linux x86_64, 0.4.2).
+≈174 KB (Linux x86_64, 0.4.2).
 
 ## Connect it
 
