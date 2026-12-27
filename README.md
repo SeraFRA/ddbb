@@ -6,6 +6,12 @@
 
 **Working memory for AI agents: a small database in a file, that the model manages itself.**
 
+[![Demo: Claude Code finds an old decision in ddbb, in a new conversation](docs/demo/ddbb-demo.gif)](docs/demo/ddbb-demo.mp4)
+
+*A replay of real Claude Code sessions, rebuilt from their logs with the waiting
+time cut. One run with ddbb and one without: an example, not a benchmark.
+([Video, 63 s](docs/demo/ddbb-demo.mp4))*
+
 A long session fills the context window. Then it gets compacted, and details
 are lost. ddbb gives the agent a place outside the context to keep what
 matters: a decision, a finding, the point where the work stopped. The agent
