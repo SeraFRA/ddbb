@@ -26,7 +26,9 @@ This section fills with the next work; the released history stays below, dated.
   Claude Code and other MCP clients, the two use cases and the declared limits.
   Every sentence was checked against the code; the numbers stay in
   `BENCHMARK.md`, and `verdetti.py controlla` now also recomputes the README's
-  500-question table.
+  500-question table. The README also says that a restart resets the touches
+  that make a note permanent, gives the gap with BM25 at 3B (1.6 points,
+  p = 0.15), and says that the logs behind the demo video are not published.
 
 ### Fixed
 

@@ -9,7 +9,8 @@
 [![Demo: Claude Code finds an old decision in ddbb, in a new conversation](docs/demo/ddbb-demo.gif)](docs/demo/ddbb-demo.mp4)
 
 *A replay of real Claude Code sessions, rebuilt from their logs with the waiting
-time cut. One run with ddbb and one without: an example, not a benchmark.
+time cut. One run with ddbb and one without: an example, not a benchmark, and
+the logs are not published.
 ([Video, 63 s](docs/demo/ddbb-demo.mp4))*
 
 A long session fills the context window. Then it gets compacted, and details
@@ -90,8 +91,9 @@ We asked 500 questions over 501 notes, to three sizes of Qwen2.5. Accuracy:
 | BM25, best matches put in the prompt | 71.8% | 98.0% | 98.4% |
 
 ddbb beats the full context at all three sizes. Against BM25, a classic keyword
-search, it wins at 0.5B, **loses at 1.5B**, and is level at 3B. This is one
-synthetic set of notes and one family of models: a direction, not a law.
+search, it wins at 0.5B, **loses at 1.5B**, and at 3B it is 1.6 points behind, a
+gap that can be chance (p = 0.15). This is one synthetic set of notes and one
+family of models: a direction, not a law.
 
 To use this mode, add `"env": {"MOTORE_MCP_MODO": "small"}` to the JSON above.
 
@@ -129,7 +131,8 @@ rewritten 32 times. ([Details](BENCHMARK.md#9-how-we-use-it-ourselves))
 - **No wall clock.** Notes are permanent unless you give them an expiry, and time
   moves only when the caller says so, with the `advance` verb. A note
   touched at least three times, first write included, becomes permanent at the
-  next `advance`, if it has not expired by then.
+  next `advance`, if it has not expired by then. The count lives in memory only:
+  a restart sets it back to one, as if the note had just been written.
 - **Tested on Linux and Windows.** The macOS arm64 build is checked by CI only.
 
 ## What you can rely on

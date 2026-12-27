@@ -256,8 +256,8 @@ advances never promotes anything**. Movement of the clock and the policy that
 depends on it live in the same place and have the same owner.
 
 And because the rule reads heat, it inherits its limit: a restart between the
-touches and the `advance` resets the count, and the key has to earn its three
-touches again.
+touches and the `advance` resets the count. Reopening the file counts as the
+first touch, like a write, so the key needs two more.
 
 What promotion writes is exactly one field, `ttl`, and it writes it through the
 single function that also recomputes the record's CRC-32 — because the checksum

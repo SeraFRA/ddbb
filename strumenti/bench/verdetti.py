@@ -1311,7 +1311,10 @@ def controlla_readme_500(testo_benchmark):
             ("one session of 17.9 days", "17.9 days"),
             ("331 of its 3,307 tool calls",
              "3,307, of which **331 are memory calls"),
-            ("rewritten 32 times", "one key rewritten 32 times")):
+            ("rewritten 32 times", "one key rewritten 32 times"),
+            ("at 3B it is 1.6 points behind, a gap that can be chance "
+             "(p = 0.15)",
+             "| 16 / 8, +1.6 pt, p = 0.15, not relevant |")):
         misure += 1
         if nel_readme not in prosa:
             problemi.append(f"README: manca {nel_readme!r}")
