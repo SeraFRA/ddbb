@@ -90,8 +90,9 @@ nemmeno sul nome: cade su pochi \textbf{hub di rumore}
 \texttt{in-corso/appunto-sei}). \textbf{H6 rosso}: r@3 2/20 contro il
 12/20 di e5-small.
 
-La migliore delle sei varianti di pooling provate (echo2-mean) arriva a
-r@3 4/20 e top-1 nominata 11/20 --- comunque sotto e5-small, e
+Delle sei varianti di pooling provate, la migliore a r@3 (last-mean) arriva a
+5/20 e la migliore sulla nominata (echo2-mean) a 11/20 --- comunque sotto
+e5-small, e
 \textbf{nessuna} variante avvicina l'associato pubblicato (20/20). La
 diagnostica post-hoc (\textbf{dichiarata tale}, script fuori albero non
 committato) spiega il modo di fallire: i coseni last-token sono compressi
@@ -120,7 +121,8 @@ studio'' e il vicino più prossimo è la nota \emph{su} Centro ---
 indirizzo, telefono --- non quella che contiene la firma); e
 \textbf{``gli hidden states grezzi non sono una metrica di
 similarità''} --- servirebbero pooling addestrato e prompt istruiti,
-\textbf{non misurati qui} (limite dichiarato).
+\textbf{non misurati qui} (limite dichiarato; il capitolo 19 racconta la
+prima prova con uno strato addestrato).
 
 Le riserve dello spike, dichiarate in testa al DESIGN: i bracci
 sintattico \texttt{[P12]} e associato \texttt{[P13]} \textbf{non sono

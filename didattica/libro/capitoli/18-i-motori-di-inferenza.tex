@@ -143,7 +143,9 @@ uscita misurabili; allo stato del 26-12 (nota di lavoro
 \texttt{in-corso/wwrr-m0m1}) \textbf{M0+M1 sono in corso}: ambiente
 pinnato, fixture di 8 prompt con riferimento fp32 per S2, baseline
 llama.cpp con tag e sha256, e il loader safetensors in C11 con gate S1 e
-mutanti rossi fuori albero.
+mutanti rossi fuori albero. Il giorno dopo, secondo il suo \texttt{README.md},
+wwrr gira: riproduce il riferimento token per token (256 su 256), va al 68,2\%
+della velocità di llama.cpp a un thread e sa conversare.
 
 \section{Il contratto con ddbb}
 
@@ -155,4 +157,5 @@ il perché è il finding dello spike 2 del capitolo 17: correggere
 l'anisotropia degli hidden states grezzi (pooling addestrato, prompt
 istruiti) è possibile solo \textbf{dentro} il motore --- possedendo la
 pipeline (loader, forward, hidden states nativi) --- che è anche il
-canale per il \textbf{prefill semantico} di ddbb.
+canale per il \textbf{prefill semantico} di ddbb. Il capitolo 19 racconta il
+primo tentativo.

@@ -94,7 +94,8 @@ design decision:
 - **Not a semantic engine.** Similarity is syntactic: case folding, unified
   separators, substring, one-character typo, positional bigrams, MinHash.
   `search_text` looks inside the notes, but for whole words. Synonyms stay
-  out. No embedding model ships in the binary.
+  out. No embedding model ships in the binary. What we tried, and why it is not
+  in: [BENCHMARK.md](../BENCHMARK.md#and-the-models-own-hidden-state-a-hint-not-a-result).
 - **Not a training loop.** `trained` re-weights tokens from judgements
   inside one db's namespace. It is a table of counts, not a neural net, and
   `forget` erases it.

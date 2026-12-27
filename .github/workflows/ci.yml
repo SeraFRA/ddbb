@@ -142,6 +142,11 @@ jobs:
       - name: il lettore semantico si ricontrolla senza modello
         run: python strumenti/prova-semantica.py
 
+      # Le tabelle sugli stati interni di Dory vengono da wwrr: qui c'e' la
+      # copia degli estratti, e i tre testi devono dire gli stessi numeri.
+      - name: gli stati interni di Dory (tre testi contro gli estratti)
+        run: python strumenti/prova-dory.py
+
       # Il blocco [P13] e' il numero che decide una feature: pacco 0/10 senza
       # associazione, 10/10 con. Si ricalcola dai bit committati (dieci scene x
       # tre bracci x due modelli), senza GPU e senza modello, e il controllo

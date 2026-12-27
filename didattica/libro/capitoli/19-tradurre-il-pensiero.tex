@@ -1,0 +1,260 @@
+\chapter[Tradurre il pensiero in una ricerca]{Tradurre il pensiero in una ricerca: modelli looped, stati interni, vettori}
+
+\epigraph{\emph{Il modello ha già letto la conversazione. Bisogna davvero
+chiedergli di riscriverla?}}{}
+
+\section{La domanda}
+
+Il prefetch di ddbb guarda i \textbf{nomi} delle note (capitolo 11). Un
+modello di embedding come e5-small legge il \textbf{testo} (capitolo 17). C'è
+una terza cosa da guardare: mentre legge la conversazione, il modello che
+risponde si costruisce dentro una rappresentazione di ciò che ha capito. È già
+fatta di numeri. Può diventare lei la domanda da fare al database?
+
+La risposta corta, al 27 dicembre 2026: \textbf{presa così com'è, no; tradotta,
+forse}. Il ``no'' è misurato. Il ``forse'' è un indizio, perché la misura che
+lo porta \textbf{non è valida per le nostre stesse regole}: un controllo è
+uscito rosso. Il capitolo racconta tutte e due le cose.
+
+Gli esperimenti si chiamano M7a e M7b e vivono nel progetto fratello wwrr
+\cite{wwrr}: \texttt{docs/M7A.md} su main, \texttt{docs/M7B.md} sul ramo
+\texttt{m7b-traduttore}. Le soglie sono state scritte prima dei numeri. I due
+estratti sono copiati qui, in
+\texttt{strumenti/bench/verdetti/}\allowbreak\texttt{dory-m7a.txt} e
+\texttt{dory-m7b.txt}, e \texttt{strumenti/prova-dory.py} confronta con loro le
+tabelle di questo capitolo a ogni push.
+
+\section{Che cos'è uno stato interno}
+
+Un modello di linguaggio è una pila di strati. Ogni parola (più precisamente
+ogni \textbf{token}) entra come una fila di numeri, e ogni strato la corregge
+guardando le parole precedenti. Quella fila, a un certo punto della pila, è lo
+\textbf{stato interno} del token. Alla fine un ultimo pezzo la trasforma in una
+probabilità per ogni parola possibile, e il modello scrive.
+
+Lo stato dell'\textbf{ultimo} token è il più interessante: ha potuto guardare
+tutto il testo, ed è quello da cui nasce la parola successiva. Se il modello ha
+capito che si parla di una cena con una bambina celiaca, è lì che deve esserci
+qualcosa.
+
+Attenzione a che cosa si può chiedere a uno stato. È calcolato dal testo,
+quindi \textbf{non contiene fatti che nel testo non ci sono}. Può però
+contenere ciò che il modello ne ha ricavato, e che si perderebbe riassumendolo
+in una frase.
+
+\section{Che cos'è un modello looped}
+
+In un modello normale ogni strato si attraversa una volta. In un modello
+\textbf{looped} (a giri) un blocco di strati si \textbf{ripete}, con gli stessi
+pesi: più calcolo, nessun parametro in più. Nanbeige, nel capitolo 14, ripete
+22 strati due volte.
+
+Dory2.0 4B di NVIDIA \cite{doryblog} ha 52 strati in tre blocchi: 14 di
+ingresso, 24 condivisi, 14 di uscita. Il blocco condiviso gira da 1 a 4 volte,
+e lo decide chi chiama, a ogni richiesta. Chiamiamo $h$ l'uscita del blocco di
+ingresso e $s_i$ lo stato dopo il giro $i$. Si parte da $s_0 = h$, e a ogni
+giro:
+
+\begin{align*}
+r_i &= \text{blocco condiviso}(s_{i-1} + h) \\
+s_i &= s_{i-1} + \beta_i \odot (r_i - s_{i-1})
+\end{align*}
+
+La prima riga dice che ogni giro rilegge anche l'ingresso, così non lo
+dimentica. La seconda dice che il blocco \emph{propone} uno stato nuovo, $r_i$,
+e il modello decide \textbf{quanto} muoversi verso la proposta. Il passo
+$\beta_i$ è imparato e può essere diverso per ogni token e per ogni numero dello
+stato ($\odot$ è il prodotto elemento per elemento). Il blocco sa anche a che
+giro si trova e quanti ne sono stati chiesti.
+
+\textbf{Perché è interessante per noi.} Lo stato ha 3072 numeri e la
+\textbf{stessa forma a ogni giro}. Si può quindi fotografare dopo ogni giro e
+chiedersi se, pensandoci di più, diventa una domanda migliore per il database.
+
+\section{Primo esperimento: gli stati grezzi}
+
+M7a ha 340 domande e 880 note in italiano, con fatti inventati. Le
+\textbf{parafrasi} non hanno parole in comune con la nota giusta. Nelle
+\textbf{trappole} un'altra nota nomina la stessa persona ma non risponde. Ogni
+lettore propone 4 note, quante il prefetch, e si conta quante volte quella
+giusta è fra le quattro. Metà delle domande serve a scegliere la variante (quale
+giro, ultimo token o media), l'altra metà a misurarla, una volta sola: 100
+parafrasi e 50 trappole.
+
+\begin{center}\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+chi cerca & parafrasi & trappole & insieme \\
+\midrule
+prefetch di ddbb (solo nomi) & 3,0\% & 4,0\% & 3,3\% \\
+Qwen2.5-0.5B, stato grezzo & 2,0\% & 0,0\% & 1,3\% \\
+Dory, un giro, stato grezzo & 7,0\% & 4,0\% & 6,0\% \\
+Dory, quattro giri, stato grezzo & 12,0\% & 4,0\% & 9,3\% \\
+e5-small & 33,0\% & 8,0\% & 24,7\% \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+I quattro controlli sulla misura sono verdi, le tre soglie sull'utilità sono
+\textbf{rosse}. Dory batte il prefetch di 9 punti ma ne servivano 20; sta 15,3
+punti sotto e5-small; quattro giri aggiungono 3,3 punti a un giro, e ne
+servivano 5. \textbf{Risultato negativo}, coerente con quello su Qwen del
+capitolo 17.
+
+Il perché, a parole: lo stato è fatto per \textbf{indovinare la parola dopo},
+non per stare vicino ai testi che parlano della stessa cosa. e5-small invece è
+stato addestrato proprio a quello.
+
+\subsection*{Che cosa fa lo stato, giro dopo giro}
+
+\begin{center}\small
+\begin{tabular}{@{}lcc@{}}
+\toprule
+ & quanto si sposta, rispetto & coseno col \\
+ & alla sua lunghezza & giro prima \\
+\midrule
+giro 1 & 29,50 & 0,168 \\
+giro 2 & 0,14 & 0,990 \\
+giro 3 & 0,37 & 0,921 \\
+giro 4 & 0,86 & 0,523 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Il primo giro stravolge lo stato, il secondo lo lascia quasi fermo, il terzo e
+il quarto lo muovono sempre di più. Molti modelli a giri si comportano in un
+altro modo: ogni strato del ciclo tende a un punto fisso \cite{loopedmech}. Il
+perché di questa differenza \textbf{non è stato misurato}: è un'osservazione,
+non una spiegazione.
+
+\section{Il traduttore}
+
+Lo stato di Dory e il vettore di e5 sono due lingue diverse: la prima ha 3072
+numeri per testo, la seconda 384. Confrontarli non ha senso. L'idea di M7b è
+imparare una \textbf{traduzione}, la più semplice possibile, un solo strato
+lineare:
+\[
+q = \frac{W s + b}{\lVert W s + b \rVert}
+\]
+dove $s$ è lo stato della domanda, $q$ la domanda tradotta e $W$ una tabella di
+$384 \times 3072$ numeri. Con $b$ fanno 1\,180\,032 numeri da imparare, contro i
+4 miliardi del modello, che \textbf{non si tocca}.
+
+Le \textbf{note restano vettori di e5}, calcolati una volta quando si scrivono.
+Si traduce solo la domanda. La ricerca è quella di sempre: il coseno fra $q$ e
+ogni nota, e si tengono le prime.
+
+\subsection*{Come impara}
+
+Servono esempi di domande col testo giusto: 10\,000 coppie di SQuAD-it
+\cite{squadit}, domande e paragrafi di enciclopedia in italiano. Si prendono a
+gruppi di 500. Per ogni domanda $i$ il paragrafo giusto $n_i$ deve vincere
+contro i 499 degli altri:
+\[
+\text{errore}_i = -\log \frac{e^{\,q_i \cdot n_i / \tau}}
+{\sum_{j=1}^{500} e^{\,q_i \cdot n_j / \tau}}, \qquad \tau = 0{,}05
+\]
+È un \textbf{addestramento contrastivo}: avvicina la coppia giusta e allontana
+le altre. Il numero $\tau$ decide quanto pesano i concorrenti più vicini. Le
+domande della prova \textbf{non entrano mai} nell'addestramento.
+
+Il principio non è nostro: un lavoro del marzo 2026 allena una piccola testa
+sugli stati interni di un agente e dichiara di conservare il 97\% della qualità
+della strada in due modelli \cite{nativeret}.
+
+\section{Secondo esperimento: gli stati tradotti}
+
+M7b ha domande nuove: 200 parafrasi e 200 \textbf{conversazioni}, in cui nessuno
+chiede niente ma una nota servirebbe. C'è anche un avversario nuovo:
+\textbf{Dory che scrive} in una frase che cosa cercare, letta poi da e5. È lo
+stesso modello con due uscite, lo stato o le parole.
+
+\begin{center}\small
+\begin{tabular}{@{}lcc@{}}
+\toprule
+chi cerca & parafrasi & conversazioni \\
+\midrule
+prefetch di ddbb & 2,0\% & 0,5\% \\
+Dory, stato grezzo & 9,0\% & 1,0\% \\
+e5-small & 11,5\% & 4,0\% \\
+Dory che scrive, poi e5 & 17,0\% & 9,5\% \\
+Qwen2.5-0.5B-Instruct tradotto & 19,0\% & 6,0\% \\
+Dory tradotto & 31,5\% & 9,0\% \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Questi numeri sono osservati, non acquisiti.}
+
+\subsection*{Perché la misura non vale}
+
+Prima della corsa avevamo scritto un controllo del controllo: si copia la
+risposta dentro la domanda, e il lettore \emph{deve} trovarla. Serve a sapere
+che lo strumento, quando c'è qualcosa da vedere, lo vede. e5 la trova nel 97,5\%
+dei casi, \textbf{Dory tradotto nel 5,0\%}. Il programma la voleva per entrambi:
+rosso, quindi \texttt{MISURA: NON VALIDA}.
+
+Una spiegazione possibile, trovata \textbf{dopo}: il traduttore tiene \emph{che
+cosa si sta chiedendo} e butta le parole copiate in coda, mentre lo stato grezzo
+la risposta copiata la trova nel 77,5\% dei casi. In quel caso sarebbe sbagliato
+il controllo, non il lettore. Ma una spiegazione arrivata dopo i numeri non
+riapre una soglia scritta prima.
+
+\subsection*{Che cosa suggerisce}
+
+\begin{itemize}
+  \item \textbf{Sulle parafrasi la traduzione sembra funzionare}: 22,5 punti
+        sopra lo stato grezzo e 20 sopra e5. Il secondo vantaggio è generoso:
+        contro la versione di e5 migliore a posteriori, al 23,5\%, scende a 8.
+  \item \textbf{L'ipotesi delle sfumature non è passata.} L'idea era che lo
+        stato cogliesse ciò che la frase scritta perde, proprio nelle
+        conversazioni. Serviva un vantaggio di 10 punti: lo stato fa 9,0\%, la
+        frase scritta 9,5\%.
+  \item \textbf{Le conversazioni restano difficili per tutti}: nove volte su
+        dieci la nota giusta non è fra le quattro.
+  \item Anche il piccolo \textbf{Qwen da mezzo miliardo}, tradotto, sta sopra
+        e5 sulle parafrasi. È l'indizio più utile in pratica, per la ragione
+        della prossima sezione.
+\end{itemize}
+
+La conferma si chiama M7c: traduttori congelati, domande nuove, metà delle quali
+scritte da un altro modello, e un controllo adatto. Al 27 dicembre
+\textbf{non ha ancora risultati}. Se li smentirà, questo capitolo cambierà.
+
+\section{Che cosa vorrebbe dire per un database}
+
+\begin{enumerate}
+  \item \textbf{Alla scrittura}: chi chiama calcola il vettore e5 della nota, una
+        volta. In int8 sono 388 byte (capitolo 17).
+  \item \textbf{A ogni messaggio}: il motore di inferenza ha già lo stato, perché
+        sta leggendo la conversazione. Tradurlo costa una moltiplicazione fra
+        una tabella e un vettore, non un secondo modello.
+  \item \textbf{Nel database}: il coseno con le note, e le prime entrano nel
+        pacchetto del prefetch.
+\end{enumerate}
+
+Tre conseguenze, che valgono qualunque sia l'esito di M7c:
+
+\begin{itemize}
+  \item \textbf{Il traduttore appartiene al modello.} Se cambia il modello, la
+        tabella $W$ va rifatta; le note no, finché il loro spazio resta quello di
+        e5. È il vantaggio di tradurre la domanda e non le note.
+  \item \textbf{Il database non deve sapere niente.} Riceve un vettore e
+        confronta. Vale la regola del capitolo 18: i vettori li calcola chi
+        chiama. \textbf{Oggi ddbb non ha un verbo che li accetti}, e questo
+        capitolo non lo promette.
+  \item \textbf{Lo stato bisogna averlo.} Un modello dietro un'API di solito non
+        lo dà. E Dory, su un PC senza GPU, a stima impiegherebbe da 14 a 33
+        secondi per domanda. Qwen da 0,5B invece è il modello che wwrr fa già
+        girare: per questo conta più lui di Dory.
+\end{itemize}
+
+\section{L'altra strada}
+
+L'associazione \texttt{[P13]} (capitolo 15) non prova a capire il significato:
+ricorda quali note si leggono insieme. Le due strade rispondono a domande
+diverse. La traduzione serve per la nota \textbf{mai aperta}, detta con altre
+parole. L'associazione serve per la nota che \textbf{nessun testo rivela}, e che
+solo l'uso può collegare: è il caso delle 40 domande ``legame'', messe negli
+esperimenti apposta perché dal testo non si risolvano. Lì Dory tradotto trova lo
+0,0\%, come deve.

@@ -1,0 +1,79 @@
+# Copia di esperimenti/m7b/estratto.txt di github.com/SeraFRA/wwrr, commit e96b32d (ramo m7b-traduttore).
+# M7b, risultati del 2026-12-27. Codice: commit 72336d2 di questo repo.
+# Stati: Kaggle, due Tesla T4, fp32, 6009 secondi, 1,67 ore di quota.
+# Misura: sul PC di docs/AMBIENTE.md, misura.py lanciato una volta sola, EXIT 1.
+# sha256 dei file sul PC, non committati:
+#   ranghi.json 07cd9a0626e287f2fcaa1faaf80009f96bc98a01187dfe7dab843a019ed114da
+#   misura.json 34a7ddb897108679818131676da95be5bc2b2c4dde3b35af25ce6db1b9cb6000
+# Percentuale di domande con la nota giusta fra le 4 proposte. P e C: 200
+# domande nuove per famiglia. L: le 40 di M7a.
+lettore           P      C    P+C      L  variante
+prefetch        2.0    0.5    1.2    0.0
+dory grezzo     9.0    1.0    5.0    2.5  nuda giro4 ultimo centrata
+dory           31.5    9.0   20.2    0.0  richiesta giro4 ultimo, 3 passate
+dory scrive    17.0    9.5   13.2    0.0  senza traduttore
+e5             11.5    4.0    7.8    0.0  senza traduttore centrata
+qwen           19.0    6.0   12.5    0.0  richiesta fine ultimo, 10 passate
+  [OK] S1 scarto 0
+  [OK] S1 controprova col giro sbagliato 20.94
+  [OK] S2 coppie mai viste: 58.8%
+  [OK] S2 controprova non allenato: 0.5%
+  [OK] S3 dory coppie mescolate: 0.0%
+  [OK] S3 qwen coppie mescolate: 0.5%
+  [OK] S4 prefetch: 1.2%
+  [OK] S5 migliore sui legami: 2.5%
+  [ROSSO] S5 controprova dory risposta copiata: 5.0%
+  [OK] S5 controprova e5 risposta copiata: 97.5%
+  [OK] T1 P, Dory tradotto su grezzo: +22.5, p=1e-07
+  [OK] T2 P, Dory tradotto su e5: +20.0, p=1.6e-07
+  [ROSSO] T3 C, Dory tradotto su Dory che scrive: -0.5, p=1; su e5: +5.0, p=0.031
+  [OK] T4 P+C, Qwen tradotto su e5: +4.8, p=0.016
+MISURA: NON VALIDA
+# Coppie SQuAD-it mai viste, entro 4 su 1000: dory 58.8, e5 91.0, qwen 53.1
+
+# Raccolta "scelta", P+T / C, per variante (3 ; 10 ; 30 passate).
+dory nuda giro1 media        27.7/8.3 ; 24.3/6.7 ; 17.3/3.3
+dory nuda giro1 ultimo       25.3/3.3 ; 24.7/1.7 ; 17.7/1.7
+dory nuda giro4 media        27.3/8.3 ; 22.0/6.7 ; 19.0/3.3
+dory nuda giro4 ultimo       26.3/3.3 ; 24.7/0.0 ; 20.3/0.0
+dory richiesta giro1 ultimo  29.0/1.7 ; 28.0/3.3 ; 22.0/3.3
+dory richiesta giro4 ultimo  34.3/5.0 ; 29.3/3.3 ; 24.0/5.0
+qwen nuda fine media         17.0/3.3 ; 18.3/0.0 ; 15.7/0.0
+qwen nuda fine ultimo        14.7/1.7 ; 15.3/1.7 ; 12.0/1.7
+qwen nuda meta media         16.3/3.3 ; 14.3/3.3 ; 15.3/1.7
+qwen nuda meta ultimo         9.0/0.0 ; 10.0/0.0 ;  7.3/0.0
+qwen richiesta fine ultimo   27.3/3.3 ; 26.3/10.0 ; 24.0/5.0
+qwen richiesta meta ultimo   14.0/0.0 ; 14.7/0.0 ; 11.0/0.0
+e5 tradotto                  19.3/3.3 ; 22.7/1.7 ; 22.0/1.7
+dory scrive tradotto         15.7/3.3 ; 18.0/8.3 ; 21.7/8.3
+# Senza traduttore (non centrata ; centrata).
+e5                           19.7/5.0 ; 16.7/8.3
+dory scrive                  23.0/18.3 ; 19.0/10.0
+dory grezzo giro1 media       1.7/0.0 ;  2.3/0.0
+dory grezzo giro1 ultimo      1.0/0.0 ;  2.0/1.7
+dory grezzo giro4 media       3.3/0.0 ;  3.3/1.7
+dory grezzo giro4 ultimo      3.7/1.7 ;  7.3/0.0
+
+# LETTURE ESPLORATIVE, fatte dopo il verdetto. Non cambiano nessuna soglia.
+# "copia": risposta scritta in coda alla domanda L, entro 4 su 40.
+dory grezzo giro4 ultimo     75.0 ; 77.5   (non centrata ; centrata)
+e5 senza traduttore         100.0 ; 97.5
+dory scrive                   5.0 ;  2.5
+dory nuda giro1 media        10.0 ; 30.0 ; 15.0   (3 ; 10 ; 30 passate)
+dory nuda giro4 media        10.0 ; 20.0 ; 17.5
+dory nuda giro1 ultimo        5.0 ;  0.0 ;  0.0
+dory nuda giro4 ultimo        0.0 ;  2.5 ;  2.5
+dory richiesta giro1 ultimo   5.0 ;  0.0 ;  0.0
+dory richiesta giro4 ultimo   5.0 ;  0.0 ;  0.0
+e5 tradotto                   5.0 ; 70.0 ; 97.5
+# "misura", rivali, P / C.
+e5 senza traduttore          13.5/3.5 ; 11.5/4.0
+e5 tradotto                  12.0/3.0 ; 19.0/3.0 ; 23.5/1.0
+dory scrive                  17.0/9.5 ; 15.0/10.5
+dory scrive tradotto         12.5/6.5 ; 17.0/5.5 ; 20.0/7.0
+# McNemar, Dory tradotto (variante scelta) contro. p non corretti per i
+# confronti multipli.
+P  dory scrive, variante scelta                      +14.5  p=0.00042
+P  e5 tradotto 30 passate, migliore a posteriori      +8.0  p=0.033
+P  dory scrive tradotto 30, migliore a posteriori    +11.5  p=0.0038
+C  dory scrive centrata, migliore a posteriori        -1.5  p=0.66

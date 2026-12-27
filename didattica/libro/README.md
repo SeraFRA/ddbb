@@ -11,7 +11,8 @@ nella Parte IV spiega come si misura e cosa è stato **escluso**, col motivo.
 Le Parti V e VI raccontano cosa è arrivato dopo --- il banco con agenti LLM
 veri (fasi 13-15), i contratti [I14]-[I16] e [P13], l'archivio .ddbp con lo
 spike Lean, il registry MCP e la PR #3 --- e la teoria del contorno: i
-database semantici e i motori di inferenza.
+database semantici, i motori di inferenza, e gli stati interni di un modello
+tradotti in vettori di ricerca.
 
 Ogni numero nel libro è misurato dai banchi del repository o riportato dalle
 corse preregistrate; ogni limite è dichiarato nel capitolo in cui compare.
@@ -51,9 +52,9 @@ capitoli/08..11              Parte III— il prodotto (MCP, modi, lavagna, prefe
 capitoli/12..13              Parte IV — la misura e l'obitorio
 capitoli/14..16              Parte V  — cosa è arrivato dopo (banco con agenti
                              veri, contratti I14-I16/P13, .ddbp/Lean/registry/PR#3)
-capitoli/17..18              Parte VI — la teoria intorno (database semantici,
-                             motori di inferenza)
-capitoli/19-conclusione.tex  cosa resta, cosa manca
+capitoli/17..19              Parte VI — la teoria intorno (database semantici,
+                             motori di inferenza, stati interni come ricerca)
+capitoli/20-conclusione.tex  cosa resta, cosa manca
 bibliografia.tex             le fonti, verificate
 ```
 

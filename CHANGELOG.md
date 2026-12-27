@@ -27,6 +27,13 @@ This section fills with the next work; the released history stays below, dated.
   server already connected. Setup and limits in `docs/prefetch.md`; gate `[P16]`.
   `strumenti/conta-prefetch.py` counts what was proposed and what was read.
 
+### Docs
+
+- A model's hidden states as search vectors: a negative result and a hint, in
+  `BENCHMARK.md`, `didattica/README.md` and a new chapter 19 of the book.
+- Fixed in the book and in `didattica/README.md`: the best raw-state variant at
+  r@3 is last-mean, 5/20, not echo2-mean, 4/20.
+
 ## [0.4.2] - 2026-12-27
 
 A new verb, `search_text`, and two fixes. If you start the server with

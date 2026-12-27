@@ -270,6 +270,52 @@ the gate names the question.
 
 ---
 
+
+### And the model's own hidden state? A hint, not a result
+
+While it reads a conversation, a model builds an internal state. Can that state
+be the search query? Two experiments, run on Kaggle in the sister project
+[wwrr](https://github.com/SeraFRA/wwrr) with NVIDIA's Dory2.0 4B, a **looped**
+model: its middle 24 layers run 1 to 4 times with the same weights. Every reader
+proposes 4 notes; the tables say how often the right one is among them.
+
+**Raw states: negative** (M7a, 100 paraphrases that share no word with the note,
+50 traps where another note names the same person).
+
+| reader | paraphrases | traps | both |
+|---|---|---|---|
+| ddbb prefetch (names only) | 3.0% | 4.0% | 3.3% |
+| Qwen2.5-0.5B, raw state | 2.0% | 0.0% | 1.3% |
+| Dory, one loop, raw state | 7.0% | 4.0% | 6.0% |
+| Dory, four loops, raw state | 12.0% | 4.0% | 9.3% |
+| e5-small | 33.0% | 8.0% | 24.7% |
+
+**Translated states: not a valid measurement** (M7b). One linear layer, trained
+on other texts, maps the state into e5-small's space; the notes stay e5 vectors.
+200 new paraphrases, and 200 conversations where nobody asks but a note would
+help.
+
+| reader | paraphrases | conversations |
+|---|---|---|
+| ddbb prefetch | 2.0% | 0.5% |
+| Dory, raw state | 9.0% | 1.0% |
+| e5-small | 11.5% | 4.0% |
+| Dory writes a query, e5 reads it | 17.0% | 9.5% |
+| Qwen2.5-0.5B-Instruct, translated | 19.0% | 6.0% |
+| Dory, translated | 31.5% | 9.0% |
+
+A control written before the run copies the answer into the question and expects
+every reader to find it. e5 does in 97.5% of cases, translated Dory in 5.0%, so
+by our own rules these numbers are **observed, not established**. The idea that
+the state keeps nuances a written query loses did not pass either: 9.0% against
+9.5% on conversations. A confirmation with new questions is under way. Nothing of
+this is in ddbb, which has no verb that accepts a vector.
+
+`python strumenti/prova-dory.py` checks these tables against the extracts in
+`strumenti/bench/verdetti/dory-m7a.txt` and `dory-m7b.txt`. The full story, in
+Italian: [didattica/README.md](didattica/README.md) and chapter 19 of the
+[book](didattica/libro/).
+
 ## 4. Why it failed: nobody makes the second hop
 
 The transcripts named the cause, and it was not "semantics": the models never

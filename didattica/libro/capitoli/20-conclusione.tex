@@ -10,7 +10,7 @@ per più agenti con un solo padrone, un prefetcher che mette le chiavi
 davanti alla porta prima che il modello le chieda, e un formato di archivio
 portabile (\texttt{.ddbp}) con catena di integrità verificabile. È scritto in C11 senza
 dipendenze oltre la libreria standard: il binario del server sta in circa
-115 KB.
+174 KB (0.4.2, Linux x86\_64).
 
 \section*{I tre numeri che riassumono la tesi}
 
@@ -33,7 +33,9 @@ Nessuno di questi è una sorpresa: ognuno è stato dichiarato nel suo capitolo.
 \begin{itemize}
   \item \textbf{forma, non significato}: i sinonimi non si trovano; gli
         embedding li calcola chi chiama, e lo spike del 26-12 (capitolo 17)
-        ha misurato che il coseno da solo attira il nome, non il contenuto;
+        ha misurato che il coseno da solo attira il nome, non il contenuto.
+        Tradurre gli stati interni di un modello è un indizio, non un
+        risultato (capitolo 19);
   \item \textbf{il tetto di 65\,536 chiavi vive} (default): oggi è una
         politica \texttt{[I14]} (capitolo 15) --- grow, compatta, sacrifica
         la voce effimera più fredda --- e solo alla fine
@@ -79,8 +81,8 @@ obbligatoria} (idea del 26-12: i primi due spike, misurati, sono un risultato
 negativo, capitolo 17, con la regola che gli
 embedding li calcola chi chiama); la \textbf{fase 16} su Dory2.0, in attesa
 dell'esito dello smoke v2 (float16) e da dimensionare coi tempi misurati a
-k = 1/2/4 (capitolo 18); \textbf{wwrr} oltre M1 (forward pass con S2, greedy
-e misura con S3); l'evizione delle sole voci marcate sacrificabili (oggi
+k = 1/2/4 (capitolo 18); la \textbf{conferma M7c} sugli stati
+interni tradotti in vettori di ricerca (capitolo 19); l'evizione delle sole voci marcate sacrificabili (oggi
 \texttt{[I14]} sacrifica solo le effimere più fredde), l'handover e il lease
 formalizzati nel gateway, il prefetch tarato sul cold start dei turni, la
 versione opzionale con una piccola rete accanto al nucleo. Ognuna ha un

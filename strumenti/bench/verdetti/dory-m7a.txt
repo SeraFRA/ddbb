@@ -1,0 +1,35 @@
+# Copia di esperimenti/m7a/estratto.txt di github.com/SeraFRA/wwrr, commit 1de21f1.
+# M7a, risultati del 2026-12-27. Codice: commit 84dfaca di questo repo.
+# Vettori: Kaggle, due Tesla T4, torch 2.11.0+cu130, fp32, 1581 secondi.
+# Misura: sul PC di docs/AMBIENTE.md, una volta sola, EXIT 0.
+# sha256 di misura.json (sul PC, non committato):
+#   e45d2787130753ef96c24cad43cf28e23e3dded6b676547e2e494dce77b75c6f
+# Percentuale di domande con la nota giusta fra le 4 proposte. P, T e P+T sulla
+# meta' "misura" (100, 50, 150 domande), L su tutte le 40.
+lettore      P     T    P+T    L   variante
+prefetch    3.0   4.0   3.3   0.0
+dory1       7.0   4.0   6.0   0.0  giro1 ultimo centrata
+dory4      12.0   4.0   9.3   2.5  giro4 ultimo centrata
+e5         33.0   8.0  24.7   0.0  fine media
+qwen        2.0   0.0   1.3   0.0  fine media
+D1 OK     scarto 0.0 (soglia 1e-3); col giro sbagliato 18.83; lotto contro solo 5.5e-05
+D2 OK     100% in tutte le varianti
+D3 OK     prefetch su tutte le P: 1.5%
+D4 OK     migliore su L: 2.5%
+D5 ROSSO  Dory su prefetch, P: +9.0 punti, p=0.035
+D6 ROSSO  Dory su e5-small, P+T: -15.3
+D7 ROSSO  4 giri su 1, P+T: +3.3
+# Meta' "scelta", P+T: percentuale entro le 4, per variante.
+#          media  media centrata  ultimo  ultimo centrata
+dory4 giro0  6.0   2.7   0.0   0.7
+dory4 giro1  2.7   2.7   0.0   1.3
+dory4 giro2  0.7   0.7   0.0   0.0
+dory4 giro3  2.7   2.7   0.0   0.0
+dory4 giro4  5.3   3.3   4.7   7.3
+dory1 giro1  4.0   1.3   4.0   7.3
+# Spostamento dello stato a ogni giro, media su 16257 token delle note:
+# |dopo - prima| / |prima|, e coseno fra dopo e prima.
+giro 1  29.50  0.168
+giro 2   0.14  0.990
+giro 3   0.37  0.921
+giro 4   0.86  0.523
