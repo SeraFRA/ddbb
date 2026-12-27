@@ -288,6 +288,26 @@ const tool_t CATALOGO[] = {
   "asking for trained on a deterministic db is an error that teaches\"}"
   "},\"required\":[\"query\"]}",
   tool_cerca },
+{ FILO_V_SEARCH_TEXT,
+  "Searches INSIDE the notes: the words of the query against the key and "
+  "the text of every live entry, best first (BM25). Use it when you do not "
+  "know how the note was named; search is for the names. Returns total (how "
+  "many notes share a word) and up to k matches (integer 1..32, default 5), "
+  "each with key, confidence and an excerpt around the rarest word found, "
+  "with its offset, total_bytes and truncated: get gives the whole note. "
+  "confidence is between 0 and 1, never 1.0, and is low for a long question: "
+  "compare the matches with each other. LIMITS: WHOLE WORDS only, no typos, "
+  "no word stems, NO SYNONYMS; case does not matter, accents do. No word in "
+  "common = no matches.",
+  "{\"type\":\"object\",\"properties\":{"
+  "\"query\":{\"type\":\"string\",\"description\":"
+  "\"the words to look for (up to 64 different ones)\"},"
+  "\"k\":{\"type\":\"integer\",\"description\":"
+  "\"max matches (1..32; default 5)\"},"
+  "\"value_max\":{\"type\":\"integer\",\"description\":"
+  "\"bytes of each excerpt (0..4096; default 128; 0 = no excerpt)\"}"
+  "},\"required\":[\"query\"]}",
+  tool_cerca_testo },
 { FILO_V_JUDGE,
   "The judgement that TEACHES the search: it says whether a key was "
   "useful for a query. key (required) and useful (required, true/false); "

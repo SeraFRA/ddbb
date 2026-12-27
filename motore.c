@@ -84,6 +84,15 @@
  *       e non tocca l'inode aperto: geometrie platform diverse,
  *       contratto unico.
  *
+ *  [I17] LA RICERCA NEL TESTO NON HA UN INDICE. motore_cerca_testo
+ *       legge le note vive in una passeggiata sola e le ordina con
+ *       BM25: nessun derivato in piu', quindi niente che possa
+ *       restare indietro dopo una put, una morte o una compattazione.
+ *       Il prezzo e' dichiarato: tempo lineare nei byte dell'arena.
+ *       Non tocca niente (calore [I14] compreso) e nessuna parola in
+ *       comune vuol dire lista vuota. Il contratto intero, scritto
+ *       prima del codice, e' in didattica/preregistrazione-testo.md.
+ *
  * (I1 fonte unica, I2 identita' della voce, I3 morte atomica,
  *  I4 il disco vede solo l'ora viva e intatta, I5 prefisso sicuro,
  *  I6 risposte vive col valore: invariati dal decimo file, e ogni
@@ -163,6 +172,12 @@
                                 * non censimento */
 #define MAX_GRAMMI     66
 #define TOPLIM         8
+
+/* [I17] BM25, coi due numeri di sempre: gli stessi del concorrente nei
+ * banchi (banco/lettori.py), cosi' il confronto e' fra due motori e non
+ * fra due tarature */
+#define BM25_K1        1.2
+#define BM25_B         0.75
 #define VOCI_INIZIALI  256
 
 /* timing wheel (file 8) */
@@ -2470,6 +2485,296 @@ size_t motore_chiedi(motore_t *m, const char *query, size_t qlen,
         out[pos].confidenza = j;
     }
     return n_ris;
+}
+
+/* ------------------------------------------- la ricerca nel testo [I17] */
+
+/* LE PAROLE, una definizione sola per la domanda e per le note. Scrive in
+ * `giu` i byte piegati (uno o due) e torna quanti byte consuma; *n = 0 vuol
+ * dire separatore. Un UTF-8 monco non e' un errore: i suoi byte sono lettere
+ * e non si confondono con nessuna parola vera. */
+static size_t lettera(const uint8_t *p, size_t len, uint8_t giu[2], size_t *n)
+{
+    uint8_t c = p[0];
+    if (c < 0x80) {
+        if (c >= 'A' && c <= 'Z')
+            c = (uint8_t)(c + ('a' - 'A'));
+        *n = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
+        giu[0] = c;
+        return 1;
+    }
+    if (c == 0xC2 && len > 1 && (p[1] & 0xC0) == 0x80) {
+        *n = 0;                          /* U+0080..U+00BF: « » spazi     */
+        return 2;
+    }
+    if (c == 0xE2 && len > 2 && (p[1] & 0xC0) == 0x80 &&
+        (p[2] & 0xC0) == 0x80) {
+        *n = 0;                          /* U+2000..U+2FFF: virgolette,
+                                          * trattini, frecce, matematica  */
+        return 3;
+    }
+    if (c == 0xC3 && len > 1 && (p[1] & 0xC0) == 0x80) {
+        /* U+00C0..U+00DE meno il segno × : le maiuscole latine accentate.
+         * Maiuscola e minuscola escono tutte e due a DUE byte: con la sola
+         * maiuscola a due, `PERCHÉ` non trovava `perché` */
+        int grande = p[1] <= 0x9E && p[1] != 0x97;
+        giu[0] = c;
+        giu[1] = (uint8_t)(p[1] + (grande ? 0x20 : 0));
+        *n = 2;
+        return 2;
+    }
+    giu[0] = c;
+    *n = 1;
+    return 1;
+}
+
+typedef struct {
+    size_t   inizio, fine;    /* i byte della parola nel testo        */
+    size_t   len;             /* quanti byte ha piegata               */
+    uint64_t h;
+} parola_t;
+
+/* la prossima parola da *i in poi; 0 = finite */
+static int prossima_parola(const uint8_t *p, size_t len, size_t *i,
+                           parola_t *w)
+{
+    uint8_t giu[2];
+    size_t n = 0;
+    while (*i < len) {
+        size_t passo = lettera(p + *i, len - *i, giu, &n);
+        if (n)
+            break;
+        *i += passo;
+    }
+    if (*i >= len)
+        return 0;
+    w->inizio = *i;
+    w->len = 0;
+    w->h = 14695981039346656037ull;
+    while (*i < len) {
+        size_t passo = lettera(p + *i, len - *i, giu, &n);
+        if (!n)
+            break;
+        for (size_t b = 0; b < n; b++) {
+            w->h ^= giu[b];
+            w->h *= 1099511628211ull;
+        }
+        w->len += n;
+        *i += passo;
+    }
+    w->fine = *i;
+    return 1;
+}
+
+/* le due parole sono la stessa? L'hash propone, i byte decidono: una
+ * collisione non e' una parola in comune. */
+static int stessa_parola(const uint8_t *p, const parola_t *a,
+                         const uint8_t *q, const parola_t *b)
+{
+    if (a->h != b->h || a->len != b->len)
+        return 0;
+    size_t i = a->inizio, j = b->inizio;
+    while (i < a->fine && j < b->fine) {
+        uint8_t x[2] = { 0, 0 }, y[2] = { 0, 0 };
+        size_t nx = 0, ny = 0;
+        i += lettera(p + i, a->fine - i, x, &nx);
+        j += lettera(q + j, b->fine - j, y, &ny);
+        if (nx != ny || x[0] != y[0] || (nx == 2 && x[1] != y[1]))
+            return 0;
+    }
+    return i == a->fine && j == b->fine;
+}
+
+typedef struct {
+    const uint8_t *q;                    /* il testo della domanda       */
+    parola_t t[MOTORE_TERMINI_MAX];
+    size_t   n;
+    uint8_t  setaccio[256];              /* il byte basso dell'hash: quasi
+                                          * tutte le parole si fermano qui */
+} termini_t;
+
+/* l'indice del termine, o -1 */
+static int quale_termine(const termini_t *t, const uint8_t *p,
+                         const parola_t *w)
+{
+    if (!t->setaccio[w->h & 0xFFu])
+        return -1;
+    for (size_t j = 0; j < t->n; j++)
+        if (stessa_parola(p, w, t->q, &t->t[j]))
+            return (int)j;
+    return -1;
+}
+
+typedef struct { uint32_t off, parole; size_t posta; } colpita_t;
+typedef struct { uint32_t termine, volte; } posta_t;
+
+/* il vettore con posto per `serve` elementi; NULL = niente memoria, e
+ * quello vecchio resta del chiamante */
+static void *allunga(void *v, size_t *cap, size_t serve, size_t dim)
+{
+    if (serve <= *cap)
+        return v;
+    size_t nuova = *cap ? *cap * 2 : 256;
+    while (nuova < serve)
+        nuova *= 2;
+    void *p = realloc(v, nuova * dim);
+    if (p)
+        *cap = nuova;
+    return p;
+}
+
+int motore_cerca_testo(motore_t *m, const char *query, size_t qlen, size_t k,
+                       motore_testo_t out[], size_t *n_out, size_t *totali)
+{
+    *n_out = 0;
+    if (totali)
+        *totali = 0;
+    /* si legge solo l'arena, cioe' la verita' [I1]: i derivati potrebbero
+     * anche essere stantii e la risposta sarebbe la stessa. Niente ripara. */
+    termini_t t;
+    memset(&t, 0, sizeof t);
+    t.q = (const uint8_t *)query;
+    parola_t w;
+    for (size_t i = 0; prossima_parola(t.q, qlen, &i, &w); ) {
+        if (quale_termine(&t, t.q, &w) >= 0)
+            continue;
+        if (t.n == MOTORE_TERMINI_MAX)
+            return MOTORE_ERR_TERMINI;   /* non si taglia di nascosto     */
+        t.t[t.n++] = w;
+        t.setaccio[w.h & 0xFFu] = 1;
+    }
+    if (t.n == 0 || k == 0)
+        return MOTORE_OK;
+
+    /* LA PASSEGGIATA, una: quante parole ha ogni nota viva (serve la media)
+     * e quante volte ci sta ogni termine. I pesi si sanno solo alla fine,
+     * quindi qui si tengono le presenze e si pesa dopo. */
+    colpita_t *col = NULL;
+    posta_t   *poste = NULL;
+    size_t n_col = 0, cap_col = 0, n_poste = 0, cap_poste = 0;
+    size_t vive = 0;
+    uint64_t parole = 0;
+    uint32_t in_note[MOTORE_TERMINI_MAX] = { 0 };
+    int esito = MOTORE_OK;
+
+    for (size_t off = 0; off < m->usato; ) {
+        const uint8_t *e = m->data + off;
+        size_t qui = off;
+        off += entry_dim(e);
+        /* oggi la ruota seppellisce al tick esatto, quindi una scaduta e'
+         * gia' morta quando si arriva qui: il secondo controllo e' la stessa
+         * cintura di motore_intervallo [I8], e nessun gate lo puo' vedere */
+        if (entry_morta(e) || entry_scaduta(m, e))
+            continue;
+        uint32_t volte[MOTORE_TERMINI_MAX] = { 0 };
+        uint32_t lunga = 0;
+        int presa = 0;
+        const uint8_t *p = e + DIM_HEADER;
+        size_t pezzo[2] = { leggi_u32(e + 4), leggi_u32(e + 8) };
+        for (int z = 0; z < 2; z++) {    /* il nome, poi il testo         */
+            for (size_t i = 0; prossima_parola(p, pezzo[z], &i, &w); ) {
+                lunga++;
+                int j = quale_termine(&t, p, &w);
+                if (j >= 0) {
+                    volte[j]++;
+                    presa = 1;
+                }
+            }
+            p += pezzo[z];
+        }
+        vive++;
+        parole += lunga;
+        if (!presa)
+            continue;
+        colpita_t *c2 = allunga(col, &cap_col, n_col + 1, sizeof *col);
+        if (c2)
+            col = c2;
+        posta_t *p2 = allunga(poste, &cap_poste, n_poste + t.n,
+                              sizeof *poste);
+        if (p2)
+            poste = p2;
+        if (!c2 || !p2) {
+            esito = MOTORE_ERR_MEMORIA;
+            break;
+        }
+        col[n_col].off = (uint32_t)qui;
+        col[n_col].parole = lunga;
+        col[n_col].posta = n_poste;
+        n_col++;
+        for (size_t j = 0; j < t.n; j++)
+            if (volte[j]) {
+                in_note[j]++;
+                poste[n_poste].termine = (uint32_t)j;
+                poste[n_poste].volte = volte[j];
+                n_poste++;
+            }
+    }
+
+    if (esito == MOTORE_OK && n_col > 0) {
+        double peso[MOTORE_TERMINI_MAX], massimo = 0.0;
+        double media = (double)parole / (double)vive;
+        for (size_t j = 0; j < t.n; j++) {
+            double df = (double)in_note[j];
+            peso[j] = log(1.0 + ((double)vive - df + 0.5) / (df + 0.5));
+            massimo += peso[j] * (BM25_K1 + 1.0);
+        }
+        size_t n = 0;
+        for (size_t c = 0; c < n_col; c++) {
+            size_t fine = c + 1 < n_col ? col[c + 1].posta : n_poste;
+            double punti = 0.0;
+            for (size_t q = col[c].posta; q < fine; q++) {
+                double f = (double)poste[q].volte;
+                punti += peso[poste[q].termine] * f * (BM25_K1 + 1.0) /
+                         (f + BM25_K1 * (1.0 - BM25_B + BM25_B *
+                                         (double)col[c].parole / media));
+            }
+            motore_risposta_t r;
+            const uint8_t *e = m->data + col[c].off;
+            r.chiave     = e + DIM_HEADER;
+            r.chiave_len = leggi_u32(e + 4);
+            r.valore     = r.chiave + r.chiave_len;
+            r.valore_len = leggi_u32(e + 8);
+            r.confidenza = punti / massimo;
+            /* a pari merito vince la chiave minore: il contenuto decide,
+             * non l'ordine in cui le note sono state scritte [I16] */
+            size_t pos = n;
+            while (pos > 0 &&
+                   (out[pos - 1].nota.confidenza < r.confidenza ||
+                    (out[pos - 1].nota.confidenza == r.confidenza &&
+                     chiave_precede(r.chiave, r.chiave_len,
+                                    out[pos - 1].nota.chiave,
+                                    out[pos - 1].nota.chiave_len))))
+                pos--;
+            if (pos >= k)
+                continue;
+            if (n < k)
+                n++;
+            for (size_t s = n - 1; s > pos; s--)
+                out[s] = out[s - 1];
+            out[pos].nota = r;
+        }
+        /* DOVE GUARDARE: la prima comparsa, nel testo, del termine piu'
+         * raro che c'e'. Si rileggono solo le k note che escono. */
+        for (size_t s = 0; s < n; s++) {
+            const motore_risposta_t *r = &out[s].nota;
+            double meglio = -1.0;
+            out[s].attacco = 0;
+            for (size_t i = 0;
+                 prossima_parola(r->valore, r->valore_len, &i, &w); ) {
+                int j = quale_termine(&t, r->valore, &w);
+                if (j >= 0 && peso[j] > meglio) {
+                    meglio = peso[j];
+                    out[s].attacco = (uint32_t)w.inizio;
+                }
+            }
+        }
+        *n_out = n;
+        if (totali)
+            *totali = n_col;
+    }
+    free(col);
+    free(poste);
+    return esito;
 }
 
 /* ---------------------------------------------------- intervallo [I7] */

@@ -236,7 +236,7 @@ on: the names that teach are the ones the verb reads (`key`, `byte_max`,
 | `totale`, `totali` | `total` | `describe`'s neighbours, `range` |
 | `prefisso`, `vicini` | `prefix`, `neighbours` | `describe`'s neighbours |
 | `voci` | `entries` | `prefill`'s pack, and the counter in `metrics` |
-| `trovate` | `matches` | the neighbours of `describe`, and `ask`, `search`, `range` |
+| `trovate` | `matches` | the neighbours of `describe`, and `ask`, `search`, `range` (`search_text` was born in English, in 0.4.2) |
 | `voci_dimenticate` | `entries_forgotten` | `forget` |
 | `stato`, `dove`, `nato`, `firma`, `arena_mille` | `state`, `region`, `born`, `signature`, `arena_per_mille` | `encoding` |
 | `giudicato`, `token`, `indice` | `judged`, `tokens`, `index` | `judge`, `forget` |

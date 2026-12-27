@@ -170,6 +170,40 @@ CI repeats it on every push and compares it byte for byte with the table above.
 `python strumenti/bench/verdetti.py controlla` re-derives the cells from the same
 extract.
 
+### Searching inside the notes: `search_text`
+
+`search` compares the question with the *names* of the notes, and that is where
+the 16/48 above comes from. `search_text` (0.4.2) reads the text too and ranks
+with BM25, the competitor's own formula. Same 48 questions, same 100 notes, the
+**raw question** this time, k = 3. "Opaque names" is the same corpus with every
+note renamed `n/0001`, `n/0002`… and its old name moved into the text:
+
+| reader | descriptive names | bytes / task | opaque names | bytes / task |
+|---|---|---|---|---|
+| `search` | 16/48 | 17 | 0/48 | 0 |
+| **`search_text`** | **48/48** | **114** | **48/48** | **132** |
+| BM25, stopwords removed | 48/48 | 111 | 48/48 | 132 |
+
+At 500 questions over 501 notes the picture is the same: `search_text` 500/500
+with both kinds of names, `search` 166/500 and 0/500. At k = 1 it finds 32/48,
+exactly like BM25.
+
+**This is parity, not a win.** It is the same formula, so it finds the same
+notes; it spends 3 bytes more because it has no stopword list. What it adds is
+that the search now lives in the same file as the memory, without a second
+index. When the query is already the right words, `search` stays the cheaper
+door. And the corpus is ours and synthetic: whole words that appear in both the
+question and the note. Synonyms are found by neither.
+
+There is no index, so the time grows with the text: over 10,000 notes (2.9 MB of
+text) p50 18 ms and p95 25 ms per call, wire included, on a laptop in use.
+
+The thresholds were written before the code
+([preregistration, in Italian](didattica/preregistrazione-testo.md)). Reproduce:
+`python strumenti/prova-testo.py` compares every ranking with a BM25 written
+separately in Python (1,336 questions, 0 differences) and the counts with
+`verdetti/testo.json`, on every push.
+
 ### And a semantic reader? The same bench, four times the size
 
 The competitor nobody had measured was the **semantic** one: a sentence-embedding

@@ -65,7 +65,8 @@ prompt. For example:
 You have a persistent memory: the ddbb tools.
 - At the start of a session, and after a compaction, read the key "wip/handover".
 - Save decisions and findings as short notes, with descriptive keys such as
-  "note/api-timeout-decision": search looks at the keys, not at the text.
+  "note/api-timeout-decision": search looks at the keys.
+- If you do not know the key, use search_text: it looks inside the notes.
 - Before you stop, update "wip/handover" with where the work stands.
 - Delete a note when it is no longer true.
 ```
@@ -79,7 +80,7 @@ has one owner at a time, so give each project its own.
 
 A small language model on a modest computer has a small window, and gets lost in
 it quickly. Our bet is that good memory makes such a model much more useful. So
-ddbb has a `small` mode, with three verbs instead of sixteen: `search`, `open`
+ddbb has a `small` mode, with three verbs instead of seventeen: `search`, `open`
 and `remember`. Every verb a model can see costs it tokens and attention.
 
 We asked 500 questions over 501 notes, to three sizes of Qwen2.5. Accuracy:
@@ -105,7 +106,7 @@ going.
 ### 2. Large models: long sessions that keep the thread
 
 A large model does not need rescuing: it manages its own notes well, and the
-default mode gives it all sixteen verbs. What it gains is continuity. After a
+default mode gives it all seventeen verbs. What it gains is continuity. After a
 compaction it opens one note and carries on, instead of rebuilding the state
 from a summary.
 
@@ -120,10 +121,10 @@ rewritten 32 times. ([Details](BENCHMARK.md#9-how-we-use-it-ourselves))
 
 ## What it does not do
 
-- **No full-text search.** Search compares your words with the **names of the
-  notes** (their keys), not with what is written inside. It tolerates small
-  typos, but does not know synonyms: there are no embeddings. Descriptive keys
-  matter.
+- **No search by meaning.** `search` compares your words with the **names of the
+  notes** (their keys) and tolerates small typos. `search_text` looks inside the
+  notes too, for whole words. Neither knows synonyms: there are no embeddings.
+  Descriptive keys still matter.
 - **No SQL, no schema, no replication.** It is a key-value store in one file.
 - **One process per file.** A second one is refused, so two writers cannot
   corrupt it. For several agents on one memory there is a
@@ -157,6 +158,9 @@ The tests for these run on every push, also under ASan and UBSan.
   questions, same 100 notes: BM25 and SQLite FTS5 reach 48/48 at 111 bytes per
   task, `ddbb` at 45 with one entry where they need 2.6. That holds only when
   the query arrives as content words: given the raw question, it delivers 16/48.
+- **Given the raw question, `search_text` finds 48/48**, like BM25 and at about
+  the same cost: 114 bytes per task against 111. It is the same formula, inside
+  the same file.
 - **Injected by the harness, the memory costs fewer bytes.** On 48 tasks at
   0.5B, `ddbb-prefill` solves **43** at **131** bytes per task; BM25 and SQLite
   FTS5 solve **40** at **198** each. The accuracy gap is noise (p = 0.51), the

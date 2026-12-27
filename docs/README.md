@@ -77,7 +77,7 @@ tuning advice:
 | Limit | Value | Where it lives |
 | --- | --- | --- |
 | Arena per db | 256 MiB | `CAPACITA_MAX`: keys, values and headers together; past it the coldest **ephemeral** keys are sacrificed [I14], and only when none is left does it answer `ERR_PIENO` |
-| Keys a scan looks at | 65 536 | `search`, the resolution of `open` and the prefetcher; keys beyond it are still served by `get`, `range` and `ask`, but no search names them |
+| Keys a scan looks at | 65 536 | `search`, the resolution of `open` and the prefetcher; keys beyond it are still served by `get`, `range`, `ask` and `search_text` |
 | TTL window | 4 096 ticks | the expiry ring; a larger `ttl` is refused |
 | Value size | 4 MiB per JSON line | the wire reader; larger is a protocol error |
 | Gateway clients | 16 concurrent | `GATEWAY_CLIENTI_MAX`, loopback only |
@@ -93,7 +93,8 @@ design decision:
 
 - **Not a semantic engine.** Similarity is syntactic: case folding, unified
   separators, substring, one-character typo, positional bigrams, MinHash.
-  Synonyms stay out. No embedding model ships in the binary.
+  `search_text` looks inside the notes, but for whole words. Synonyms stay
+  out. No embedding model ships in the binary.
 - **Not a training loop.** `trained` re-weights tokens from judgements
   inside one db's namespace. It is a table of counts, not a neural net, and
   `forget` erases it.

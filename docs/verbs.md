@@ -9,8 +9,8 @@ Which verbs exist depends on the mode (see [modes.md](modes.md)):
 | Mode | Catalogue |
 | --- | --- |
 | `small` | 3: `search`, `open`, `remember` |
-| `deterministic` | 16: `put` `get` `peek` `describe` `ask` `range` `exists` `delete` `advance` `audit` `save` `prefetch_stat` `search` `forget` `pack` `unpack` |
-| `trained` | 17: the same, plus `judge` |
+| `deterministic` | 17: `put` `get` `peek` `describe` `ask` `range` `exists` `delete` `advance` `audit` `save` `prefetch_stat` `search` `search_text` `forget` `pack` `unpack` |
+| `trained` | 18: the same, plus `judge` |
 
 `metrics`, `prefill` and `encoding` are **service verbs**: they answer in
 every mode and never appear in `tools/list`. The catalogue a model reads stays
@@ -53,6 +53,7 @@ requested items, `arena` = bytes used.
 | `describe` | O(1) for the value, O(log n + k) for the neighbours |
 | `ask` | O(candidates): the index hands over the keys that share a bucket with the query, at most 8 192, and only those signatures are compared |
 | `search` | O(n) for the scan (it looks at 65 536 keys at most), O(k log k) for the ranking |
+| `search_text` | O(arena): one walk over every live note, all of them. 25 ms at p95 over 10 000 notes of 300 bytes |
 | `exists` | one probe per key, up to 256 keys per call |
 | `advance` | O(1) amortised per tick crossed (timing wheel) |
 | `save` | O(arena) to write, O(n log n) to sort on compaction |
@@ -190,6 +191,45 @@ teaching error.
 `mode: "trained"` weights tokens with the lexicon learned from judgements and
 declares the table version (`index`). Without judgements the two modes are
 identical, and asking `trained` of a `deterministic` db is a teaching error.
+
+### `search_text`
+
+Searches **inside** the notes: the words of the query against the key and the
+text of every live entry, ranked with BM25. `search` is for the names; this is
+for when you do not know how the note was named.
+
+| Param | Type | Notes |
+| --- | --- | --- |
+| `query` | string | required; up to 64 different words, more are refused |
+| `k` | integer | max matches (1..32, default 5) |
+| `value_max` | integer | bytes of each excerpt (0..4096; default 128; `0` = no excerpt) |
+
+```json
+{"total":1,"matches":[{"key":"n/7","confidence":0.268,
+ "excerpt":"we chose 30 seconds because the gateway closes first",
+ "offset":40,"truncated":true,"total_bytes":589}]}
+```
+
+`total` counts every note that shares at least one word. The `excerpt` is cut
+around the rarest word found, starts at byte `offset` of the value and never
+splits a UTF-8 character; `get` returns the whole note.
+
+`confidence` is the score divided by the highest score that query could reach:
+between 0 and 1, never 1.000. A word that is in no note lowers it. It is low for
+a long question, so compare the matches of one answer with each other, not with
+a fixed threshold, and not with the confidence of `search`. At equal confidence
+the smaller key comes first. No word in common → `{"total":0,"matches":[]}`.
+
+The limits: **whole words only**. No typos, no stems (`renew` does not find
+`renewal`), no synonyms. Case is folded, for accented Latin letters too, but
+accents count: `perche` does not find `perché`. A script that does not put
+spaces between words is matched run by run.
+
+There is no index to keep: every call reads the live notes, so the answer cannot
+be stale, and the time grows with the bytes stored. It changes nothing: no heat
+[I14], no turn [P13], no lexicon. Not served in `small`
+([why it is three verbs](modes.md#small)). Measured against BM25 in
+[BENCHMARK.md](../BENCHMARK.md#searching-inside-the-notes-search_text).
 
 ### `judge` — trained mode only
 

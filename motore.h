@@ -47,7 +47,8 @@ enum {
     MOTORE_ERR_IO      = -4,
     MOTORE_ERR_FORMATO = -5,
     MOTORE_ERR_TTL     = -6,   /* ttl oltre la finestra dell'anello  */
-    MOTORE_ERR_ESISTE  = -7    /* la destinazione dell'unpack c'e' gia' */
+    MOTORE_ERR_ESISTE  = -7,   /* la destinazione dell'unpack c'e' gia' */
+    MOTORE_ERR_TERMINI = -8    /* domanda oltre MOTORE_TERMINI_MAX parole */
 };
 
 /* la versione del motore: la stessa di VERSION, e la CI lo controlla
@@ -271,6 +272,24 @@ uint64_t motore_banchi_byte(const motore_t *m);
 size_t motore_chiedi(motore_t *m, const char *query, size_t qlen,
                      size_t k, motore_risposta_t risposte[],
                      size_t *n_candidati);
+
+/* [I17] LA RICERCA NEL TESTO: le k note vive le cui parole (nome + testo)
+ * rispondono meglio alla domanda, con BM25. Parole INTERE, maiuscole e
+ * maiuscole accentate piegate; niente refusi, radici o sinonimi.
+ * La confidenza e' il punteggio diviso il massimo possibile per quella
+ * domanda: sta in (0, 1), e una parola che non c'e' in nessuna nota la
+ * abbassa. `attacco` e' il byte del testo dove comincia la prima comparsa
+ * della parola piu' rara trovata (0 se sta solo nel nome).
+ * `out` ha posto per k risposte; *n quante sono, *totali quante note hanno
+ * almeno una parola in comune. Torna MOTORE_OK, MOTORE_ERR_TERMINI (troppe
+ * parole diverse: non si taglia di nascosto) o MOTORE_ERR_MEMORIA. */
+#define MOTORE_TERMINI_MAX 64
+typedef struct {
+    motore_risposta_t nota;
+    uint32_t          attacco;
+} motore_testo_t;
+int motore_cerca_testo(motore_t *m, const char *query, size_t qlen, size_t k,
+                       motore_testo_t out[], size_t *n, size_t *totali);
 
 /* tutte le vive in [da, a]: parte ordinata in ordine di chiave, poi
  * le giovani in ordine di nascita; riempie risposte fino a k_max e

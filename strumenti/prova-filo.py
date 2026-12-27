@@ -624,6 +624,7 @@ GIRO_BASE = [
     ("encoding", {"key": "nota/gate-filo"}),
     ("range", {"from": "", "to": "nota/\u00ff", "k": 8}),
     ("search", {"query": "nota gate filo", "k": 4}),
+    ("search_text", {"query": "interroga il server", "k": 4}),
     ("exists", {"keys": ["nota/gate-filo", "nota/assente"]}),
     ("metrics", {}),
     ("audit", {}),

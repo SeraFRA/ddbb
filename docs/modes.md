@@ -26,7 +26,7 @@ the words. See [prefetch.md](prefetch.md#what-is-derived-and-what-is-declared).
 
 ## `deterministic`
 
-Sixteen verbs, no learning. The same db, the same query, the same answer,
+Seventeen verbs, no learning. The same db, the same query, the same answer,
 always: similarity is fixed (positional bigrams + MinHash), ordering is
 confidence then length then bytes, and `judge` does not exist to move it.
 
@@ -83,7 +83,7 @@ recover:
 | --- | --- |
 | `get` | "the verb 'get' is not served in this mode: use 'open' (the exact value, with the 128-byte cap decided by the layer)" |
 | `peek`, `describe` | "use 'open' — the 128-byte cap is already the layer's" |
-| `ask`, `exists` | "use 'search'" |
+| `ask`, `exists`, `search_text` | "use 'search'" |
 | `put` | "use 'remember'" |
 | `range` | "no ordered range here: this searches the words" |
 | `delete`, `advance`, `audit`, `save`, `prefetch_stat`, `forget`, `pack`, `unpack` | "not served in this mode and has no twin here: the full profile is needed" |

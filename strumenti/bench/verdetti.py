@@ -1324,6 +1324,57 @@ def controlla_readme_500(testo_benchmark):
     return problemi, misure
 
 
+def controlla_testo(testo_benchmark):
+    """[I17]: la tabella di search_text, e la frase del README, dai conti di
+    `verdetti/testo.json` (che `strumenti/prova-testo.py` rimisura)."""
+    problemi = []
+    misure = 0
+    d = carica_verdetti("testo")["misure"]
+
+    def presi(corpo, k, lettore):
+        c = d[corpo][str(k)][lettore]
+        n = len(c["trovato"])
+        return f"{sum(c['trovato'])}/{n}", str(round(c["byte"] / n))
+
+    attese = []
+    for etichetta, lettore in (("`search`", "search"),
+                               ("**`search_text`**", "search_text"),
+                               ("BM25, stopwords removed", "bm25")):
+        celle = presi("baseline/nomi", 3, lettore) + \
+            presi("baseline/opachi", 3, lettore)
+        if lettore == "search_text":
+            celle = tuple(f"**{c}**" for c in celle)
+        attese.append("| " + " | ".join((etichetta,) + celle) + " |")
+    nomi, opachi = (presi(f"baseline-500/{f}", 3, "search_text")[0]
+                    for f in ("nomi", "opachi"))
+    nomi_s, opachi_s = (presi(f"baseline-500/{f}", 3, "search")[0]
+                        for f in ("nomi", "opachi"))
+    if nomi != opachi:
+        problemi.append("testo.json: a 500 domande le due forme divergono, e "
+                        "BENCHMARK.md dice che sono uguali")
+    attese.append(f"`search_text` {nomi} with both kinds of names, `search` "
+                  f"{nomi_s} and {opachi_s}.")
+    uno = presi("baseline/nomi", 1, "search_text")[0]
+    if uno != presi("baseline/nomi", 1, "bm25")[0]:
+        problemi.append("testo.json: a k = 1 search_text e bm25 divergono")
+    attese.append(f"At k = 1 it finds {uno}, exactly like BM25")
+    prosa = " ".join(testo_benchmark.split())
+    for a in attese:
+        misure += 1
+        if a not in prosa:
+            problemi.append(f"BENCHMARK.md: manca {a!r}")
+    with open(os.path.join(RADICE, "README.md"), encoding="utf-8") as f:
+        readme = " ".join(f.read().split())
+    trovati, byte = presi("baseline/nomi", 3, "search_text")
+    suoi = presi("baseline/nomi", 3, "bm25")[1]
+    for a in (f"`search_text` finds {trovati}**",
+              f"{byte} bytes per task against {suoi}"):
+        misure += 1
+        if a not in readme:
+            problemi.append(f"README: manca {a!r}")
+    return problemi, misure
+
+
 def controlla():
     problemi = []
     misure = 0
@@ -1493,6 +1544,9 @@ def controlla():
         estratto_baseline = json.load(f)
     altri, contate = controlla_readme(estratto_baseline)
     problemi.extend(altri)
+    misure += contate
+    altri, contate = controlla_testo(testo)
+    problemi += altri
     misure += contate
     altri, contate = controlla_readme_500(testo)
     problemi.extend(altri)

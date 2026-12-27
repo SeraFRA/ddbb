@@ -72,3 +72,19 @@ I corpora sono quelli gia' committati (`verdetti/baseline*.json`): sintetici, e
 con i fatti nel nome della nota. T3 esiste per questo, ed e' costruito da quelli
 con una regola sola, non scritto a mano. Nessuno di questi numeri dice quanto
 bene **risponde** un modello.
+
+## 5. Com'e' andata (27 dicembre, dopo il codice)
+
+Tutte e cinque le soglie tengono: T1 0 divergenze su 1336 domande; T2 48/48; T3
+48/48 contro 0/48 di `search`; T4 pari a BM25 (48 e 48); T5 p95 24,9 ms, preso
+su un portatile in uso. E' parita', non vittoria: la formula e' la stessa.
+
+Un difetto trovato prima del primo commit: `PERCHÉ` non trovava `perché`. La
+maiuscola accentata usciva piegata a due byte e la minuscola a uno alla volta:
+stesso hash, confronto diverso. Ora escono tutte e due a due byte, e il gate
+`[I17]` lo chiede.
+
+Mutanti visti rossi: le morte contate, il pari merito per nascita, il taglio in
+mezzo a un carattere, un coefficiente della formula cambiato. Uno resta verde
+per costruzione: togliere il controllo sulle scadute, perche' la ruota le ha
+gia' sepolte (dichiarato nel codice).

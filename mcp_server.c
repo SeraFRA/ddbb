@@ -591,6 +591,7 @@
 
 #define CHIEDI_K_MAX        8   /* il TOPLIM del motore: dichiarato   */
 #define INTERVALLO_K_MAX   64  /* il cap del batch: token, non RAM   */
+#define CERCA_TESTO_K_MAX  32  /* [I17] gli estratti in una risposta   */
 #define PRESENTE_BATCH_MAX  256
 #define TTL_FINESTRA       4096 /* N_TICK del motore: oltre, rifiuto */
 
@@ -901,6 +902,7 @@ static const char *msg_motore(int codice)
     case MOTORE_ERR_IO:      return "I/O error";
     case MOTORE_ERR_FORMATO: return "invalid file format";
     case MOTORE_ERR_TTL:     return "ttl beyond the window of the ring (4096)";
+    case MOTORE_ERR_TERMINI: return "too many different words in the query";
     case MOTORE_ERR_ESISTE:  return "the destination already exists: unpack creates a new file and never overwrites";
     default:                 return "engine error";
     }
@@ -1530,6 +1532,101 @@ int tool_intervallo(mcp_t *s, const jval_t *arg, jbuf_t *out)
     JBUF_LIT(out, "],\"" FILO_K_OMITTED "\":");
     jbuf_num(out, (double)omessi);
     JBUF_LIT(out, "}");
+    return 0;
+}
+
+/* [I17] L'ESTRATTO: `massimo` byte attorno alla parola trovata, un quarto
+ * prima e il resto dopo. Parte dopo uno spazio e non spezza mai un
+ * carattere UTF-8, ne' in testa ne' in coda. */
+static void ritaglia(const uint8_t *v, size_t len, size_t attacco,
+                     size_t massimo, size_t *da, size_t *quanti)
+{
+    if (len <= massimo) {
+        *da = 0;
+        *quanti = len;
+        return;
+    }
+    size_t inizio = attacco > massimo / 4 ? attacco - massimo / 4 : 0;
+    if (inizio > len - massimo)
+        inizio = len - massimo;
+    if (inizio > 0) {
+        size_t s = inizio;
+        while (s < attacco && v[s - 1] != ' ' && v[s - 1] != '\n')
+            s++;
+        inizio = s;
+    }
+    while (inizio < len && (v[inizio] & 0xC0) == 0x80)
+        inizio++;
+    size_t fine = inizio + massimo < len ? inizio + massimo : len;
+    while (fine > inizio && fine < len && (v[fine] & 0xC0) == 0x80)
+        fine--;
+    *da = inizio;
+    *quanti = fine - inizio;
+}
+
+int tool_cerca_testo(mcp_t *s, const jval_t *arg, jbuf_t *out)
+{
+    size_t ql = 0;
+    const char *query = arg_stringa(out, arg, FILO_A_QUERY, &ql);
+    if (!query)
+        return 1;
+    double kd = 0, vd = 0;
+    if (arg_intero(out, arg, FILO_A_K, "an integer 1..32",
+                   1.0, (double)CERCA_TESTO_K_MAX, 0, 5.0, &kd) != 0)
+        return 1;
+    if (arg_intero(out, arg, FILO_A_VALUE_MAX,
+                   "an integer 0..4096 (0 = no excerpt)",
+                   0.0, 4096.0, 0, 128.0, &vd) != 0)
+        return 1;
+    motore_testo_t note[CERCA_TESTO_K_MAX];
+    size_t n = 0, totali = 0;
+    int esito = motore_cerca_testo(s->mo, query, ql, (size_t)kd, note, &n,
+                                   &totali);
+    if (esito == MOTORE_ERR_TERMINI) {
+        payload_errore(out, -32602, "the argument 'query' has more than 64"
+                       " different words: send the few that matter");
+        return 1;
+    }
+    if (esito != MOTORE_OK) {
+        payload_errore(out, esito, msg_motore(esito));
+        return 1;
+    }
+    JBUF_LIT(out, "{\"" FILO_K_TOTAL "\":");
+    jbuf_num(out, (double)totali);
+    JBUF_LIT(out, ",\"" FILO_K_MATCHES "\":[");
+    for (size_t i = 0; i < n; i++) {
+        const motore_risposta_t *r = &note[i].nota;
+        char conf[32];
+        /* una parola c'e' davvero, e 1.0 e' della chiave esatta [M2]:
+         * l'arrotondamento non puo' dire ne' 0.000 ne' 1.000 */
+        double c = r->confidenza;
+        c = c < 0.001 ? 0.001 : c > 0.999 ? 0.999 : c;
+        snprintf(conf, sizeof conf, "%.3f", c);
+        if (i)
+            JBUF_LIT(out, ",");
+        JBUF_LIT(out, "{\"" FILO_K_KEY "\":\"");
+        jbuf_testo(out, (const char *)r->chiave, r->chiave_len);
+        JBUF_LIT(out, "\",\"" FILO_K_CONFIDENCE "\":");
+        jbuf_add(out, conf, strlen(conf));
+        if (vd > 0) {
+            size_t da = 0, quanti = 0;
+            ritaglia(r->valore, r->valore_len, note[i].attacco, (size_t)vd,
+                     &da, &quanti);
+            JBUF_LIT(out, ",\"" FILO_K_EXCERPT "\":\"");
+            jbuf_testo(out, (const char *)r->valore + da, quanti);
+            JBUF_LIT(out, "\",\"" FILO_K_OFFSET "\":");
+            jbuf_num(out, (double)da);
+            JBUF_LIT(out, ",\"" FILO_K_TRUNCATED "\":");
+            if (quanti < r->valore_len)
+                JBUF_LIT(out, "true");
+            else
+                JBUF_LIT(out, "false");
+        }
+        JBUF_LIT(out, ",\"" FILO_K_TOTAL_BYTES "\":");
+        jbuf_num(out, (double)r->valore_len);
+        JBUF_LIT(out, "}");
+    }
+    JBUF_LIT(out, "]}");
     return 0;
 }
 
@@ -2823,6 +2920,7 @@ static const gemello_t GEMELLI[] = {
     { FILO_V_RANGE,      FILO_V_SEARCH,   "no ordered range here: this searches the"
                                " words" },
     { FILO_V_EXISTS,     FILO_V_SEARCH,   "search finds the key by name" },
+    { FILO_V_SEARCH_TEXT, FILO_V_SEARCH,  "the names only, not the text" },
     /* ...e indietro: il banco del pacchetto Python ha chiesto `ricorda` a
      * un db deterministico e si e' sentito dire "serve il profilo pieno"
      * MENTRE c'era — l'insegnamento valeva in una direzione sola. I due

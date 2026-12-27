@@ -117,6 +117,14 @@ jobs:
       - name: le chiavi con byte alti sono raggiungibili (5 chiavi, 6 verbi)
         run: DDBB_BIN=./mcp_server python strumenti/prova-utf8.py
 
+      # [I17] search_text non ha indice e ordina con BM25: la classifica deve
+      # essere quella di un BM25 scritto a parte (0 domande diverse su 1336),
+      # e i conti quelli committati in verdetti/testo.json.
+      - name: la ricerca nel testo (contro BM25, 668 domande in due forme)
+        run: |
+          DDBB_BIN=./mcp_server python strumenti/prova-testo.py
+          DDBB_BIN=./mcp_server python strumenti/prova-testo.py --tempi
+
       # La tabella a 120 fatti (quella che si pubblica) ha il suo confronto:
       # il corpus si rigenera dalla fixture del banco e le misure si rifanno
       # col motore vero, byte per byte, contro l'estratto committato. Senza

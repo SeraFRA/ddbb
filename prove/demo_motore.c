@@ -693,6 +693,108 @@ static int leggi_da(const char *nome, long off, uint8_t *buf, size_t n)
     return letti == n ? 0 : -1;
 }
 
+/* [I17] LA RICERCA NEL TESTO: il contratto di
+ * didattica/preregistrazione-testo.md, un punto per volta. La classifica
+ * intera la confronta con un BM25 scritto a parte strumenti/prova-testo.py;
+ * qui stanno le cose che un corpus di domande non chiede mai: i morti, gli
+ * scaduti, l'ordine di scrittura, il calore. Mutanti visti rossi: vedi il
+ * commit. */
+static int testo_e(motore_t *m, const char *q, const char *attese[],
+                   size_t n_attese, const char *cosa)
+{
+    motore_testo_t r[8];
+    size_t n = 0, tot = 0;
+    int e = motore_cerca_testo(m, q, strlen(q), 8, r, &n, &tot);
+    int ok = e == MOTORE_OK && n == n_attese && tot == n_attese;
+    for (size_t i = 0; ok && i < n; i++) {
+        ok = r[i].nota.chiave_len == strlen(attese[i]) &&
+             memcmp(r[i].nota.chiave, attese[i], r[i].nota.chiave_len) == 0 &&
+             r[i].nota.confidenza > 0.0 && r[i].nota.confidenza < 1.0;
+    }
+    if (!ok)
+        printf("ERRORE [I17]: %s: '%s' ha dato %zu note (attese %zu), esito"
+               " %d\n", cosa, q, n, n_attese, e);
+    return ok ? 0 : 1;
+}
+
+static int gate_testo(void)
+{
+    int rotti = 0;
+    motore_t *m = motore_apri();
+    if (!m)
+        return 1;
+#define METTI(k, v, ttl) motore_put(m, (k), strlen(k), (v), strlen(v), (ttl))
+    /* scritte in ordine CONTRARIO alla chiave: a pari merito decide il
+     * contenuto, non la nascita */
+    METTI("n/3", "il gateway chiude dopo trenta secondi", 0);
+    METTI("n/2", "il gateway chiude dopo trenta secondi", 0);
+    METTI("n/1", "vecchio testo sul gateway", 0);
+    METTI("n/1", "ora parla di gatti", 0);                 /* sorpassata   */
+    METTI("n/4", "gateway cancellato", 0);
+    motore_del(m, "n/4", 3);
+    METTI("n/5", "gateway effimero", 5);
+    METTI("n/6", "Perch\xC3\xA9 \xE2\x80\x9Clento\xE2\x80\x9D", 0);
+    motore_avanza(m, 10);                                  /* n/5 scade    */
+
+    const char *due[] = { "n/2", "n/3" }, *uno[] = { "n/1" },
+               *sei[] = { "n/6" };
+    rotti += testo_e(m, "GATEWAY", due, 2, "vive, in ordine di chiave");
+    rotti += testo_e(m, "gatti", uno, 1, "la versione corrente");
+    rotti += testo_e(m, "PERCH\xC3\x89", sei, 1, "la maiuscola accentata");
+    rotti += testo_e(m, "lento", sei, 1, "le virgolette separano");
+    rotti += testo_e(m, "gatewa", NULL, 0, "solo parole intere");
+    rotti += testo_e(m, "zanzibar", NULL, 0, "silenzio se non c'e'");
+    rotti += testo_e(m, " ...", NULL, 0, "domanda senza parole");
+
+    /* una parola che non c'e' abbassa la confidenza, non la nasconde */
+    motore_testo_t r[8];
+    size_t n = 0;
+    motore_cerca_testo(m, "gatti", 5, 8, r, &n, NULL);
+    double sola = n == 1 ? r[0].nota.confidenza : 0.0;
+    motore_cerca_testo(m, "gatti zanzibar", 14, 8, r, &n, NULL);
+    double mista = n == 1 ? r[0].nota.confidenza : 1.0;
+    if (!(mista < sola)) {
+        printf("ERRORE [I17]: la parola assente non abbassa la confidenza"
+               " (%.3f contro %.3f)\n", mista, sola);
+        rotti++;
+    }
+
+    /* la compattazione e' un trasloco: stessa risposta */
+    motore_compatta(m);
+    rotti += testo_e(m, "gateway", due, 2, "dopo la compattazione");
+
+    /* guardare non scalda [I14] */
+    uint32_t t0 = 0, u0 = 0, t1 = 0, u1 = 0;
+    motore_calore(m, "n/2", 3, &t0, &u0);
+    motore_cerca_testo(m, "gateway", 7, 8, r, &n, NULL);
+    motore_calore(m, "n/2", 3, &t1, &u1);
+    if (t0 != t1 || u0 != u1) {
+        printf("ERRORE [I17]: la ricerca ha scaldato la nota (%u -> %u)\n",
+               t0, t1);
+        rotti++;
+    }
+
+    /* 64 parole diverse passano, 65 no; la stessa parola conta una volta */
+    char q[1024];
+    size_t l = 0;
+    for (int i = 0; i < MOTORE_TERMINI_MAX; i++)
+        l += (size_t)snprintf(q + l, sizeof q - l, "w%d gateway ", i);
+    int troppe = motore_cerca_testo(m, q, l, 8, r, &n, NULL);
+    size_t taglio = l - strlen("w63 gateway ");
+    int giuste = motore_cerca_testo(m, q, taglio, 8, r, &n, NULL);
+    if (troppe != MOTORE_ERR_TERMINI || giuste != MOTORE_OK || n != 2) {
+        printf("ERRORE [I17]: il muro delle %d parole (65: %d, 64: %d)\n",
+               MOTORE_TERMINI_MAX, troppe, giuste);
+        rotti++;
+    }
+#undef METTI
+    motore_chiudi(m);
+    if (rotti == 0)
+        printf("autotest [I17]: ricerca nel testo: solo le vive, parole"
+               " intere, pari merito per chiave, calore fermo: OK\n");
+    return rotti;
+}
+
 static int gate_pack(void)
 {
     int errori = 0;
@@ -2233,6 +2335,9 @@ static int autotest(void)
      * un gate che non si e' visto mordere su una copia fuori non e'
      * un gate. */
     errori += gate_pack();
+
+    /* ---- [I17] la ricerca nel testo ------------------------------- */
+    errori += gate_testo();
 
     if (errori)
         return errori;

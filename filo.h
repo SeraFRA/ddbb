@@ -59,6 +59,8 @@
 /* [PA] l'archivio portabile (0.4): nati in inglese, nessun alias 0.1 */
 #define FILO_V_PACK         "pack"
 #define FILO_V_UNPACK       "unpack"
+/* [I17] la ricerca nel testo (0.4.2) */
+#define FILO_V_SEARCH_TEXT  "search_text"
 
 /* -------------------------------------------------- gli argomenti [M14] */
 #define FILO_A_KEY          "key"
@@ -90,6 +92,9 @@
 #define FILO_K_TOTAL_BYTES  "total_bytes"
 #define FILO_K_TRUNCATED    "truncated"
 #define FILO_K_VALUE_BYTES  "value_bytes"
+/* [I17] il pezzo di testo attorno alla parola trovata, e da che byte parte */
+#define FILO_K_EXCERPT      "excerpt"
+#define FILO_K_OFFSET       "offset"
 #define FILO_K_RESOLVED_FROM "resolved_from"
 #define FILO_K_NEIGHBOURS   "neighbours"
 #define FILO_K_EXPIRES      "expires"

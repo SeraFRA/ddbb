@@ -327,7 +327,7 @@ tutorial attached. The `encoding` verb is its only door.
 
 ## The error vocabulary
 
-Zero for done, seven refusals, and they mean what they say:
+Zero for done, eight refusals, and they mean what they say:
 
 | Code | Value | Meaning |
 | --- | --- | --- |
@@ -339,6 +339,7 @@ Zero for done, seven refusals, and they mean what they say:
 | `MOTORE_ERR_FORMATO` | -5 | the bytes on disk are none of `PDB1`, `PDB2`, `DDBP` — or an archive whose seal does not match |
 | `MOTORE_ERR_TTL` | -6 | `ttl` beyond the ring's window |
 | `MOTORE_ERR_ESISTE` | -7 | `unpack`: the destination file is already there, and it is not touched |
+| `MOTORE_ERR_TERMINI` | -8 | `search_text`: more than 64 different words in the query |
 
 ## Design borders, kept on purpose
 

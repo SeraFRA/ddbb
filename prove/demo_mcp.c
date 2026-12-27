@@ -526,16 +526,17 @@ int main(void)
     printf("[M8] tools/list: i limiti dichiarati nella description...\n");
     r = chiama(s, "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}");
     const jval_t *tools = json_get(json_get(r, "result"), "tools");
-    /* il numero CABLATO e' il contratto: SEDICI verbi ELENCATI nel
+    /* il numero CABLATO e' il contratto: DICIASSETTE verbi ELENCATI nel
      * modo DETERMINISTICO — i quattordici di prima (i dodici del
      * capitolo 11-15, cerca [M16] e dimentica [S2][S5]) piu' pack e
-     * unpack [PA], l'archivio portabile. `giudica` NON c'e' [S7]: dove
+     * unpack [PA], l'archivio portabile, piu' search_text [I17], la
+     * ricerca nel testo. `giudica` NON c'e' [S7]: dove
      * l'apprendimento e' spento il verbo che insegna non si serve (nel
-     * modo addestrata sono diciassette). `prefill` non entra nel
+     * modo addestrata sono diciotto). `prefill` non entra nel
      * conto in NESSUN modo: e' un verbo di SERVIZIO [M18], servito
      * e mai elencato — la prova sta nel gate [M18] (f). */
-    if (!tools || tools->tipo != J_ARR || tools->n != 16) {
-        fprintf(stderr, "GATE ROTTO: attesi 16 tool in modo deterministico,"
+    if (!tools || tools->tipo != J_ARR || tools->n != 17) {
+        fprintf(stderr, "GATE ROTTO: attesi 17 tool in modo deterministico,"
                         " trovati %zu\n", tools ? tools->n : (size_t)0);
         return 1;
     }
@@ -2103,6 +2104,7 @@ int main(void)
         } esclusi[] = {
             { "get",    "open",    "{\"key\":\"secrets/password-aws\"}" },
             { "ask", "search",   "{\"query\":\"aws\"}" },
+            { "search_text", "search", "{\"query\":\"aws\"}" },
             { "put",    "remember", "{\"key\":\"k\",\"value\":\"v\"}" },
             { "save",  NULL,      "{\"name\":\"mai.db\"}" },
         };
@@ -2620,14 +2622,14 @@ int main(void)
             if (n && strcmp(n, "metrics") == 0)
                 elencato = 1;
         }
-        if (!tl || tl->tipo != J_ARR || tl->n != 16 || elencato) {
-            fprintf(stderr, "GATE [M19] ROTTO: tools/list deve elencare 16"
+        if (!tl || tl->tipo != J_ARR || tl->n != 17 || elencato) {
+            fprintf(stderr, "GATE [M19] ROTTO: tools/list deve elencare 17"
                             " verbi e nessun `metriche` (elenca %zu, elencato"
                             " %d)\n", tl ? tl->n : (size_t)0, elencato);
             return 1;
         }
         json_libera(elenco);
-        printf("     (e) verbo di servizio: 16 elencati, `metriche` non c'e'"
+        printf("     (e) verbo di servizio: 17 elencati, `metriche` non c'e'"
                " e risponde lo stesso [M18]\n");
 
         /* (f) la misura non prende ordini: due risposte identiche */
@@ -4906,6 +4908,66 @@ int main(void)
         remove("pack_mcp_owned.db.lock");
         remove("pack_mcp_bad.ddbp");
         remove("pack_mcp_bad.db");
+    }
+
+    /* ---- [I17] search_text: l'estratto e la sua dichiarazione */
+    printf("[I17] search_text: l'estratto attorno alla parola trovata...\n");
+    {
+        mcp_t *st = mcp_apri(NULL, 1, NULL);
+        /* 60 volte "è " (3 byte), la parola, altre 60: qualunque taglio a
+         * numero fisso di byte cade prima o poi in mezzo a una lettera */
+        char testo[512] = "";
+        for (int i = 0; i < 60; i++)
+            strcat(testo, "\xC3\xA8 ");
+        strcat(testo, "zookeeper ");
+        for (int i = 0; i < 60; i++)
+            strcat(testo, "\xC3\xA8 ");
+        char args[700];
+        snprintf(args, sizeof args, "{\"key\":\"nome-povero\",\"value\":"
+                 "\"%s\"}", testo);
+        json_libera(tool(st, "put", args));
+        for (int vm = 0; vm <= 400; vm++) {
+            snprintf(args, sizeof args, "{\"query\":\"ZOOKEEPER\","
+                     "\"value_max\":%d}", vm);
+            jval_t *p = tool(st, "search_text", args);
+            const jval_t *tr = json_get(p, "matches");
+            const jval_t *v = tr && tr->n == 1 ? tr->figli[0] : NULL;
+            size_t el = 0;
+            const char *es = json_str(json_get(v, "excerpt"), &el);
+            const char *k = json_str(json_get(v, "key"), NULL);
+            size_t da = (size_t)json_num(json_get(v, "offset"), NULL);
+            size_t tot = (size_t)json_num(json_get(v, "total_bytes"), NULL);
+            const jval_t *tg = json_get(v, "truncated");
+            int ok = k && strcmp(k, "nome-povero") == 0 &&
+                     tot == strlen(testo);
+            if (vm == 0)
+                ok = ok && !es;
+            else
+                ok = ok && es && el <= (size_t)vm && da + el <= tot &&
+                     memcmp(es, testo + da, el) == 0 &&
+                     ((unsigned char)testo[da] & 0xC0) != 0x80 &&
+                     ((unsigned char)testo[da + el] & 0xC0) != 0x80 &&
+                     tg && tg->booleano == (el < tot) &&
+                     (vm < 16 || strstr(es, "zookeeper"));
+            json_libera(p);
+            if (!ok) {
+                fprintf(stderr, "GATE [I17] ROTTO: value_max %d, estratto non"
+                                " fedele (offset %zu, %zu byte)\n", vm, da,
+                        el);
+                return 1;
+            }
+        }
+        /* il nome e' povero: `search` non la trova, ed e' il motivo per cui
+         * il verbo esiste. E resta com'era. */
+        jval_t *p = tool(st, "search", "{\"query\":\"zookeeper\"}");
+        if (p->tipo != J_ARR || p->n != 0) {
+            fprintf(stderr, "GATE [I17] ROTTO: search guarda nel testo\n");
+            return 1;
+        }
+        json_libera(p);
+        mcp_chiudi(st);
+        printf("     401 larghezze: mai un carattere spezzato, offset e taglio"
+               " dichiarati\n");
     }
 
     printf("\nTUTTI I GATE VERDI: il motore e' uno strumento onesto.\n");

@@ -20,6 +20,16 @@ mai quella di un LLM.
 
 This section fills with the next work; the released history stays below, dated.
 
+### Added
+
+- **`search_text`: a search inside the notes.** `search` looks at the names of
+  the notes; this verb looks at the text too, for whole words, ranks with BM25
+  and returns an excerpt around the word it found. On 48 raw questions it finds
+  48, like BM25, where `search` finds 16. No index and no new file: each call
+  reads the live notes (p95 25 ms over 10,000 of them). `search` is unchanged,
+  and so are the three verbs of `small`. `deterministic` now lists 17 verbs,
+  `trained` 18. Contract [I17], gate `strumenti/prova-testo.py`.
+
 ### Changed
 
 - `README.md` rewritten: what ddbb is for comes first, then how to connect it to
