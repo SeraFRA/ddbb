@@ -193,6 +193,7 @@ typedef struct {
     size_t   chiave_len;
     double   confidenza;      /* il "forse" dichiarato [P5]           */
     uint64_t costo_scoperta; /* il risparmio potenziale, alla nascita*/
+    int      associata;      /* 1 = portata dal grafo [P13], non dal nome */
 } prefetch_predizione_t;
 
 /* ------------------------------------------------------------- produttore */

@@ -76,6 +76,7 @@
 #define FILO_A_NOW          "now"
 #define FILO_A_NAME         "name"
 #define FILO_A_TRACE        "trace"
+#define FILO_A_FORMAT       "format"
 #define FILO_A_WITH_VALUES  "with_values"
 #define FILO_A_VALUE_MAX    "value_max"
 #define FILO_A_MODE         "mode"
@@ -108,6 +109,8 @@
 #define FILO_K_TICK         "tick"
 #define FILO_K_SAVED        "saved"
 #define FILO_K_ENTRIES      "entries"
+/* [P16] la voce portata dall'associazione imparata, non dal nome */
+#define FILO_K_LEARNED      "learned"
 #define FILO_K_INDEX        "index"
 #define FILO_K_TOKENS       "tokens"
 #define FILO_K_JUDGED       "judged"

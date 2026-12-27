@@ -135,12 +135,44 @@ The mechanism generalises to any agent that exposes its own transcript:
 | Host | Where the trace is |
 | --- | --- |
 | Vibe | the `pre_agent` hook payload: `prompt` + `transcript_path` |
-| Claude Code and siblings | their per-session JSONL transcript; same file, same read, a different path convention |
+| Claude Code | the user's message, handed to the server that is already connected: [see below](#claude-code) |
 | a Kaggle/Colab notebook | the driver script **is** the trace: the harness builds it, calls the engine in-process, and the "hook" is a function call |
 
 In the last case there is no hook at all: the bench prepends the predicted pack
 to the model's prompt itself. Same prediction, same ledger, different door — the
 `prefill` verb is exactly that door.
+
+## Claude Code
+
+Claude Code can call a verb of a connected MCP server before the model reads
+each message. So there is no second process, no second opening of the db [I11],
+and the graph of associations [P13] is the live one. With a server registered
+as `ddbb`, in `.claude/settings.local.json`:
+
+```json
+{"hooks": {"UserPromptSubmit": [{"hooks": [{
+  "type": "mcp_tool", "server": "ddbb", "tool": "prefill",
+  "input": {"trace": "${prompt}", "byte_max": 700, "format": "hook"},
+  "timeout": 5}]}]}}
+```
+
+`format: "hook"` is the same package in the envelope Claude Code delivers; the
+plain package is valid JSON and is dropped without a word. A silent turn is
+`{}`: nothing enters the context. Two differences from the plain package:
+
+- `byte_max` is shared equally among the notes. Otherwise a long first note
+  takes it all and a learned companion, which comes last, never enters;
+- a note brought by the association carries `"learned": true`.
+
+If the server is not connected, the hook is skipped and the message goes on.
+
+**What to expect.** The trace is only the user's message, and the match is on
+the *names* of the notes. On 38 real messages of one project, with 41 notes, it
+stayed silent on 29. When the message arrives wrapped in other text, that text
+is in the trace too. The association learns only from turns where the model
+reads two or more notes with `get` or `open`, and forgets when the server
+restarts. `python strumenti/conta-prefetch.py` counts, from the local
+transcripts, the notes proposed, the learned ones, and those the model opened.
 
 ## What is derived, and what is declared
 

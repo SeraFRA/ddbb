@@ -591,7 +591,8 @@ static double copertura_e_servizio(const char *k, size_t kl,
  * puntatore all'arena), e il migliore tiene al massimo CANDIDATI_MAX. */
 static void inserisci_candidato(prefetch_predizione_t cand[], size_t *n_cand,
                                 const char *k, size_t kl, double conf,
-                                uint64_t costo)
+                                uint64_t costo,
+                                int associata)
 {
     size_t posto;
     if (*n_cand < CANDIDATI_MAX) {
@@ -610,6 +611,7 @@ static void inserisci_candidato(prefetch_predizione_t cand[], size_t *n_cand,
     cand[posto].chiave_len = kl;
     cand[posto].confidenza = conf;
     cand[posto].costo_scoperta = costo;
+    cand[posto].associata = associata;
 }
 
 /* il cuore [P10]: pesa = 1 attiva i pesi del corpus (l'idf del
@@ -815,7 +817,7 @@ static size_t predici_core(const motore_risposta_t chiavi[],
             /* il parcheggio [P5]: la soglia assoluta di sempre */
             if (migliore < soglia)
                 continue;               /* rumore, non "forse" [P5]   */
-            inserisci_candidato(cand, &n_cand, k, kl, migliore, costo);
+            inserisci_candidato(cand, &n_cand, k, kl, migliore, costo, 0);
             continue;
         }
 
@@ -867,7 +869,7 @@ static size_t predici_core(const motore_risposta_t chiavi[],
                 continue;               /* non ha una quota del turno  */
             inserisci_candidato(cand, &n_cand, k, kl, p,
                                 43 + (uint64_t)kl
-                                + (uint64_t)chiavi[c].valore_len);
+                                + (uint64_t)chiavi[c].valore_len, 0);
         }
         free(punti);
     }
@@ -1793,7 +1795,7 @@ static void associa_vicini(const motore_risposta_t chiavi[], size_t n_chiavi,
                 inserisci_candidato(cand, n_cand, vic[v].chiave, vl,
                                     cand[s].confidenza * forza,
                                     43 + (uint64_t)vl
-                                    + (uint64_t)chiavi[c].valore_len);
+                                    + (uint64_t)chiavi[c].valore_len, 1);
                 break;
             }
         }

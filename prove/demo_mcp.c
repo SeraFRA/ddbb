@@ -4910,6 +4910,84 @@ int main(void)
         remove("pack_mcp_bad.db");
     }
 
+    /* ---- [P16] il pacco nella forma di un hook di Claude Code */
+    printf("[P16] prefill con format hook: stesso pacco, altra busta...\n");
+    {
+        mcp_t *hk = mcp_apri(NULL, 1, NULL);
+        json_libera(tool(hk, "put", "{\"key\":\"nota/gateway-timeout\","
+                                    "\"value\":\"trenta \\\"secondi\\\"\"}"));
+        json_libera(tool(hk, "put", "{\"key\":\"clienti/bianchi\","
+                                    "\"value\":\"B-7\"}"));
+        json_libera(tool(hk, "put", "{\"key\":\"secrets/password-zoom\","
+                                    "\"value\":\"z\"}"));
+        jval_t *nudo = tool(hk, "prefill",
+                            "{\"trace\":\"quanto vale il gateway timeout?\"}");
+        jval_t *p = tool(hk, "prefill",
+                         "{\"trace\":\"quanto vale il gateway timeout?\","
+                         "\"format\":\"hook\"}");
+        const jval_t *h = json_get(p, "hookSpecificOutput");
+        const char *ev = json_str(json_get(h, "hookEventName"), NULL);
+        size_t cl = 0;
+        const char *ctx = json_str(json_get(h, "additionalContext"), &cl);
+        const char *graffa = ctx ? strstr(ctx, "{\"entries\"") : NULL;
+        jval_t *dentro = graffa ? json_parse(graffa, strlen(graffa)) : NULL;
+        const jval_t *e1 = json_get(nudo, "entries");
+        const jval_t *e2 = json_get(dentro, "entries");
+        const char *v1 = e1 && e1->n ? json_str(json_get(e1->figli[0],
+                                                "value"), NULL) : NULL;
+        const char *v2 = e2 && e2->n ? json_str(json_get(e2->figli[0],
+                                                "value"), NULL) : NULL;
+        int ok = ev && strcmp(ev, "UserPromptSubmit") == 0 && v1 && v2 &&
+                 e1->n == e2->n && strcmp(v1, v2) == 0 &&
+                 strcmp(v2, "trenta \"secondi\"") == 0;
+        json_libera(dentro);
+        json_libera(p);
+        json_libera(nudo);
+        p = tool(hk, "prefill", "{\"trace\":\"quanto fa due piu' due?\","
+                                "\"format\":\"hook\"}");
+        ok = ok && p->tipo == J_OBJ && p->n == 0;
+        json_libera(p);
+        int ie = 0;
+        p = tool_e(hk, "prefill", "{\"trace\":\"x\",\"format\":\"boh\"}", &ie);
+        ok = ok && ie;
+        json_libera(p);
+
+        /* il compagno associato entra anche se il seme e' lungo: due note
+         * lette nello stesso turno, poi si nomina solo la prima */
+        char put[1400], lungo[1001];
+        memset(lungo, 'x', 1000);
+        lungo[1000] = '\0';
+        snprintf(put, sizeof put, "{\"key\":\"nota/gateway-timeout\","
+                                  "\"value\":\"%s\"}", lungo);
+        json_libera(tool(hk, "put", put));
+        json_libera(tool(hk, "prefill", "{\"trace\":\"zzz\"}"));
+        json_libera(tool(hk, "get", "{\"key\":\"nota/gateway-timeout\"}"));
+        json_libera(tool(hk, "get", "{\"key\":\"clienti/bianchi\"}"));
+        p = tool(hk, "prefill",
+                 "{\"trace\":\"quanto vale il gateway timeout?\","
+                 "\"byte_max\":600,\"format\":\"hook\"}");
+        ctx = json_str(json_get(json_get(p, "hookSpecificOutput"),
+                                "additionalContext"), &cl);
+        int insieme = ctx && strstr(ctx, "nota/gateway-timeout") &&
+                      strstr(ctx, "clienti/bianchi") && cl < 1000 &&
+                      strstr(ctx, "\"learned\":true") >
+                          strstr(ctx, "clienti/bianchi");
+        json_libera(p);
+        if (!insieme) {
+            fprintf(stderr, "GATE [P16] ROTTO: il compagno associato non"
+                            " entra nella busta\n");
+            return 1;
+        }
+        mcp_chiudi(hk);
+        if (!ok) {
+            fprintf(stderr, "GATE [P16] ROTTO: la busta dell'hook non porta"
+                            " lo stesso pacco, o il turno muto non e' {}\n");
+            return 1;
+        }
+        printf("     stesso pacco nella busta, turno muto = {}, formato"
+               " ignoto rifiutato\n");
+    }
+
     /* ---- [I17] search_text: l'estratto e la sua dichiarazione */
     printf("[I17] search_text: l'estratto attorno alla parola trovata...\n");
     {

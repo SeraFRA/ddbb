@@ -240,7 +240,11 @@ const tool_t CATALOGO[] = {
   "\"the text of the agent's turn (what it is about to think or ask)\"},"
   "\"byte_max\":{\"type\":\"integer\",\"description\":"
   "\"budget of the payload in bytes (0..4096; default 1024; 0 = no "
-  "limit)\"}"
+  "limit)\"},"
+  "\"format\":{\"type\":\"string\",\"enum\":[\"plain\",\"hook\"],"
+  "\"description\":\"hook = the same package inside the JSON that a Claude "
+  "Code UserPromptSubmit hook delivers to the model ({} when there is "
+  "nothing), with byte_max shared equally among the entries; default plain\"}"
   "},\"required\":[\"trace\"]}",
   tool_prefill },
 

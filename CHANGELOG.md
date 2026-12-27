@@ -20,6 +20,13 @@ mai quella di un LLM.
 
 This section fills with the next work; the released history stays below, dated.
 
+### Added
+
+- **The prefetch works in Claude Code.** `prefill` takes `format: "hook"`, and a
+  `UserPromptSubmit` hook delivers the package before each message, through the
+  server already connected. Setup and limits in `docs/prefetch.md`; gate `[P16]`.
+  `strumenti/conta-prefetch.py` counts what was proposed and what was read.
+
 ## [0.4.2] - 2026-12-27
 
 A new verb, `search_text`, and two fixes. If you start the server with
