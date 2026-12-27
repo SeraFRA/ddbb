@@ -58,7 +58,7 @@ little-endian **explicitly** (byte by byte, not native memcpy). Layout
 | --- | --- | --- |
 | 0 | 4 | magic `D`,`D`,`B`,`P` |
 | 4 | 4 | format version (u32 LE, currently `1`) |
-| 8 | 16 | engine version (ASCII, zero-padded, e.g. `0.4.1`) |
+| 8 | 16 | engine version (ASCII, zero-padded, e.g. `0.4.2`) |
 | 24 | 4 | the tick of the pack (u32 LE) |
 | 28 | 4 | declared live keys (u32 LE) |
 | 32 | 4 | payload bytes (u32 LE) |

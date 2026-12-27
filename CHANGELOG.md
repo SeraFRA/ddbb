@@ -20,6 +20,12 @@ mai quella di un LLM.
 
 This section fills with the next work; the released history stays below, dated.
 
+## [0.4.2] - 2026-12-27
+
+A new verb, `search_text`, and two fixes. If you start the server with
+`python -m ddbb serve --db FILE`, take this one: up to 0.4.1 it kept the notes in
+RAM only. The on-disk formats are those of 0.4.1.
+
 ### Added
 
 - **`search_text`: a search inside the notes.** `search` looks at the names of
