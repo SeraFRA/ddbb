@@ -2,206 +2,190 @@
 
 [![ci](https://github.com/SeraFRA/ddbb/actions/workflows/ci.yml/badge.svg)](https://github.com/SeraFRA/ddbb/actions/workflows/ci.yml)
 
-![ddbb — MCP database for small LLMs](marchio/ddbb-social-1280x640.png)
+![ddbb: MCP database for small LLMs](marchio/ddbb-social-1280x640.png)
 
-**Working memory for AI agents, in C11 you can read.** An in-memory key-value
-store where TTL is a contract, a write-ahead log inks every put, one owner holds
-the db, and an MCP layer turns it into tools an agent calls: sixteen verbs
-(seventeen when it learns), or **three** when the model is small. Zero
-dependencies — C11 and libc, one binary, ≈166 KB (the Linux x86_64 build of
-0.4.1; `ldd` lists libc, libm and the loader, nothing else).
+**Working memory for AI agents: a small database in a file, that the model manages itself.**
 
-The claim, in one line: **the context window is the expensive resource, so the
-memory decides what enters it — not the model.**
+A long session fills the context window. Then it gets compacted, and details
+are lost. ddbb gives the agent a place outside the context to keep what
+matters: a decision, a finding, the point where the work stopped. The agent
+writes short notes, and later reads back only the one it needs.
 
-Four falsifiable statements, each with its paired measurement:
+- **It survives.** Notes live in a file on your disk, not in the conversation:
+  they are still there after a compaction, a restart or a crash.
+- **It stays out of the way.** No note enters the context until the model asks
+  for it, or until your harness puts it there.
+- **The model is in charge.** It decides what to save, rewrite and delete. ddbb
+  makes no LLM calls of its own, and has no account and no cloud.
 
-- **On a small model, memory in front of the door beats the full context: 113
-  of 120 tasks against 61, paired, p < 1e-5, seed chosen in advance.** The same
-  memory behind the door — as tools the model must call — solves 88.
+It speaks [MCP](https://modelcontextprotocol.io), so it works with Claude Code
+and other MCP clients. It is plain C11 with zero dependencies: one binary of
+≈166 KB (Linux x86_64, 0.4.1).
+
+## Connect it
+
+You need Python 3.9 or later. The Python package is only a thin client: on
+first use it downloads the server binary and checks its SHA256.
+
+```bash
+pip install "git+https://github.com/SeraFRA/ddbb#subdirectory=python"
+python -m ddbb validate        # downloads the binary, then lists its verbs
+```
+
+**Claude Code**, from your project folder:
+
+```bash
+claude mcp add ddbb -- python -m ddbb --db "$PWD/memory.db" serve
+```
+
+**Any other MCP client** that takes a JSON configuration:
+
+```json
+{
+  "mcpServers": {
+    "ddbb": {
+      "command": "python",
+      "args": ["-m", "ddbb", "--db", "/absolute/path/to/memory.db", "serve"]
+    }
+  }
+}
+```
+
+Then tell the agent when to use it, in `CLAUDE.md`, `AGENTS.md` or your system
+prompt. For example:
+
+```text
+You have a persistent memory: the ddbb tools.
+- At the start of a session, and after a compaction, read the key "wip/handover".
+- Save decisions and findings as short notes, with descriptive keys such as
+  "note/api-timeout-decision": search looks at the keys, not at the text.
+- Before you stop, update "wip/handover" with where the work stands.
+- Delete a note when it is no longer true.
+```
+
+Notes are stored in clear text: add `memory.db*` to your `.gitignore`. A file
+has one owner at a time, so give each project its own.
+
+## Two ways to use it
+
+### 1. Small models: the experiment we are betting on
+
+A small language model on a modest computer has a small window, and gets lost in
+it quickly. Our bet is that good memory makes such a model much more useful. So
+ddbb has a `small` mode, with three verbs instead of sixteen: `search`, `open`
+and `remember`. Every verb a model can see costs it tokens and attention.
+
+We asked 500 questions over 501 notes, to three sizes of Qwen2.5. Accuracy:
+
+| how the model gets its notes | 0.5B | 1.5B | 3B |
+|---|---|---|---|
+| all the notes in the prompt | 29.4% | 69.6% | 57.0% |
+| **ddbb, the model asks for them (two verbs)** | **91.0%** | **79.8%** | **96.8%** |
+| BM25, best matches put in the prompt | 71.8% | 98.0% | 98.4% |
+
+ddbb beats the full context at all three sizes. Against BM25, a classic keyword
+search, it wins at 0.5B, **loses at 1.5B**, and is level at 3B. This is one
+synthetic set of notes and one family of models: a direction, not a law.
+
+To use this mode, add `"env": {"MOTORE_MCP_MODO": "small"}` to the JSON above.
+
+The other half of the bet is **[wwrr](https://github.com/SeraFRA/wwrr)**, our
+inference engine for small models on CPU, also in plain C11. Today it runs
+Qwen2.5-0.5B. The two projects are not connected yet: that is where we are
+going.
+
+### 2. Large models: long sessions that keep the thread
+
+A large model does not need rescuing: it manages its own notes well, and the
+default mode gives it all sixteen verbs. What it gains is continuity. After a
+compaction it opens one note and carries on, instead of rebuilding the state
+from a summary.
+
+This is how ddbb itself was built: mostly with a coding agent, Mistral Vibe, that
+used ddbb as its memory. The work felt much more fluid.
+That is our experience, not a benchmark: we have no controlled comparison on
+large models.
+
+What we did count is how the agent used it. In one session of 17.9 days, 331 of
+its 3,307 tool calls went to memory. The most used note was "where I left off",
+rewritten 32 times. ([Details](BENCHMARK.md#9-how-we-use-it-ourselves))
+
+## What it does not do
+
+- **No full-text search.** Search compares your words with the **names of the
+  notes** (their keys), not with what is written inside. It tolerates small
+  typos, but does not know synonyms: there are no embeddings. Descriptive keys
+  matter.
+- **No SQL, no schema, no replication.** It is a key-value store in one file.
+- **One process per file.** A second one is refused, so two writers cannot
+  corrupt it. For several agents on one memory there is a
+  [local TCP gateway](docs/gateway.md).
+- **No wall clock.** Notes are permanent unless you give them an expiry, and time
+  moves only when the caller says so, with the `advance` verb. A note
+  touched at least three times, first write included, becomes permanent at the
+  next `advance`, if it has not expired by then.
+- **Tested on Linux and Windows.** The macOS arm64 build is checked by CI only.
+
+## What you can rely on
+
+- **Every note you save or delete goes to a log on disk** before it is
+  confirmed, and the log is replayed after a crash.
+- **Every search result declares its confidence.** Reading a note by its exact
+  key gives 1.0; `search` always gives less. If nothing is close enough, the
+  answer is empty.
+- **Large notes can be previewed.** `peek`, and `open` in the `small` mode, return
+  a bounded piece with the full size, and say if it was cut. `get` returns the
+  whole note.
+- **When memory is full** (256 MiB), ddbb drops little-used notes that have an
+  expiry. Permanent notes are never dropped: if only those are left, the write
+  is refused with an error.
+
+The tests for these run on every push, also under ASan and UBSan.
+
+## More numbers
+
 - **At equal recall it spends 2.5× fewer bytes than a lexical index.** Same 48
   questions, same 100 notes: BM25 and SQLite FTS5 reach 48/48 at 111 bytes per
-  task, `ddbb` at 45 with one entry where they need 2.6. That is retrieval
-  recall, not model accuracy — and the engine is that cheap only when the query
-  arrives as content words: hand it the raw question and it delivers 16/48.
-- **Injected by the harness, the memory costs fewer bytes and loses nothing.**
-  Same 48 tasks, same 100 notes, 0.5B: `ddbb-prefill` solves **43** at **131**
-  bytes per task, BM25 and SQLite FTS5 solve **40** at **198** each — the
-  accuracy gap is inside the noise at n = 48 (p = 0.51), the byte count is
-  exact. And the same run, before and after one schema line, went from **19**
-  solved to **44**: the argument a profile does not have must not be in its
-  catalogue.
-- **A 3.5 KB value never lands in a 4 KB window by accident.** A `pre_agent`
-  hook reads the agent's reasoning trace, predicts the keys it will need, and
-  what enters the prompt is a bounded preview with its exact size and a declared
-  truncation.
-- **Our own benchmark first said the external memory loses: 0% against a full
-  context.** We published that, read the 48 transcripts to find the reason — the
-  models never made the second hop — and changed the contract. Then we found
-  **our scorer was a bottleneck too**: a literal match counted "January 14,
-  2027" wrong against `2027-01-14`.
+  task, `ddbb` at 45 with one entry where they need 2.6. That holds only when
+  the query arrives as content words: given the raw question, it delivers 16/48.
+- **Injected by the harness, the memory costs fewer bytes.** On 48 tasks at
+  0.5B, `ddbb-prefill` solves **43** at **131** bytes per task; BM25 and SQLite
+  FTS5 solve **40** at **198** each. The accuracy gap is noise (p = 0.51), the
+  byte count is exact. In the same run, one corrected schema line took the tool
+  version from **19** solved to **44**.
 
-Everything measured, with the rulers that produced it, is in
-**[BENCHMARK.md](BENCHMARK.md)** — including the runs where we lost and the
-arithmetic we had to redo.
+In our first benchmark, ddbb scored 0% on the two smaller models, where the full
+context scored 72.9% and 64.6%. We published that too, with what we changed
+afterwards. All of it is in
+**[BENCHMARK.md](BENCHMARK.md)**, including the runs we lost and what the
+numbers do not prove.
 
-## Try it
+## Other ways to install
+
+- **Prebuilt binaries** for Windows x86_64, Linux x86_64 and macOS arm64, with
+  their SHA256: [latest release](https://github.com/SeraFRA/ddbb/releases/latest).
+- **From source**, with `gcc` and `make` (on Windows, MinGW and `mingw32-make`):
 
 ```bash
 git clone https://github.com/SeraFRA/ddbb && cd ddbb
-# the Python client has no dependencies: it finds the binary, or downloads it
-pip install ./python
-python -m ddbb validate                 # the binary answers: ping + verb list
-python -m ddbb                          # the REPL: write, look, ask why
-python -m ddbb --db memoria.db key nota/prova   # how a key lives: its card
-python -m ddbb --db memoria.db doctor          # what is broken, and why
-python -m ddbb --mode small tools       # what a small model actually sees: 3 verbs
-# the small profile's two verbs: write a note, read it back
-python -m ddbb --mode small --db memoria.db call remember key=nota/prova value="prima nota"
-python -m ddbb --mode small --db memoria.db call open key=nota/prova
+make mcp_server && ./mcp_server memory.db     # MCP on stdin and stdout
+make motore_demo && ./motore_demo             # the engine's own tests
 ```
 
-The first `--db memoria.db` creates the file: an absent path is a new database,
-an existing one that cannot be read is refused (never overwritten).
+To try it by hand, without a model, run `python -m ddbb --db memory.db`: it
+opens a prompt.
 
-Prefer C? Same thing, one binary, no dependencies:
+## Read more
 
-```bash
-make mcp_server && ./mcp_server     # MCP on stdio, one JSON object per line
-make motore_demo && ./motore_demo   # engine + bench: EXIT != 0 if a contract breaks
-make demo_mcp && ./demo_mcp         # the layer bench: every gate, every measurement
-make ddbb_ui && ./ddbb_ui --prova --html prova.html   # the viewer: one page, no deps
-# the live db, rewritten every 2 s, the page reloads itself — no HTTP server:
-make mcp_gateway && ./mcp_gateway memoria.db       # prints 127.0.0.1:PORT
-./ddbb_ui --gateway PORT --html rapporto.html --ogni 2
-```
-
-The C path needs `gcc` and `make` (Windows: MinGW + `mingw32-make`); the Python
-one needs a `python` and nothing else. Every claim here is a gate running in CI
-at every push, with `-Werror` and ASan+UBSan: a broken contract turns the badge
-red.
-
-## What it is, and what it is not
-
-- **It is**: an in-process KV engine with TTL as a contract (timing wheel, batch
-  O(1) death: expired means gone, not down-ranked), range scans, syntactic
-  similarity with **confidence declared on every answer**, a write-ahead log, and
-  an MCP server with two shells — stdio, and a single-owner TCP gateway where N
-  clients share one blackboard.
-- **It is not**: no SQL, no schema, no embeddings (similarity is syntactic: it
-  catches typos, not synonyms), no replication, no threads, one file. Our
-  machines are Linux and Windows: the macOS arm64 binaries are built and verified
-  by CI, not by us.
-- **Who it is for**: agent working memory — a lot of writes, selective reads, a
-  small window. A `put` is microseconds and zero LLM calls; extraction-based
-  memory pays an LLM round per ingested message.
-- **Where it differs**: the prefetcher (nobody in the market ships one), and the
-  fact that every limit here was measured before it was written down.
-
-## Two use cases, two catalogues
-
-`MOTORE_MCP_MODO` chooses at startup; the mode belongs to the client, not to the
-build.
-
-| mode | verbs | `search` default | learns |
-|---|---|---|---|
-| `deterministic` (default) | 16 | `exact` | **never** — a stale lexicon stays inert |
-| `trained` | 17 | `trained` | from judgments, lexicon version in every answer |
-| `small` | 3 — `search`, `open`, `remember` | `exact` | no: a small model does not judge |
-
-In `small` an excluded verb answers an **error that teaches** its twin (`get` →
-`open`, `ask` → `search`, `put` → `remember`), names it in `hint`, and the
-budget is the layer's decision: a fixed 128-byte ceiling, always declared. Why:
-on the 0.5B, one verb solves 38 tasks where two solve 88 — a catalog is a ladder,
-not a weight.
-
-The catalogue the server **announces** is English (`search`, `open`,
-`remember`), and that is what this page and the wire use. The 0.1 Italian names
-still work **on input** — same payload, same limits, same error — for whoever
-has an old log or an old habit; the migration tables are in
-[docs/wire.md](docs/wire.md#migration-01--02). `tools/list` announces the English
-names only, because in `small` every advertised word is a token per turn.
-
-## Contracts, not slogans
-
-- **[I7] every live entry IS the current version of its key** — every death
-  (delete, expiry, supersede) marks and counts in one function.
-- **[I14] the ceiling is a policy, not a wall** — at 256 MiB of arena the engine
-  compacts, then sacrifices the coldest ephemeral entries (sampled, O(1));
-  immortal keys stay and a wall with nothing to sacrifice still says
-  `ERR_PIENO`. Heat lives in RAM: after a restart it falls back on age.
-- **[I11] one db, one owner** — the second process to open the file falls
-  loudly; never two silent writers on one WAL.
-- **Honesty as an API** — exact hit: confidence 1.0. Fuzzy: the value with a
-  declared similarity. Nothing: silence. The Bloom filter's *maybe* is kept
-  distinct from the index's *no*.
-- **The clock belongs to the caller [I8]** — no wall-clock time inside a
-  decision.
-- **The window belongs to the layer [M12]..[M15]** — `peek` previews with
-  exact size and declared truncation, `byte_max` fits any list to a budget,
-  `describe` answers value + expiry + neighbours in one round, and bad arguments
-  get an error that names the argument, the type and the value.
-
-## Install
-
-```bash
-# 1. the Python client (no dependencies): it finds, or downloads, the binary
-pip install ./python && python -m ddbb validate
-# 2. prebuilt binaries (no compiler), verified by SHA256 in the release assets
-#    Windows x86_64 -> ddbb-0.4.1-windows-x86_64.zip
-#    Linux x86_64   -> ddbb-0.4.1-linux-x86_64.tar.gz
-#    macOS arm64    -> ddbb-0.4.1-macos-arm64.tar.gz
-# 3. from source: one binary, gcc and make
-make mcp_server
-```
-
-`python -m ddbb download` fetches the right asset and checks it against
-`SHA256SUMS-0.4.1.txt`: no wheel carries a binary blob, because a blob nobody
-recompiles is a blob that rots.
-
-## The product
-
-```
-motore.h/.c          the engine: opaque handle, written contract
-wal.h/.c             the write-ahead log: [W1]..[W6], exact replay
-json.h/.c            the minimal JSON parser: one source of truth for the wire
-mcp_server.h/.c      the MCP core: answers, service verbs, [M1]..[M24] + [S1]..[S9]
-catalogo.h/.c        the tool catalogue: what `tools/list` announces, per mode
-ricerca.h/.c         the search: word shapes, the learned lexicon, the ranking
-custode.h/.c         the db's owner: the lock behind [I11]
-filo.h               the wire vocabulary: one source for verbs, arguments, keys
-prefetch.h/.c        the speculative prefetcher: [P1]..[P13]
-prefetch_hook.c      the pre_agent hook: predicts, stages, declares
-gateway.h/.c         one custode [I11], N clients, [L1]..[L6]
-ui.h/.c + ddbb_ui.c  the viewer: static or live (gateway client), [U1]..[U6]
-mcp_stdio.c          shell 1: stdin/stdout
-mcp_gateway.c        shell 2: the TCP door on 127.0.0.1
-python/              the wire client (no deps) + smoke test
-strumenti/           the release builder; strumenti/bench/ = the code behind the numbers
-prove/               a numbered gate per invariant, plus measurements
-didattica/           the educational path (closed), the story, and the book
-```
-
-## Where to read more
-
-- **[docs/](docs/README.md)** (English) — the reference manual, layer by layer:
-  the engine, the on-disk format, the wire, every verb, the three modes, the
-  prefetcher, the gateway, the Python client. No story, no teaching path.
-- **[BENCHMARK.md](BENCHMARK.md)** (English) — every number: the engine's
-  microseconds, gBench on three models, the byte economy, the pack, the census of
-  our own use, and what none of it proves.
-- **[didattica/libro/](didattica/libro/README.md)** (Italian) — *the book*: 19
-  chapters from "what a database is" to why the call, not the engine, was the
-  bottleneck. Theory, mechanics, numbers, and an obituary of what stayed out.
-- **[didattica/README.md](didattica/README.md)** (Italian) — the full story: the
-  human-AI collaboration, metaphors turned into mechanics, every post mortem, the
-  live-bench runs with real small agents.
-- **[studio-utilita.md](studio-utilita.md)** (Italian) — when this helps, how
-  much, how original it is, and the honest comparison with the memory-server
-  market.
-- **[AGENTS.md](AGENTS.md)** — the collaboration method this repo runs on,
-  reusable elsewhere.
+- **[docs/](docs/README.md)**: the manual, with [every verb](docs/verbs.md),
+  [the three modes](docs/modes.md) and [the file format](docs/storage.md).
+- **[BENCHMARK.md](BENCHMARK.md)**: every number, and how to reproduce it.
+- **[AGENTS.md](AGENTS.md)** (Italian): how a human and an AI work together on
+  this repo.
+- **[didattica/](didattica/README.md)** (Italian): the story of the project, its
+  bugs, and a [book](didattica/libro/README.md) that starts from "what is a
+  database".
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE).

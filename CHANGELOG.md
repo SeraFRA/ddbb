@@ -20,6 +20,14 @@ mai quella di un LLM.
 
 This section fills with the next work; the released history stays below, dated.
 
+### Changed
+
+- `README.md` rewritten: what ddbb is for comes first, then how to connect it to
+  Claude Code and other MCP clients, the two use cases and the declared limits.
+  Every sentence was checked against the code; the numbers stay in
+  `BENCHMARK.md`, and `verdetti.py controlla` now also recomputes the README's
+  500-question table.
+
 ### Fixed
 
 - `python -m ddbb serve --db FILE` ignored what followed `serve`: the server ran

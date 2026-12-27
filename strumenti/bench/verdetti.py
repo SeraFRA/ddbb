@@ -1262,6 +1262,65 @@ def controlla_readme(estratto):
     return problemi, misure
 
 
+# le righe della tabella a 500 domande del README -> il braccio della fase 13
+RIGHE_README_500 = {
+    "all the notes in the prompt": "context-full",
+    "**ddbb, the model asks for them (two verbs)**": "ddbb",
+    "BM25, best matches put in the prompt": "bm25",
+}
+
+
+def controlla_readme_500(testo_benchmark):
+    """La faccia, due: la tabella a 500 domande e i numeri citati in prosa.
+
+    Le nove celle si ricalcolano dai bit di `verdetti/fase13.json`. I numeri
+    in prosa (il primo gBench, il censimento d'uso) non hanno un estratto:
+    si pretende che la stessa cifra stia nel README e in BENCHMARK.md.
+    """
+    problemi = []
+    misure = 0
+    with open(os.path.join(RADICE, "README.md"), encoding="utf-8") as f:
+        testo = f.read()
+    estratto = carica_verdetti("fase13")
+    bracci = estratto["bracci"]
+    righe = {}
+    for riga in testo.splitlines():
+        if riga.startswith("|"):
+            celle = [c.strip() for c in riga.strip().strip("|").split("|")]
+            righe[celle[0]] = celle[1:]
+    for etichetta, braccio in RIGHE_README_500.items():
+        attese = []
+        for taglia in ("0.5B", "1.5B", "3B"):
+            modello = next(m for m in estratto["modelli"] if f"-{taglia}-" in m)
+            bit = [r[bracci.index(braccio)]
+                   for r in estratto["modelli"][modello]["domande"]]
+            attese.append(f"{100 * sum(bit) / len(bit):.1f}%")
+        misure += len(attese)
+        lette = [c.strip("*") for c in righe.get(etichetta, [])]
+        if lette != attese:
+            problemi.append(f"README, 500 domande, {etichetta!r}: il testo dice "
+                            f"{lette}, i verdetti dicono {attese}")
+
+    prosa = " ".join(testo.split())
+    prosa_benchmark = " ".join(testo_benchmark.split())
+    for nel_readme, nel_benchmark in (
+            ("context scored 72.9% and 64.6%",
+             "| full context (the notes in the prompt) | 72.9% | 64.6% |"),
+            ("scored 0% on the two smaller models",
+             "| ddbb, before the fix | 0.0% | 0.0% |"),
+            ("one session of 17.9 days", "17.9 days"),
+            ("331 of its 3,307 tool calls",
+             "3,307, of which **331 are memory calls"),
+            ("rewritten 32 times", "one key rewritten 32 times")):
+        misure += 1
+        if nel_readme not in prosa:
+            problemi.append(f"README: manca {nel_readme!r}")
+        if nel_benchmark not in prosa_benchmark:
+            problemi.append(f"BENCHMARK.md: manca {nel_benchmark!r}, che il "
+                            "README cita")
+    return problemi, misure
+
+
 def controlla():
     problemi = []
     misure = 0
@@ -1430,6 +1489,9 @@ def controlla():
     with open(os.path.join(DESTINAZIONE, "baseline.json"), encoding="utf-8") as f:
         estratto_baseline = json.load(f)
     altri, contate = controlla_readme(estratto_baseline)
+    problemi.extend(altri)
+    misure += contate
+    altri, contate = controlla_readme_500(testo)
     problemi.extend(altri)
     misure += contate
 
