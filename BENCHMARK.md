@@ -279,7 +279,9 @@ finds more notes than that model alone, on invented questions. Four experiments,
 run on Kaggle in the sister project
 [wwrr](https://github.com/SeraFRA/wwrr) with NVIDIA's Dory2.0 4B, a **looped**
 model: its middle 24 layers run 1 to 4 times with the same weights. Every reader
-proposes 4 notes; the tables say how often the right one is among them.
+proposes 4 notes; the tables say how often the right one is among them. The
+ddbb row is the file prefetcher's path (`prefetch_hook`); the `prefill` verb that
+serves Claude Code adds a stricter filter and proposes fewer notes.
 
 **Raw states: negative** (M7a, 100 paraphrases that share no word with the note,
 50 traps where another note names the same person).

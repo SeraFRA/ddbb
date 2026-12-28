@@ -164,6 +164,12 @@ jobs:
       - name: l'indice e' un derivato e non parla
         run: DDBB_BIN=./mcp_server python strumenti/prova-indice.py
 
+      # Il programma che conta le ripartenze (preregistrazione-recenti) legge
+      # testi privati e in CI non ne ha: qui si prova su trascrizioni finte dal
+      # risultato noto. Visto rosso su sei difetti messi apposta.
+      - name: il conto delle ripartenze (trascrizioni finte, soglie sul filo)
+        run: DDBB_BIN=./mcp_server CC=gcc python strumenti/osserva-ripartenze.py --prova
+
       - name: igiene del repo (chiavi, token, password, email)
         run: python strumenti/cerca-segreti.py
 

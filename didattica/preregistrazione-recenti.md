@@ -1,7 +1,8 @@
 # Preregistrazione RECENTI — la nota del lavoro in corso, quando la finestra e' vuota
 
-*28 dicembre 2026. Scritta PRIMA del codice e dei casi nuovi. Da approvare: il
-prefetch non si tocca finche' l'umano non dice si'. Se una previsione si rivela
+*28 dicembre 2026. Scritta PRIMA del codice e dei casi nuovi. **Approvata
+dall'umano lo stesso giorno**, soglie e prefetch muto compresi. Il prefetch non
+si tocca finche' la fase 1 non e' verde. Se una previsione si rivela
 sbagliata si aggiunge una riga datata in fondo, non si riscrive la storia.*
 
 ## 1. In breve
@@ -174,3 +175,33 @@ comunque, non e' servita, e si toglie.
 
 **Riservatezza.** Trascrizioni e note restano sul PC. Nel repo, che e' pubblico,
 entrano solo conteggi: mai messaggi, mai testi, mai nomi delle note.
+
+## 7. Precisazioni del 28-12, dopo l'approvazione e prima dei dati
+
+Le soglie non cambiano. Il programma e' `strumenti/osserva-ripartenze.py`: prima
+di 40 ripartenze stampa solo quante sono, e rifiuta di mostrare i risultati.
+
+**Il «prefetch di oggi» sono due cammini, e l'indizio usava il piu' largo.** wwrr
+chiama la predizione senza la decisione relativa [P12], come l'hook di Vibe. Il
+verbo `prefill`, che serve Claude Code, passa anche da [P12] e quasi sempre tace.
+Rifatto il conto sugli stessi casi:
+
+| | cammino largo | `prefill` |
+|---|---|---|
+| trova una nota aperta, tutti (65) | 49,2% | 15,4% |
+| con 20 note o piu' (38) | 47,4% | 15,8% |
+| finestre vuote (43): trova | 12 | 5 |
+| finestre vuote: l'ultima scritta, aperta e non proposta | 8 | 11 |
+
+**V3 si giudica sul cammino largo**, quello dell'indizio approvato: e' il piu'
+severo con l'idea nuova. L'altro si pubblica accanto.
+
+**Che cosa e' una ripartenza.** Comincia con una conversazione o con una
+compattazione, e finisce al messaggio successivo o alla compattazione successiva.
+Se dopo la compattazione l'agente aspetta, il messaggio che arriva e' il suo primo
+e la ripartenza continua. Contano le prime 40 con almeno 20 note vive e col
+connettore ddbb acceso: dove era spento non si poteva aprire niente. Quelle
+escluse si contano.
+
+**Un limite in piu'.** L'agente osservato sa dell'esperimento, perche' lavora in
+questo repo. Non deve cambiare abitudini, ma non si puo' escludere.
