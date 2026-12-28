@@ -110,7 +110,8 @@ def _nomi(voce: str):
 #: controllava UNO (mcp_server): il giorno che il prodotto cresce di un
 #: eseguibile, la promessa scappava dalla porta di servizio. La lista e'
 #: dichiarata qui, e chi ne aggiunge uno la allunga.
-BINARI_DEL_PRODOTTO = ("mcp_server", "ddbb_ui", "mcp_gateway", "prefetch_hook")
+BINARI_DEL_PRODOTTO = ("mcp_server", "ddbb_ui", "mcp_gateway", "mcp_bridge",
+                        "prefetch_hook")
 
 
 def _esamina(percorso: str) -> int:
@@ -184,7 +185,7 @@ def conti() -> None:
               "catalogo.c", "catalogo.h",
               "mcp_interno.h", "mcp_stdio.c", "prefetch.c",
               "prefetch.h", "prefetch_hook.c", "prefetch_cliente.c",
-              "gateway.c", "gateway.h", "gateway_cliente.c", "mcp_gateway.c",
+              "gateway.c", "gateway.h", "gateway_cliente.c", "mcp_gateway.c", "mcp_bridge.c", "riga_stdin.h",
               "ui.c", "ui.h", "ddbb_ui.c")
     py = righe(*[os.path.join("python", "ddbb", f)
                  for f in os.listdir(CLIENT) if f.endswith(".py")])

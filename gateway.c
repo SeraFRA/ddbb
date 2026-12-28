@@ -16,6 +16,11 @@
  * intera. No: la lettura e' NON bloccante e gira a eventi — la
  * lentezza di uno resta nel suo buffer [L4], e' il contratto.
  */
+#if defined(_WIN32)
+# define _CRT_RAND_S   /* rand_s vive in <stdlib.h> solo con questo
+                         * defined, e va definito PRIMA di includerla:
+                         * e' il caso del segno [L13] */
+#endif
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -97,6 +102,7 @@ struct gateway {
     SOCKET             ascolto;
     struct gateway_conn conn[GATEWAY_CLIENTI_MAX];
     size_t             clienti_tot;
+    char               segno[GATEWAY_SEGNO_MAX];   /* [L13] */
 };
 
 static void conn_a_vuoto(struct gateway_conn *c)
@@ -152,14 +158,32 @@ static int coda_risposta(struct gateway_conn *c, const char *risposta,
     return 0;
 }
 
-/* [L8] la prima riga e' una richiesta del filo? Un oggetto JSON con un
- * `method`: a "POST / HTTP/1.1" basta questo per restare fuori. */
-static int riga_buona(const char *riga, size_t len)
+/* una risposta intera -> la coda del cliente [L4]. Ritorna 1 = richiesta
+ * servita (anche quando il cliente viene espulso: la risposta c'era — e
+ * [L13] vuole che il saluto conti come servita), 0 = notifica: il
+ * silenzio e' la risposta [M1]. La causa di una espulsione si dichiara
+ * UNA volta, qui. */
+static size_t consegna_risposta(struct gateway_conn *c, char *risposta,
+                                size_t rl)
 {
-    jval_t *v = json_parse(riga, len);
-    int buona = v && json_str(json_get(v, "method"), NULL) != NULL;
-    json_libera(v);
-    return buona;
+    if (!risposta)
+        return 0;
+    /* il filo parla A RIGHE: la risposta porta il suo newline, o il
+     * cliente non la riconosce mai come oggetto finito [M1] */
+    int esito = coda_risposta(c, risposta, rl);
+    free(risposta);
+    if (esito != 0) {
+        /* un controllo solo [morte atomica]: la causa e' gia' nell'esito,
+         * qui si dice soltanto */
+        if (esito == 1)
+            fprintf(stderr, "[gateway] coda di uscita oltre %zu byte:"
+                            " cliente espulso\n", GATEWAY_CODA_MAX);
+        else
+            fprintf(stderr, "[gateway] memoria esaurita accodando la"
+                            " risposta: cliente espulso\n");
+        conn_a_vuoto(c);
+    }
+    return 1;
 }
 
 /* una riga intera del cliente -> il filo del cap. 11 [L3] */
@@ -173,13 +197,50 @@ static size_t serva_riga(gateway_t *g, struct gateway_conn *c,
      * errore, e poi il CORPO era una riga giusta: `put` eseguita. Il danno
      * non sta nella riga rotta, sta in quella dopo: per questo si chiude. */
     if (!c->salutato) {
-        if (!riga_buona(riga, len)) {
+        /* [L8][L13] la prima riga si parse UNA volta: lo stesso albero
+         * decide se e' una richiesta del filo (un oggetto con un
+         * `method`: a "POST / HTTP/1.1" basta questo per restare fuori)
+         * e, se e' il saluto, a rispondere col segno — senza un secondo
+         * parse e senza passar dal motore. */
+        jval_t *v = json_parse(riga, len);
+        const char *metodo =
+            v ? json_str(json_get(v, "method"), NULL) : NULL;
+        if (!metodo) {
+            json_libera(v);
             fprintf(stderr, "[gateway] la prima riga non e' una richiesta:"
                             " cliente chiuso, niente eseguito [L8]\n");
             conn_a_vuoto(c);
             return 0;
         }
         c->salutato = 1;
+        if (strcmp(metodo, GATEWAY_V_HELLO) == 0) {
+            /* [L13] SA CON CHI PARLA: il saluto riceve il segno che sta
+             * nel file-porta. Chi legge un segno diverso e' su un'altra
+             * lavagna — o su una porta riciclata da un altro programma. */
+            jbuf_t b;
+            if (jbuf_init(&b) != 0) {
+                json_libera(v);
+                fprintf(stderr, "[gateway] memoria per il saluto [L13]:"
+                                " richiesta persa\n");
+                return 0;
+            }
+            JBUF_LIT(&b, "{\"jsonrpc\":\"2.0\",\"id\":");
+            json_scrivi(&b, json_get(v, "id"));   /* NULL -> "null" */
+            JBUF_LIT(&b, ",\"result\":{\"" GATEWAY_K_MARK "\":\"");
+            jbuf_add(&b, g->segno, strlen(g->segno));
+            JBUF_LIT(&b, "\"}}");
+            json_libera(v);
+            if (b.rotto) {
+                jbuf_libera(&b);
+                fprintf(stderr, "[gateway] memoria per il saluto [L13]:"
+                                " richiesta persa\n");
+                return 0;
+            }
+            /* il buffer del jbuf passa alla coda, che lo libera lei:
+             * niente jbuf_libera su un buffer rubato */
+            return consegna_risposta(c, b.p, b.n);
+        }
+        json_libera(v);
     }
     mcp_sessione_usa(g->mo, c->ses);     /* parla lui, col suo turno [L7] */
     int esito_filo = mcp_gestisci(g->mo, riga, len, &risposta, &rl);
@@ -189,26 +250,7 @@ static size_t serva_riga(gateway_t *g, struct gateway_conn *c,
                         " (dichiarato, non taciuto)\n");
         return 0;
     }
-    if (risposta) {
-        /* il filo parla A RIGHE: la risposta porta il suo newline, o
-         * il cliente non la riconosce mai come oggetto finito [M1] */
-        int esito = coda_risposta(c, risposta, rl);
-        if (esito != 0) {
-            /* un controllo solo [morte atomica]: la causa e' gia'
-             * nell'esito, qui si dice soltanto */
-            if (esito == 1)
-                fprintf(stderr, "[gateway] coda di uscita oltre %zu byte:"
-                                " cliente espulso\n", GATEWAY_CODA_MAX);
-            else
-                fprintf(stderr, "[gateway] memoria esaurita accodando la"
-                                " risposta: cliente espulso\n");
-            conn_a_vuoto(c);
-        }
-        free(risposta);
-        return 1;
-    }
-    return 0;                           /* notifica: la risposta e'
-                                           il silenzio [M1]         */
+    return consegna_risposta(c, risposta, rl);
 }
 
 size_t gateway_gira(gateway_t *g, int timeout_ms)
@@ -381,7 +423,49 @@ size_t gateway_clienti_tot(const gateway_t *g)
     return g ? g->clienti_tot : 0;
 }
 
+/* [L13] il segno di questa lavagna: lo legge il guscio per scriverlo
+ * nel file-porta, e il saluto lo ripete a chi bussa. */
+const char *gateway_segno(const gateway_t *g)
+{
+    return g ? g->segno : NULL;
+}
+
 /* ------------------------------------------------------------ la porta */
+
+/* [L13] il SEGNO: 32 cifre esadecimali tratte dal caso del sistema
+ * operativo. Su Windows rand_s (che vuole _CRT_RAND_S definito prima
+ * di <stdlib.h>, in testa a questo file); altrove 16 byte da
+ * /dev/urandom. 0 = fatto, -1 = il caso non c'e': gateway_apri
+ * fallisce, perche' un segno prevedibile non e' un segno. */
+static int segno_casuale(char out[GATEWAY_SEGNO_MAX])
+{
+    static const char esad[] = "0123456789abcdef";
+#if defined(_WIN32)
+    /* quattro parole da 32 bit = 32 cifre esadecimali */
+    for (int i = 0; i < 4; i++) {
+        unsigned int v = 0;
+        if (rand_s(&v) != 0)
+            return -1;
+        for (int j = 0; j < 8; j++)
+            out[i * 8 + j] = esad[(v >> (28 - 4 * j)) & 0xf];
+    }
+#else
+    unsigned char byte[16];
+    FILE *f = fopen("/dev/urandom", "rb");
+    if (!f)
+        return -1;
+    size_t letti = fread(byte, 1, sizeof byte, f);
+    fclose(f);
+    if (letti != sizeof byte)
+        return -1;
+    for (size_t i = 0; i < sizeof byte; i++) {
+        out[i * 2]     = esad[byte[i] >> 4];
+        out[i * 2 + 1] = esad[byte[i] & 0xf];
+    }
+#endif
+    out[GATEWAY_SEGNO_MAX - 1] = '\0';
+    return 0;
+}
 
 gateway_t *gateway_apri(mcp_t *s, uint32_t *porta)
 {
@@ -395,6 +479,13 @@ gateway_t *gateway_apri(mcp_t *s, uint32_t *porta)
         return NULL;
     }
     g->mo = s;
+    /* [L13] il segno nasce qui, col caso del sistema: se il caso non
+     * c'e' la lavagna non apre — un segno indovinabile non e' un segno */
+    if (segno_casuale(g->segno) != 0) {
+        free(g);
+        gateway_porta_fini();
+        return NULL;
+    }
     for (int i = 0; i < GATEWAY_CLIENTI_MAX; i++)
         g->conn[i].fd = INVALID_SOCKET;
 

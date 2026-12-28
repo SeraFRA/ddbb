@@ -28,40 +28,7 @@
 #include <stdint.h>
 
 #include "mcp_server.h"
-
-#define RIGA_MAX ((size_t)1 << 22)   /* 4 MiB: il filo non e' un romanzo */
-
-/* 1 = riga letta, 0 = EOF pulito, -1 = riga oltre il tetto o memoria */
-static int leggi_riga(char **buf, size_t *cap, size_t *len)
-{
-    *len = 0;
-    for (;;) {
-        if (*len + 2 > *cap) {
-            if (*cap >= RIGA_MAX)
-                return -1;
-            *cap *= 2;
-            char *nuovo = realloc(*buf, *cap);
-            if (!nuovo)
-                return -1;
-            *buf = nuovo;
-        }
-        if (!fgets(*buf + *len, (int)(*cap - *len), stdin)) {
-            if (*len == 0)
-                return 0;               /* EOF: nessuna riga parziale  */
-            break;                       /* ultima riga senza newline  */
-        }
-        size_t letti = strlen(*buf + *len);
-        *len += letti;
-        if (letti > 0 && (*buf)[*len - 1] == '\n') {
-            (*len)--;                    /* il newline non e' JSON     */
-            (*buf)[*len] = '\0';
-            break;
-        }
-    }
-    if (*len > 0 && (*buf)[*len - 1] == '\r')
-        (*buf)[--(*len)] = '\0';         /* client Windows: tollerato  */
-    return 1;
-}
+#include "riga_stdin.h"   /* RIGA_MAX e leggi_riga: una fonte sola */
 
 int main(int argc, char **argv)
 {

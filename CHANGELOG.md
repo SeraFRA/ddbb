@@ -26,6 +26,10 @@ This section fills with the next work; the released history stays below, dated.
   `UserPromptSubmit` hook delivers the package before each message, through the
   server already connected. Setup and limits in `docs/prefetch.md`; gate `[P16]`.
   `strumenti/conta-prefetch.py` counts what was proposed and what was read.
+- **`mcp_bridge`: several MCP clients on one memory.** It speaks stdio to the client
+  and TCP to the gateway, and starts the gateway when it is off. Same answers as
+  `mcp_server`. The port file has a second line, a random mark that tells our
+  gateway from another program. Gate: `strumenti/prova-ponte.py`.
 - **`mcp_gateway --exit-empty[=SECONDS]`** leaves after 60 seconds without clients
   and removes its port file. Without it nothing changes. An unknown option is now
   refused with exit 2; before, it became the name of a db.

@@ -30,6 +30,7 @@ prefetch_hook
 demo_prefetch
 demo_multiagente
 mcp_gateway
+mcp_bridge
 demo_gateway
 
 # le ripartenze osservate (preregistrazione-recenti): messaggi veri, mai nel repo

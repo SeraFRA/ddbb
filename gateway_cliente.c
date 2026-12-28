@@ -38,6 +38,7 @@
 # include <sys/types.h>
 # include <sys/socket.h>
 # include <sys/select.h>              /* select, fd_set: POSIX li sta qui */
+# include <sys/time.h>                /* struct timeval: la pazienza */
 # include <netinet/in.h>
 # include <netinet/tcp.h>             /* TCP_NODELAY: la cura del Nagle */
 # include <arpa/inet.h>
@@ -101,6 +102,46 @@ void gateway_percorso_porta(const char *db, char *out, size_t cap)
         return;
     }
     snprintf(out, cap, "%s.porta", db);
+}
+
+/* il file-porta in DUE righe: la porta e il segno [L13]. La lettura
+ * qui e' l'unica del formato — prefetch_cliente.c continua a leggere
+ * solo la prima riga da solo, e va bene: la porta e' li' dov'era. */
+int gateway_leggi_porta(const char *db, uint32_t *porta,
+                        char *segno, size_t cap)
+{
+    if (!db || !porta)
+        return -1;
+    if (segno && cap > 0)
+        segno[0] = '\0';
+    char percorso[1024];
+    gateway_percorso_porta(db, percorso, sizeof percorso);
+    FILE *fp = fopen(percorso, "r");
+    if (!fp)
+        return -1;
+    int esito = -1;
+    char riga[64];
+    if (fgets(riga, sizeof riga, fp)) {
+        char *fine = NULL;
+        unsigned long p = strtoul(riga, &fine, 10);
+        if (fine != riga && p != 0 && p <= 65535) {
+            *porta = (uint32_t)p;
+            esito = 0;
+            /* la seconda riga e' il segno: se manca resta vuota, e
+             * [L13] senza segno non ci si fida (lo decide chi chiama) */
+            if (segno && cap > 0 && fgets(riga, sizeof riga, fp)) {
+                size_t n = strlen(riga);
+                while (n > 0 && (riga[n - 1] == '\n' || riga[n - 1] == '\r'))
+                    riga[--n] = '\0';
+                if (n >= cap)
+                    n = cap - 1;
+                memcpy(segno, riga, n);
+                segno[n] = '\0';
+            }
+        }
+    }
+    fclose(fp);
+    return esito;
 }
 
 /* --------------------------------------- il lato cliente (del banco e di
@@ -219,4 +260,56 @@ int gateway_cliente_leggi(gateway_cliente_t *c, char *riga, size_t cap)
         c->len += (size_t)letti;
         c->buf[c->len] = '\0';
     }
+}
+
+/* la PAZIENZA: quanto aspettare su send e recv. 0 = per sempre (il
+ * default del filo [L3]); altro = millisecondi. Su Windows l'opzione
+ * vuole un DWORD di millisecondi, altrove una struct timeval — e li'
+ * {0,0} significa proprio "nessun timeout", come il DWORD 0. */
+void gateway_cliente_pazienza(gateway_cliente_t *c, int ms)
+{
+    if (!c || c->fd < 0)
+        return;
+    if (ms < 0)
+        ms = 0;
+#if defined(_WIN32)
+    DWORD d = (DWORD)ms;
+    (void)setsockopt((SOCKET)c->fd, SOL_SOCKET, SO_RCVTIMEO,
+                     (const char *)&d, sizeof d);
+    (void)setsockopt((SOCKET)c->fd, SOL_SOCKET, SO_SNDTIMEO,
+                     (const char *)&d, sizeof d);
+#else
+    struct timeval tv;
+    tv.tv_sec = ms / 1000;
+    tv.tv_usec = (ms % 1000) * 1000;
+    (void)setsockopt(c->fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
+    (void)setsockopt(c->fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
+#endif
+}
+
+/* [L14] la connessione e' ancora aperta? SENZA bloccare e senza
+ * consumare byte. Una connessione che l'altro ha chiuso e' SEMPRE
+ * leggibile (il recv tornerebbe 0): quindi select a tempo zero — se
+ * non c'e' niente da leggere l'altro non ha chiuso — e quando c'e'
+ * da leggere il recv di sbircio (MSG_PEEK) distingue i dati in attesa
+ * (viva) dalla chiusura (0) e dagli errori (<0, trattata come morta:
+ * non si sa, e [L14] nel dubbio non finge). */
+int gateway_cliente_vivo(gateway_cliente_t *c)
+{
+    if (!c || c->fd < 0)
+        return 0;
+    fd_set leggibili;
+    FD_ZERO(&leggibili);
+    FD_SET((SOCKET)c->fd, &leggibili);
+    struct timeval tv;
+    tv.tv_sec = 0;
+    tv.tv_usec = 0;
+    int pronti = select((int)c->fd + 1, &leggibili, NULL, NULL, &tv);
+    if (pronti == SOCKET_ERROR)
+        return 0;
+    if (pronti == 0)
+        return 1;                   /* silenzio: aperta e senza dati */
+    char byte;
+    int n = (int)recv((SOCKET)c->fd, &byte, 1, MSG_PEEK);
+    return n > 0 ? 1 : 0;           /* dati in attesa = viva         */
 }

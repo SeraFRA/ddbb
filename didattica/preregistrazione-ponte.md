@@ -192,7 +192,7 @@ chat che l'ha acceso: in quel caso le altre chat devono riaccenderlo da sole.
 ## 8. L'ordine dei lavori
 
 1. **Il gateway**: [L7], [L8], [L9]. Prove T1, T2, T3, T8, T11. *Claude, 28-12.*
-2. **Il ponte**: [L11]-[L14]. Prove T5, T6, T7, T9, T10.
+2. **Il ponte**: [L11]-[L14]. Prove T5, T6, T7, T9, T10, T13. *Vibe e Claude, 28-12.*
 3. **Le scritture in due**: [L10]. Prova T4.
 4. **Dal vivo su una copia**: due chat vere insieme, una di Claude Code e una di
    Vibe, 30 collegamenti su 30 riusciti. Solo dopo si passa a `memoria-claude.db`.
@@ -252,3 +252,31 @@ banco del gateway ha misurato 0,07 ms in processo e 0,10 attraverso la porta,
 dove prima ne segnava circa 3. I 2 ms attribuiti alla ricerca del file
 `.prefetch` vanno rimisurati prima di crederci. T10 confronta i due programmi
 nello stesso giro, quindi la soglia resta quella.
+
+**28-12, passo 2 fatto.** Il ponte è `mcp_bridge.c`. Il gateway, il file-porta e
+le funzioni del cliente li ha scritti Vibe; il ponte e le prove Claude, che ha
+riletto anche il resto.
+
+| | Soglia | Windows | Linux |
+|---|---|---|---|
+| **T5** | 60 su 60 | 60 | 60 |
+| **T6** | 30 errori dichiarati, 30 riprese, 0 scritture ripetute | 30, 30, 0 | 30, 30, 0 |
+| **T7** | non si fa ingannare | 4 casi su 4 | 4 casi su 4 |
+| **T9** | uscita identica | 0 righe diverse su 96 | 0 su 96 |
+| **T10** | p50 al massimo 2 volte, p99 al massimo 20 ms | 1,33 e 1,36 volte; 1,4 e 0,6 ms | 1,01 volte; 0,65 ms |
+
+Una prova aggiunta dopo l'approvazione, scrivendo il codice. **T13**: il db in mano
+a un `mcp_server`. Il ponte lo dice ed esce, o si collega quando l'altro lo lascia.
+L'ha chiesta un rosso mancato: un ponte che provava ad accendere la lavagna una
+volta sola passava T5.
+
+Sette copie col difetto rimesso, tutte rosse nella prova giusta. Le prove si
+rifanno con `strumenti/prova-ponte.py`.
+
+**Una precauzione senza prova.** Fuori da Windows il gateway ignora SIGPIPE, che lo
+spegnerebbe se scrivesse a un cliente appena sparito. Ho provato a farlo succedere
+con centinaia di clienti e non è successo: la riga resta, il gate no.
+
+**La previsione:** T10 centrata (1,3 volte). T6 non è stata la più difficile, ma
+qui il gateway lo uccide la prova: se l'app di Windows lo chiude insieme alla chat
+si vede solo dal vivo, al passo 4.

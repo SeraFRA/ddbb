@@ -34,6 +34,8 @@
 
 #if defined(_WIN32)
 # include <windows.h>       /* MoveFileExA: rename() non sostituisce */
+#else
+# include <signal.h>        /* SIGPIPE ignorato: sotto, all'avvio */
 #endif
 
 /* La sostituzione atomica di un file, UNA fonte. motore.c la fa con
@@ -56,6 +58,13 @@ static int sostituisci_file(const char *da, const char *a)
 
 int main(int argc, char **argv)
 {
+#if !defined(_WIN32)
+    /* un cliente che sparisce mentre gli si scrive non deve uccidere
+     * la lavagna di TUTTI: la send torna EPIPE e il custode chiude
+     * quel cliente, come fa gia' per ogni altro errore di socket.
+     * PRECAUZIONE: provato con centinaia di clienti, mai visto accadere */
+    signal(SIGPIPE, SIG_IGN);
+#endif
     /* le opzioni si tolgono da argv, i posizionali restano dov'erano */
     long vuoto_max = 0;                   /* 0 = non si spegne mai     */
     int n_pos = 1;
@@ -116,9 +125,11 @@ int main(int argc, char **argv)
     fflush(stdout);                       /* il cliente aspetta qui' */
 
     /* il file-porta, derivato del db: l'hook cliente della lavagna
-     * [P10] lo legge per sapere dove bussare. Se non si scrive, non
-     * e' fatale: e' solo una lavagna che i clienti trovano alla
-     * cieca [L6]. Stale-port dichiarata in gateway.h.
+     * [P10] lo legge per sapere dove bussare, e il ponte [L13] ci
+     * trova anche il SEGNO (seconda riga) per sapere con chi parla.
+     * Se non si scrive, non e' fatale: e' solo una lavagna che i
+     * clienti trovano alla cieca [L6]. Stale-port dichiarata in
+     * gateway.h.
      * Gialli della review: si scriveva direttamente — l'hook che lo
      * leggeva a cavallo del fopen("w") vedeva il file vuoto per un
      * istante. Mossa sola come il salva del motore [I12]: prima la
@@ -130,7 +141,7 @@ int main(int argc, char **argv)
         snprintf(ptmp, sizeof ptmp, "%s.tmp", pporta);
         FILE *fp = fopen(ptmp, "w");
         if (fp) {
-            fprintf(fp, "%u\n", porta);
+            fprintf(fp, "%u\n%s\n", porta, gateway_segno(g));
             fclose(fp);
             if (sostituisci_file(ptmp, pporta) != 0) {
                 remove(ptmp);           /* la tmp orfana non vive       */

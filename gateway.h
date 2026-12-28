@@ -93,6 +93,19 @@
 #define GATEWAY_RIGA_MAX   ((size_t)1 << 22)   /* il filo [M1]: 4 MiB  */
 #define GATEWAY_CODA_MAX   ((size_t)1 << 22)   /* coda per cliente: 4 MiB */
 
+/* [L13] IL SEGNO: il gateway ne genera uno a caso all'apertura, lo
+ * scrive nel file-porta (seconda riga) e lo ripete nel saluto. Chi
+ * legge un segno diverso non e' sulla nostra lavagna: la porta e' di
+ * un altro (o e' stata riciclata da un altro programma). */
+#define GATEWAY_SEGNO_MAX 33   /* 32 cifre esadecimali + NUL */
+
+/* il saluto del ponte [L13]: metodo e campo del segno vivono QUI e non
+ * in filo.h, che e' il vocabolario del MOTORE — il saluto e' della
+ * PORTA, e lo condividono il custode (gateway.c) e il ponte
+ * (mcp_bridge.c): una fonte sola fra loro. */
+#define GATEWAY_V_HELLO  "gateway/hello"
+#define GATEWAY_K_MARK   "mark"
+
 /* 127.0.0.1 in ordine di rete, scritto come numero e non come
  * INADDR_LOOPBACK: quella macro non e' POSIX ma BSD, e con
  * -D_POSIX_C_SOURCE=200809L Darwin non la dichiara mentre glibc la da'
@@ -116,6 +129,11 @@ void gateway_niente_nagle(int fd);
  * Ritorna NULL se la porta non si apre. *porta riceve la porta TCP
  * scelta dall'OS [L6]. */
 gateway_t *gateway_apri(mcp_t *s, uint32_t *porta);
+
+/* [L13] il segno di QUESTA lavagna (32 cifre esadecimali, NUL in
+ * coda): quello che il guscio scrive nel file-porta e che il saluto
+ * ripete. NULL su handle nullo. */
+const char *gateway_segno(const gateway_t *g);
 
 /* il percorso del file-porta, DERIVATO dal db (regola del repo: un
  * derivato, una funzione di derivazione sola): il guscio lo scrive
@@ -155,5 +173,21 @@ int  gateway_cliente_scrivi(gateway_cliente_t *c, const char *buf,
 /* 1 = riga intera in "riga" (senza newline), 0 = porta chiusa,
  * -1 = errore o riga oltre cap */
 int  gateway_cliente_leggi(gateway_cliente_t *c, char *riga, size_t cap);
+
+/* la PAZIENZA del cliente: quanto aspetta send e recv, in millisecondi.
+ * 0 = per sempre (il default del filo: chi chiede, aspetta [L3]). Su
+ * Windows e' un DWORD, altrove una struct timeval. */
+void gateway_cliente_pazienza(gateway_cliente_t *c, int ms);
+
+/* [L14] la connessione e' ancora aperta? 1 = viva, 0 = l'altro ha
+ * chiuso (o non si sa). SENZA bloccare e senza consumare byte: select
+ * a tempo zero, poi recv di sbircio (MSG_PEEK). Dati in attesa = viva. */
+int  gateway_cliente_vivo(gateway_cliente_t *c);
+
+/* il file-porta si legge in DUE righe: la porta e il segno [L13]
+ * (vuoto se la riga manca, com'e' nei file dei gateway vecchi).
+ * 0 = letto, -1 = assente o illeggibile. */
+int  gateway_leggi_porta(const char *db, uint32_t *porta,
+                         char *segno, size_t cap);
 
 #endif /* GATEWAY_H */

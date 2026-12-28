@@ -52,7 +52,7 @@ jobs:
           database_persist database_learned database_semantic
           database_ring database_quotient database_persist_semantic
           motore_demo mcp_server demo_mcp prefetch_hook demo_prefetch
-          demo_wal misura_fsync demo_multiagente mcp_gateway demo_gateway
+          demo_wal misura_fsync demo_multiagente mcp_gateway mcp_bridge demo_gateway
           ddbb_ui demo_ui
 
       # Il rilascio compila macOS con clang, e il 6-12 quel leg e' caduto senza
@@ -63,7 +63,7 @@ jobs:
       - name: compila TUTTO anche con clang -Werror
         run: |
           clang --version | head -1
-          make CC=clang                CFLAGS="-Wall -Wextra -Wpedantic -Werror -std=c11 -D_POSIX_C_SOURCE=200809L -O2 -I."                LDLIBS="-lm"                mcp_server mcp_gateway prefetch_hook ddbb_ui demo_ui
+          make CC=clang                CFLAGS="-Wall -Wextra -Wpedantic -Werror -std=c11 -D_POSIX_C_SOURCE=200809L -O2 -I."                LDLIBS="-lm"                mcp_server mcp_gateway mcp_bridge prefetch_hook ddbb_ui demo_ui
 
       # I salti si DICHIARANO e si contano: ogni banco stampa in coda
       # `SALTATI: <n> (gate: motivo)` oppure `SALTATI: nessuno`. Con la
@@ -312,6 +312,11 @@ jobs:
       # da solo. Visto rosso su quattro prove col gateway di prima.
       - name: la lavagna con piu' clienti (preregistrazione-ponte, passo 1)
         run: DDBB_GW=./mcp_gateway python strumenti/prova-lavagna.py
+
+      # il ponte vero: 60 aperture insieme, la lavagna uccisa a meta'
+      # richiesta, il file-porta di un altro, e la stessa uscita del server.
+      - name: il ponte fra stdio e la lavagna (preregistrazione-ponte, passo 2)
+        run: python strumenti/prova-ponte.py
 
       - name: l'hook pre_agent predice, parcheggia e inietta (filo intero)
         run: |

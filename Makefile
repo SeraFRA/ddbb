@@ -40,8 +40,10 @@ demo_ui: prove/demo_ui.c ui.c ui.h json.c json.h motore.c motore.h prove/banchi.
 	$(CC) $(CFLAGS) -o $@ prove/demo_ui.c ui.c json.c motore.c $(LDLIBS)
 
 # il layer MCP (capitolo 11): nucleo + guscio stdio + banco di prova;
-# dal capitolo 13 il layer porta il WAL (la durabilita' fra due salva)
-mcp_server: mcp_stdio.c mcp_server.c custode.c ricerca.c catalogo.c json.c motore.c prefetch.c wal.c mcp_server.h custode.h mcp_interno.h ricerca.h catalogo.h json.h motore.h prefetch.h wal.h filo.h
+# dal capitolo 13 il layer porta il WAL (la durabilita' fra due salva).
+# riga_stdin.h e' la fonte unica di RIGA_MAX e leggi_riga, condivisa
+# col ponte (mcp_bridge.c)
+mcp_server: mcp_stdio.c riga_stdin.h mcp_server.c custode.c ricerca.c catalogo.c json.c motore.c prefetch.c wal.c mcp_server.h custode.h mcp_interno.h ricerca.h catalogo.h json.h motore.h prefetch.h wal.h filo.h
 	$(CC) $(CFLAGS) -o $@ mcp_stdio.c mcp_server.c custode.c ricerca.c catalogo.c json.c motore.c prefetch.c wal.c $(LDLIBS)
 
 demo_mcp: prove/demo_mcp.c mcp_server.c custode.c ricerca.c catalogo.c json.c motore.c prefetch.c wal.c mcp_server.h custode.h mcp_interno.h ricerca.h catalogo.h json.h motore.h prefetch.h wal.h prove/banchi.h filo.h
@@ -72,6 +74,12 @@ endif
 # il gateway (capitolo 14): la lavagna a un solo custode — guscio-2 TCP
 mcp_gateway: mcp_gateway.c gateway.c gateway_cliente.c mcp_server.c custode.c ricerca.c catalogo.c json.c motore.c prefetch.c wal.c gateway.h mcp_server.h custode.h mcp_interno.h ricerca.h catalogo.h json.h motore.h prefetch.h wal.h filo.h
 	$(CC) $(CFLAGS) -o $@ mcp_gateway.c gateway.c gateway_cliente.c mcp_server.c custode.c ricerca.c catalogo.c json.c motore.c prefetch.c wal.c $(LDLIBS) $(LIBS_PORTA)
+
+# il ponte (capitolo 14, [L11]..[L14]): stdio -> lavagna. Linka il solo
+# lato CLIENTE del gateway (non il custode: [P10], la stessa economia
+# dell'hook) e il parser del filo; la riga da stdin viene da riga_stdin.h
+mcp_bridge: mcp_bridge.c gateway_cliente.c json.c riga_stdin.h gateway.h json.h
+	$(CC) $(CFLAGS) -o $@ mcp_bridge.c gateway_cliente.c json.c $(LDLIBS) $(LIBS_PORTA)
 
 demo_gateway: prove/demo_gateway.c gateway.c gateway_cliente.c mcp_server.c custode.c ricerca.c catalogo.c json.c motore.c prefetch.c wal.c gateway.h mcp_server.h custode.h mcp_interno.h ricerca.h catalogo.h json.h motore.h prefetch.h wal.h prove/banchi.h filo.h
 	$(CC) $(CFLAGS) -o $@ prove/demo_gateway.c gateway.c gateway_cliente.c mcp_server.c custode.c ricerca.c catalogo.c json.c motore.c prefetch.c wal.c $(LDLIBS) $(LIBS_PORTA)
@@ -106,7 +114,7 @@ prova-python: mcp_server
 clean:
 	rm -f *.exe *.db *.wal *.lock *.db.tmp *.prefetch motore_demo mcp_server demo_mcp \
 	      demo_prefetch demo_wal misura_fsync prefetch_hook \
-	      demo_multiagente mcp_gateway demo_gateway \
+	      demo_multiagente mcp_gateway mcp_bridge demo_gateway \
 	      database_debug database_indexed \
 	      database_compact database_persist database_learned \
 	      database_semantic database_ring database_quotient \

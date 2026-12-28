@@ -88,9 +88,37 @@ after 60 seconds without clients (`--exit-empty=N` for N seconds), removes its
 port file and exits with 0 [L9]. No `save` is needed: the notes are in the WAL.
 An option it does not know is refused with exit 2.
 
+## Several MCP clients at once: the bridge
+
+Claude Code, Vibe and most MCP clients start a program and talk to it on a pipe.
+`mcp_bridge` is that program: it carries the lines to the gateway, and starts the
+gateway if it is off.
+
+```bash
+./mcp_bridge memoria.db 1               # in the client's config, instead of mcp_server
+./mcp_bridge --exit-empty=300 memoria.db   # the gateway waits 300 s, not 60, once empty
+```
+
+- **Same answers** [L11]: byte for byte those of `mcp_server`. Closing a session
+  closes only its own connection.
+- **It starts the board** [L12]: several bridges may try together, and the lock
+  [I11] picks one. Within 5 seconds the bridge is connected or says why not.
+- **It checks who is there** [L13]: `<db>.porta` carries a random mark under the
+  port, and the gateway repeats it when greeted. A stale file cannot send your
+  notes to another program.
+- **It does not pretend** [L14]: if the gateway dies during a request, the answer
+  is error `-32001`, outcome unknown, and the request is **not** sent again. Read
+  before writing. If the gateway cannot be reached the error is `-32002` and
+  nothing was sent.
+
+The gateway is looked for beside the bridge; `DDBB_GATEWAY` overrides it. The
+environment of the bridge that starts it is the one the gateway gets, for
+everyone. Two clients that rewrite the same note still overwrite each other: the
+last one wins. Gate: `strumenti/prova-ponte.py`.
+
 ## The port file
 
-`<db>.porta` is derived state: written atomically (`tmp` + rename) when the
+`<db>.porta` holds two lines, the port and the mark [L13]. It is derived state: written atomically (`tmp` + rename) when the
 gateway starts, removed by `--exit-empty`, safe to delete while stopped. After a
 crash it stays, with the old port in it. `prefetch_hook db lavagna` reads it
 to find the board without being told the port. If the file is missing or the
