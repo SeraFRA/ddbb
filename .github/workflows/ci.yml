@@ -307,6 +307,12 @@ jobs:
           kill $GWPID
           rm -f lav_ci.db* /tmp/gw.log /tmp/secondo.log
 
+      # Piu' clienti insieme sul gateway vero: 1000 note scritte in quattro, i
+      # turni che non si mescolano, la POST HTTP che resta fuori, lo spegnimento
+      # da solo. Visto rosso su quattro prove col gateway di prima.
+      - name: la lavagna con piu' clienti (preregistrazione-ponte, passo 1)
+        run: DDBB_GW=./mcp_gateway python strumenti/prova-lavagna.py
+
       - name: l'hook pre_agent predice, parcheggia e inietta (filo intero)
         run: |
           printf '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"put","arguments":{"chiave":"nota/grammi-posizionali","valore":"i grammi del motore sono posizionali: pos entra nell hash, quindi chiedi e un fuzzy-prefix, non una ricerca per tema"}}}\n{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"salva","arguments":{"nome":"ci_memoria.db"}}}\n' | ./mcp_server > /dev/null

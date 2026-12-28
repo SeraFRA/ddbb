@@ -1464,3 +1464,40 @@ gate rotti.
 
 Lezione: **un argomento che non si capisce si rifiuta, non si scarta**; e un
 esempio di configurazione e' codice, quindi vuole il suo gate.
+
+## 28-12-2026 — La lavagna aveva un turno solo, e lo riempivano in due
+
+Trovato provando il gateway con due clienti prima di costruirci sopra il ponte
+(`preregistrazione-ponte.md`). A legge una nota, B ne legge un'altra, A chiude il
+turno: due note legate [P13] che nessuno dei due aveva mai usato
+insieme. Il turno viveva in `struct mcp`, uno per processo. Era giusto finche' un
+processo serviva un cliente; il gateway c'era gia' da un mese quando [P13] e'
+nato, e nessuno ha rifatto la domanda. Rileggendo il codice ne e' uscito un
+secondo, uguale: l'ultima `search` [S2]. In modo `trained` A cercava, B apriva, e
+la ricerca di A prendeva il voto.
+
+Perche' nessun gate lo vedeva: `[L1]`-`[L4]` provano che i clienti condividono, e
+nessuno provava che cosa **non** devono condividere. Fix nel commit che porta
+questa voce: `struct mcp_sessione`, una per cliente. Gate `[L7]` in
+`demo_gateway`, T2 e T11 in `prova-lavagna.py`; sul gateway di prima, 40 note
+legate in 20 turni, dove dovevano essere zero.
+
+Lezione: **quando N clienti dividono un processo, ogni campo dello stato deve dire
+di chi e'.** «Uno per processo» e «uno per cliente» sono la stessa cosa solo
+finche' il cliente e' uno.
+
+## 28-12-2026 — Una POST scriveva nella memoria
+
+Stessa sera, stessa prova. Una richiesta HTTP alla porta del gateway: ogni
+intestazione e' una riga sbagliata e riceve il suo errore, poi arriva il corpo,
+che e' una riga giusta, e la `put` si esegue. «Solo su 127.0.0.1» [L6] tiene fuori
+la rete, non il browser che gira sullo stesso PC. Provato con un socket, non da
+una pagina vera: li' in mezzo ci sono anche le difese del browser, e la porta
+bisogna indovinarla.
+
+Fix nello stesso commit: la prima riga dev'essere una richiesta, o la connessione
+si chiude senza eseguire niente [L8]. Gate `[L8]` e T3, con la richiesta intera e
+spezzata in due.
+
+Lezione: **un protocollo che perdona le righe sbagliate esegue quelle nascoste in
+mezzo.** L'errore cortese va bene con chi ha gia' parlato la lingua giusta.

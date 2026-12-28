@@ -15,7 +15,7 @@
  * get di UN ALTRO agente — il passamano speculative.
  *
  * =====================================================================
- * IL CONTRATTO [L1]..[L6] (invariants-first: scritto prima del codice)
+ * IL CONTRATTO [L1]..[L9] (invariants-first: scritto prima del codice)
  * =====================================================================
  *  [L1] LA LAVAGNA E' L'ARENA VIVA. Un solo motore in un solo
  *       processo: lo stato che un cliente scrive e' visibile al
@@ -49,6 +49,17 @@
  *  [L6] LA PORTA E' STRETTA. Bind su 127.0.0.1, porta scelta
  *      dall'OS, mai una porta in ascolto sul mondo: la lavagna di
  *       lavoro e' del processo e dei suoi figli, non di internet.
+ *  [L7] UN TURNO PER CLIENTE. L'arena e il grafo sono di tutti; le note
+ *       lette in questo turno [P13] e l'ultima cerca [S2] sono di chi
+ *       le ha fatte. Senza, due agenti insegnano al prefetch legami che
+ *       nessuno dei due ha mai usato.
+ *  [L8] LA PRIMA RIGA E' UNA RICHIESTA, O LA PORTA SI CHIUDE. Niente
+ *       risposta e niente eseguito: una pagina web puo' mandare una POST
+ *       a 127.0.0.1, e il suo corpo sarebbe una riga valida. Dopo la
+ *       prima riga buona, una riga rotta riceve il suo errore [M1].
+ *  [L9] L'ULTIMO SPEGNE LA LUCE, se gliel'hanno chiesto: con
+ *       --exit-empty il guscio esce dopo N secondi senza clienti e
+ *       toglie il suo file-porta. Di default resta acceso, come prima.
  *
  * =====================================================================
  * I LIMITI (dichiarati in testa, come sempre)
@@ -67,8 +78,8 @@
  *    risposta, non solo sull'accumulo di piu' risposte. E' una
  *    rinuncia dichiarata: i valori cosi' grandi si leggono in
  *    processo (mcp_gestisci), non attraverso la porta;
- *  - il protocollo non ha AUTENTICAZIONE: chi arriva sulla porta
- *    parla col motore — per questo la porta e' solo su 127.0.0.1 [L6].
+ *  - il protocollo non ha AUTENTICAZIONE: chi arriva sulla porta e
+ *    parla il filo [L8] parla col motore — per questo la porta e' solo su 127.0.0.1 [L6].
  */
 #ifndef GATEWAY_H
 #define GATEWAY_H

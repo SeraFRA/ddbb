@@ -656,6 +656,7 @@ mcp_t *mcp_apri(const char *percorso_db, uint32_t adesso, size_t *scartate)
     mcp_t *s = calloc(1, sizeof *s);
     if (!s)
         return NULL;
+    s->ses = &s->casa;                   /* [L7] un cliente solo: casa    */
     /* [S3] la memoria della ricerca nasce vuota col server: senza di lei
      * il server non serve, e si fallisce qui ad alta voce */
     s->ric = calloc(1, sizeof *s->ric);
@@ -841,6 +842,24 @@ void mcp_chiudi(mcp_t *s)
     motore_chiudi(s->mo);
     /* [S3] e la sua tabella, per la stessa porta di ogni altra morte */
     mcp_abbandona(s);
+}
+
+/* [L7] le sessioni: chi serve piu' clienti ne apre una a testa e dice chi
+ * parla prima di ogni richiesta. */
+mcp_sessione_t *mcp_sessione_apri(void)
+{
+    return calloc(1, sizeof(mcp_sessione_t));
+}
+
+void mcp_sessione_chiudi(mcp_sessione_t *ses)
+{
+    free(ses);
+}
+
+void mcp_sessione_usa(mcp_t *s, mcp_sessione_t *ses)
+{
+    if (s)
+        s->ses = ses ? ses : &s->casa;
 }
 
 void mcp_contatori(const mcp_t *s, uint64_t *richieste, uint64_t *byte_payload)
@@ -1252,14 +1271,15 @@ static void turno_nota(mcp_t *s, const char *chiave, size_t kl)
 {
     if (!s || !s->assoc || !chiave || kl == 0 || kl >= PREFETCH_ASSOC_CHIAVE)
         return;
-    for (size_t i = 0; i < s->n_turno; i++)
-        if (strlen(s->turno[i]) == kl && memcmp(s->turno[i], chiave, kl) == 0)
+    for (size_t i = 0; i < s->ses->n_turno; i++)
+        if (strlen(s->ses->turno[i]) == kl &&
+            memcmp(s->ses->turno[i], chiave, kl) == 0)
             return;                     /* gia' in questo turno            */
-    if (s->n_turno >= PREFETCH_ASSOC_TURNO_MAX)
+    if (s->ses->n_turno >= PREFETCH_ASSOC_TURNO_MAX)
         return;
-    memcpy(s->turno[s->n_turno], chiave, kl);
-    s->turno[s->n_turno][kl] = 0;
-    s->n_turno++;
+    memcpy(s->ses->turno[s->ses->n_turno], chiave, kl);
+    s->ses->turno[s->ses->n_turno][kl] = 0;
+    s->ses->n_turno++;
 }
 
 int tool_get(mcp_t *s, const jval_t *arg, jbuf_t *out)
@@ -1790,7 +1810,7 @@ int tool_audit(mcp_t *s, const jval_t *arg, jbuf_t *out)
     JBUF_LIT(out, ",\"" FILO_K_ASSOC "\":");
     jbuf_num(out, (double)prefetch_assoc_nodi(s->assoc));
     JBUF_LIT(out, ",\"" FILO_K_TURN "\":");
-    jbuf_num(out, (double)s->n_turno);
+    jbuf_num(out, (double)s->ses->n_turno);
     JBUF_LIT(out, "}");
     return 0;
 }
@@ -2344,11 +2364,11 @@ static int pacco_del_turno(mcp_t *s, const jval_t *arg, int parti_uguali,
      * l'associazione di se stessa. */
     if (s->assoc) {
         const char *punt[PREFETCH_ASSOC_TURNO_MAX];
-        for (size_t i = 0; i < s->n_turno; i++)
-            punt[i] = s->turno[i];
-        prefetch_assoc_impara(s->assoc, punt, s->n_turno,
+        for (size_t i = 0; i < s->ses->n_turno; i++)
+            punt[i] = s->ses->turno[i];
+        prefetch_assoc_impara(s->assoc, punt, s->ses->n_turno,
                               motore_adesso(s->mo));
-        s->n_turno = 0;                  /* il turno e' chiuso            */
+        s->ses->n_turno = 0;             /* il turno e' chiuso            */
     }
 
     /* la decisione e' del prefetcher [P12]: il layer non ha una soglia
@@ -2702,16 +2722,16 @@ int tool_cerca(mcp_t *s, const jval_t *arg, jbuf_t *out)
      * query che le ha prodotte. Una generazione si consuma al primo
      * click, come la speculazione [P7] */
     if (s->ric) {
-        s->ric->n_ultima = 0;
+        s->ses->n_ultima = 0;            /* di chi cerca, non di tutti [L7] */
         for (size_t i = 0; i < nv && i < RICERCA_ULTIMA_MAX; i++) {
             size_t l = voci[i].chiave_len;
             if (l >= RICERCA_KEY_MAX)
                 l = RICERCA_KEY_MAX - 1;
-            memcpy(s->ric->ultima[i], voci[i].chiave, l);
-            s->ric->ultima[i][l] = '\0';
-            s->ric->n_ultima = i + 1;
+            memcpy(s->ses->ultima[i], voci[i].chiave, l);
+            s->ses->ultima[i][l] = '\0';
+            s->ses->n_ultima = i + 1;
         }
-        snprintf(s->ric->ultima_query, sizeof s->ric->ultima_query,
+        snprintf(s->ses->ultima_query, sizeof s->ses->ultima_query,
                  "%s", qnorm);
     }
 
@@ -3244,6 +3264,7 @@ int tool_dimentica(mcp_t *s, const jval_t *arg, jbuf_t *out)
     size_t prima = s->ric ? s->ric->n : 0;
     if (s->ric)
         memset(s->ric, 0, sizeof *s->ric);
+    s->ses->n_ultima = 0;             /* e il click in sospeso [S2] */
     (void)motore_del(s->mo, RICERCA_LOG_CHIAVE, RICERCA_LOG_CHIAVE_LEN);
     char hex[16];
     snprintf(hex, sizeof hex, "%08lx", ricerca_indice(s->ric));

@@ -22,6 +22,7 @@
 #include <errno.h>
 
 #include "gateway.h"
+#include "json.h"
 
 #if defined(_WIN32)
 # pragma GCC diagnostic push
@@ -87,6 +88,8 @@ struct gateway_conn {
     size_t   in_cap, in_len;
     char    *out;                      /* la coda di uscita [L4]    */
     size_t   out_cap, out_off, out_len;
+    mcp_sessione_t *ses;               /* il SUO turno [L7]         */
+    int      salutato;                 /* la prima riga era buona [L8] */
 };
 
 struct gateway {
@@ -102,6 +105,7 @@ static void conn_a_vuoto(struct gateway_conn *c)
         closesocket(c->fd);
     free(c->in);
     free(c->out);
+    mcp_sessione_chiudi(c->ses);
     memset(c, 0, sizeof *c);
     c->fd = INVALID_SOCKET;
 }
@@ -148,13 +152,39 @@ static int coda_risposta(struct gateway_conn *c, const char *risposta,
     return 0;
 }
 
+/* [L8] la prima riga e' una richiesta del filo? Un oggetto JSON con un
+ * `method`: a "POST / HTTP/1.1" basta questo per restare fuori. */
+static int riga_buona(const char *riga, size_t len)
+{
+    jval_t *v = json_parse(riga, len);
+    int buona = v && json_str(json_get(v, "method"), NULL) != NULL;
+    json_libera(v);
+    return buona;
+}
+
 /* una riga intera del cliente -> il filo del cap. 11 [L3] */
 static size_t serva_riga(gateway_t *g, struct gateway_conn *c,
                          const char *riga, size_t len)
 {
     size_t rl = 0;
     char *risposta = NULL;
-    if (mcp_gestisci(g->mo, riga, len, &risposta, &rl) != 0) {
+    /* POST MORTEM (28-12): senza questa porta una richiesta HTTP scriveva
+     * nella memoria. Le intestazioni erano righe sbagliate, ognuna col suo
+     * errore, e poi il CORPO era una riga giusta: `put` eseguita. Il danno
+     * non sta nella riga rotta, sta in quella dopo: per questo si chiude. */
+    if (!c->salutato) {
+        if (!riga_buona(riga, len)) {
+            fprintf(stderr, "[gateway] la prima riga non e' una richiesta:"
+                            " cliente chiuso, niente eseguito [L8]\n");
+            conn_a_vuoto(c);
+            return 0;
+        }
+        c->salutato = 1;
+    }
+    mcp_sessione_usa(g->mo, c->ses);     /* parla lui, col suo turno [L7] */
+    int esito_filo = mcp_gestisci(g->mo, riga, len, &risposta, &rl);
+    mcp_sessione_usa(g->mo, NULL);       /* nessun puntatore resta appeso */
+    if (esito_filo != 0) {
         fprintf(stderr, "[gateway] memoria del filo: richiesta persa"
                         " (dichiarato, non taciuto)\n");
         return 0;
@@ -231,7 +261,8 @@ size_t gateway_gira(gateway_t *g, int timeout_ms)
                 g->conn[buco].fd = nuovo;
                 g->conn[buco].in_cap = 4096;
                 g->conn[buco].in = malloc(g->conn[buco].in_cap);
-                if (!g->conn[buco].in)
+                g->conn[buco].ses = mcp_sessione_apri();
+                if (!g->conn[buco].in || !g->conn[buco].ses)
                     conn_a_vuoto(&g->conn[buco]);
                 else
                     g->clienti_tot++;

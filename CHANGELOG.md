@@ -26,6 +26,19 @@ This section fills with the next work; the released history stays below, dated.
   `UserPromptSubmit` hook delivers the package before each message, through the
   server already connected. Setup and limits in `docs/prefetch.md`; gate `[P16]`.
   `strumenti/conta-prefetch.py` counts what was proposed and what was read.
+- **`mcp_gateway --exit-empty[=SECONDS]`** leaves after 60 seconds without clients
+  and removes its port file. Without it nothing changes. An unknown option is now
+  refused with exit 2; before, it became the name of a db.
+
+### Fixed
+
+- **Two clients of the gateway no longer share a turn.** Notes read by one were
+  linked to notes read by the other, and in `trained` mode one client's `get`
+  could count as a vote for another client's `search`.
+- **An HTTP request can no longer write through the gateway.** Its headers were
+  answered as broken lines and its body was then executed. Now a connection whose
+  first line is not a request is closed. Gate for both:
+  `strumenti/prova-lavagna.py`, and `[L7]`, `[L8]` in `prove/demo_gateway.c`.
 
 ### Docs
 

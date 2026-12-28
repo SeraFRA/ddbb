@@ -32,6 +32,17 @@ void   mcp_chiudi(mcp_t *s);
 int mcp_gestisci(mcp_t *s, const char *richiesta, size_t len,
                  char **risposta, size_t *risposta_len);
 
+/* [L7] LA SESSIONE: cio' che e' di un cliente e non del db (le note lette in
+ * questo turno [P13], l'ultima cerca [S2]). Chi serve UN cliente non se ne
+ * accorge: il server nasce con la sua. Chi ne serve N (il gateway) ne apre
+ * una a testa e chiama mcp_sessione_usa prima di ogni mcp_gestisci; NULL =
+ * quella di casa. Il server non possiede le sessioni altrui: chi le apre le
+ * chiude, e prima di chiuderla non deve essere quella in uso. */
+typedef struct mcp_sessione mcp_sessione_t;
+mcp_sessione_t *mcp_sessione_apri(void);
+void            mcp_sessione_chiudi(mcp_sessione_t *ses);
+void            mcp_sessione_usa(mcp_t *s, mcp_sessione_t *ses);
+
 /* i contatori della MISURA: quante richieste viste, quanti byte di
  * payload spediti all'agente (cioe' i token che l'LLM paga). */
 void mcp_contatori(const mcp_t *s, uint64_t *richieste,

@@ -453,20 +453,20 @@ void ricerca_click(mcp_t *s, const char *chiave, size_t kl)
      * che imparasse dai get sarebbe deterministico a parole */
     if (mcp_modo(s) != MCP_MODO_ADDESTRATA)
         return;
-    if (!s->ric || s->ric->n_ultima == 0)
+    if (!s->ric || s->ses->n_ultima == 0)
         return;
-    for (size_t i = 0; i < s->ric->n_ultima; i++) {
-        if (strlen(s->ric->ultima[i]) != kl ||
-            memcmp(s->ric->ultima[i], chiave, kl) != 0)
+    for (size_t i = 0; i < s->ses->n_ultima; i++) {
+        if (strlen(s->ses->ultima[i]) != kl ||
+            memcmp(s->ses->ultima[i], chiave, kl) != 0)
             continue;
         char tok[CERCA_TOKENS_MAX][RICERCA_TOKEN_MAX];
         size_t tl[CERCA_TOKENS_MAX];
-        size_t nt = ricerca_tokenizza(s->ric->ultima_query,
-                                      strlen(s->ric->ultima_query),
+        size_t nt = ricerca_tokenizza(s->ses->ultima_query,
+                                      strlen(s->ses->ultima_query),
                                       tok, tl, CERCA_TOKENS_MAX);
         if (nt)
             ricerca_conta(s->ric, chiave, kl, tok, tl, nt, 1);
-        s->ric->n_ultima = 0;       /* una generazione, un click */
+        s->ses->n_ultima = 0;       /* una generazione, un click */
         return;
     }
 }

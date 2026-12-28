@@ -1,7 +1,7 @@
 /*
  * demo_gateway.c — il banco della lavagna: piu' agenti, un'arena sola.
  *
- * Non e' una demo: ogni regola del contratto [L1]..[L6] ha il suo
+ * Non e' una demo: ogni regola del contratto [L1]..[L8] ha il suo
  * gate con soglia, e un gate che salta ferma tutto con EXIT!=0. Il
  * banco apre IL GATEWAY in process (mcp_apri + gateway_apri) e parla
  * con socket VERI dal lato cliente: la lavagna attraversa il filo
@@ -23,6 +23,10 @@
  *   GATE [M1] UN FRAME CON NUL NON SI TRONCA: il frame arriva INTERO
  *              a mcp_gestisci [L3], che lo rifiuta come JSON
  *              malformato — non come prefisso valido.
+ *   GATE [L7] UN TURNO PER CLIENTE: A legge una nota, B un'altra, A
+ *              chiude il turno: zero note legate. Due lette da A: due.
+ *   GATE [L8] LA PRIMA RIGA: una POST HTTP con dentro una `put` non
+ *              scrive niente, e la porta si chiude.
  *   GATE [CODA] IL TETTO DELLA CODA (i limiti stanno in testa a
  *              gateway.h): chi non legge oltre 4 MiB viene espulso
  *              LUI e gli altri parlano ancora. Deterministico da
@@ -296,6 +300,84 @@ int main(void)
         }
         json_libera(errore);
         printf("[M1] un NUL nel frame viene rifiutato, non troncato\n");
+    }
+
+    /* GATE [L7]: il turno e' del cliente. Tre passi: il turno di prima si
+     * chiude, A e B leggono una nota a testa (0 legate), poi A ne legge
+     * due (2 note legate). Il secondo numero serve quanto il
+     * primo: un grafo spento darebbe zero comunque. */
+    printf("[L7] un turno per cliente: le letture di A e di B non si"
+           " legano...\n");
+    {
+        static const char LEGGI_SEME[] =
+            "{\"jsonrpc\":\"2.0\",\"id\":80,\"method\":\"tools/call\","
+            "\"params\":{\"name\":\"get\",\"arguments\":"
+            "{\"key\":\"lavagna/seme\"}}}";
+        static const char CHIUDI[] =
+            "{\"jsonrpc\":\"2.0\",\"id\":81,\"method\":\"tools/call\","
+            "\"params\":{\"name\":\"prefill\",\"arguments\":"
+            "{\"trace\":\"niente\"}}}";
+        static const char CONTA[] =
+            "{\"jsonrpc\":\"2.0\",\"id\":82,\"method\":\"tools/call\","
+            "\"params\":{\"name\":\"audit\",\"arguments\":{}}}";
+        json_libera(chiedi_al_custode(g, &A, CHIUDI));
+        json_libera(chiedi_al_custode(g, &B, CHIUDI));
+        double legami[2] = { -1.0, -1.0 };
+        for (int giro = 0; giro < 2; giro++) {
+            json_libera(chiedi_al_custode(g, &A, GET_LAVAGNA));
+            json_libera(chiedi_al_custode(g, giro == 0 ? &B : &A,
+                                          LEGGI_SEME));
+            json_libera(chiedi_al_custode(g, &A, CHIUDI));
+            jval_t *r = chiedi_al_custode(g, &A, CONTA);
+            jval_t *p = payload_di(r);
+            int valido = 0;
+            double n = json_num(json_get(p, "assoc"), &valido);
+            if (valido)
+                legami[giro] = n;
+            json_libera(p);
+            json_libera(r);
+        }
+        if (legami[0] != 0.0 || legami[1] != 2.0) {
+            fprintf(stderr, "GATE [L7] ROTTO: note legate fra A e B %.0f"
+                    " (attese 0), dentro A %.0f (attese 2)\n", legami[0], legami[1]);
+            return 1;
+        }
+        printf("     0 note legate fra i due clienti, 2 dentro lo stesso\n");
+    }
+
+    /* GATE [L8]: la richiesta HTTP, spedita intera in un colpo solo */
+    {
+        static const char post[] =
+            "POST / HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type:"
+            " text/plain\r\n\r\n"
+            "{\"jsonrpc\":\"2.0\",\"id\":83,\"method\":\"tools/call\","
+            "\"params\":{\"name\":\"put\",\"arguments\":"
+            "{\"key\":\"http/entrata\",\"value\":\"no\"}}}\n";
+        gateway_cliente_t H;
+        if (gateway_cliente_apri(&H, porta) != 0 ||
+            gateway_cliente_scrivi(&H, post, sizeof post - 1) != 0) {
+            fprintf(stderr, "GATE [L8] ROTTO: la richiesta non parte\n");
+            return 1;
+        }
+        for (int i = 0; i < 200 && gateway_clienti_tot(g) < 4; i++)
+            gateway_gira(g, 2);
+        for (int i = 0; i < 200 && gateway_clienti(g) > 3; i++)
+            gateway_gira(g, 2);
+        gateway_cliente_chiudi(&H);
+        jval_t *r = chiedi_al_custode(g, &A,
+            "{\"jsonrpc\":\"2.0\",\"id\":84,\"method\":\"tools/call\","
+            "\"params\":{\"name\":\"get\",\"arguments\":"
+            "{\"key\":\"http/entrata\"}}}");
+        jval_t *p = payload_di(r);
+        if (gateway_clienti_tot(g) != 4 || gateway_clienti(g) != 3 || !p ||
+            p->tipo != J_NULL) {
+            fprintf(stderr, "GATE [L8] ROTTO: una richiesta HTTP e' entrata"
+                    " nella memoria, o la porta e' rimasta aperta\n");
+            return 1;
+        }
+        json_libera(p);
+        json_libera(r);
+        printf("[L8] una POST HTTP trova la porta chiusa: niente scritto\n");
     }
 
     /* GATE [L4]: tre clienti, righe spezzate e mescolate, e un

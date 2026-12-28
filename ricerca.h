@@ -35,9 +35,6 @@
 #define RICERCA_LOG_MAX        512  /* voci (namespace, token) nel log   */
 #define RICERCA_TOKEN_MAX       48
 #define RICERCA_NS_MAX          64
-#define RICERCA_KEY_MAX        256  /* chiave copiata per il click [S2]  */
-#define RICERCA_ULTIMA_MAX       8  /* chiavi dell'ultima cerca          */
-#define RICERCA_QUERY_MAX      256
 #define RICERCA_PRIOR          3.0  /* senza dati il peso e' 1.0 esatto   */
 #define RICERCA_PESO_MIN      0.50
 #define RICERCA_PESO_MAX      1.50
@@ -57,10 +54,6 @@ typedef struct {
 struct ricerca {
     ricerca_voce_t voce[RICERCA_LOG_MAX];
     size_t   n;
-    /* [S2] la generazione del click: le chiavi dell'ULTIMA cerca */
-    char     ultima[RICERCA_ULTIMA_MAX][RICERCA_KEY_MAX];
-    size_t   n_ultima;
-    char     ultima_query[RICERCA_QUERY_MAX];
 };
 
 /* ------------------------------------- [M16] la ricerca permissiva */
@@ -132,7 +125,7 @@ size_t ricerca_serializza(const ricerca_t *r, char *out, size_t cap);
 void   ricerca_parsa(ricerca_t *r, const char *buf, size_t len);
 
 /* [S2] il click implicito: la chiave aperta era nella generazione corrente
- * (le chiavi dell'ULTIMA cerca)? Allora la query ha portato a un colpo. */
+ * (le chiavi dell'ULTIMA cerca DI QUESTA SESSIONE [L7])? Allora la query ha portato a un colpo. */
 void ricerca_click(mcp_t *s, const char *chiave, size_t kl);
 
 /* [S8] LA CLASSIFICA, UNA VOLTA: prende la query GIA' normalizzata, riempie

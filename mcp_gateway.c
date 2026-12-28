@@ -6,21 +6,28 @@
  * lo stesso: mcp_apri una volta sola (il custode e' IL padrone
  * [I11][L2]), gateway_gira per sempre.
  *
- * uso: mcp_gateway [file.db [tick_iniziale]]
+ * uso: mcp_gateway [--exit-empty[=SECONDI]] [file.db [tick_iniziale]]
  *   senza argomenti: motore vuoto, orologio a 0 [I8] (una lavagna
  *                    senza memoria: per le prove)
  *   con file.db:     il padrone del db: chi arriva secondo cade ad
  *                    alta voce [I11], il messaggio dice chi tiene la
  *                    porta
  *
+ *   con --exit-empty: esce dopo SECONDI (default 60) senza clienti [L9];
+ *                    le note sono nel WAL, non serve un `save`
+ *   un'altra opzione che comincia per -- e' rifiutata: prima diventava
+ *                    il nome di un db
+ *
  * STDOUT: una riga "gateway: 127.0.0.1:<porta> db: <file>" appena la
  * porta e' aperta (un cliente la aspetta li'); tutto il resto e'
- * diagnostica su stderr. Il processo vive finche' non lo si ferma.
+ * diagnostica su stderr. Senza --exit-empty il processo vive finche' non
+ * lo si ferma.
  */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
+#include <time.h>
 
 #include "mcp_server.h"
 #include "gateway.h"
@@ -44,8 +51,36 @@ static int sostituisci_file(const char *da, const char *a)
 #endif
 }
 
+#define VUOTO_DEFAULT 60                  /* secondi [L9]              */
+#define VUOTO_MAX     86400
+
 int main(int argc, char **argv)
 {
+    /* le opzioni si tolgono da argv, i posizionali restano dov'erano */
+    long vuoto_max = 0;                   /* 0 = non si spegne mai     */
+    int n_pos = 1;
+    for (int i = 1; i < argc; i++) {
+        if (strncmp(argv[i], "--", 2) != 0) {
+            argv[n_pos++] = argv[i];
+        } else if (strcmp(argv[i], "--exit-empty") == 0) {
+            vuoto_max = VUOTO_DEFAULT;
+        } else if (strncmp(argv[i], "--exit-empty=", 13) == 0) {
+            char *fine = NULL;
+            vuoto_max = strtol(argv[i] + 13, &fine, 10);
+            if (fine == argv[i] + 13 || *fine || vuoto_max < 1 ||
+                vuoto_max > VUOTO_MAX) {
+                fprintf(stderr, "mcp_gateway: --exit-empty vuole secondi"
+                                " 1..%d\n", VUOTO_MAX);
+                return 2;
+            }
+        } else {
+            fprintf(stderr, "mcp_gateway: opzione sconosciuta \"%s\"\n",
+                    argv[i]);
+            return 2;
+        }
+    }
+    argc = n_pos;
+
     /* [I8] il custode parte a tick 1 come il guscio stdio: 0 resta la
      * sentinella di "per sempre" nella scadenza, e una sentinella vale
      * solo se nessuno la abita (vedi mcp_stdio.c). */
@@ -88,8 +123,9 @@ int main(int argc, char **argv)
      * leggeva a cavallo del fopen("w") vedeva il file vuoto per un
      * istante. Mossa sola come il salva del motore [I12]: prima la
      * tmp, poi il rename, e il lettore vede il vecchio o il nuovo. */
+    char pporta[1024] = "";
     if (argc >= 2) {
-        char pporta[1024], ptmp[1032];
+        char ptmp[1032];
         gateway_percorso_porta(argv[1], pporta, sizeof pporta);
         snprintf(ptmp, sizeof ptmp, "%s.tmp", pporta);
         FILE *fp = fopen(ptmp, "w");
@@ -108,8 +144,20 @@ int main(int argc, char **argv)
     }
 
     uint64_t giri_muti = 0;
+    time_t vuoto_da = time(NULL);
+    int pieno = 0;                        /* c'era qualcuno al giro prima */
     for (;;) {
         size_t servite = gateway_gira(g, 1000);
+        /* [L9] l'ultimo spegne la luce. Il file-porta e' nostro finche' il
+         * lucchetto e' nostro: si toglie PRIMA di lasciarlo, o si
+         * cancellerebbe quello del gateway che nasce subito dopo. */
+        time_t ora = time(NULL);
+        int adesso_pieno = gateway_clienti(g) > 0;
+        if (adesso_pieno || pieno || ora < vuoto_da)
+            vuoto_da = ora;               /* si conta dall'ultima uscita */
+        else if (vuoto_max > 0 && ora - vuoto_da > vuoto_max)
+            break;                        /* > : mai prima del chiesto   */
+        pieno = adesso_pieno;
         if (servite == 0) {
             giri_muti++;                  /* il custode tace, a volte */
             if (giri_muti == 60) {
@@ -122,5 +170,11 @@ int main(int argc, char **argv)
         }
         giri_muti = 0;
     }
-    /* non si arriva: la lavagna vive finche' non la si ferma */
+    fprintf(stderr, "[gateway] nessun cliente da %ld secondi: spengo [L9]\n",
+            vuoto_max);
+    if (pporta[0])
+        remove(pporta);
+    gateway_chiudi(g);
+    mcp_chiudi(s);
+    return 0;
 }

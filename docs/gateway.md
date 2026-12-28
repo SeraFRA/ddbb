@@ -7,6 +7,7 @@ one arena, one WAL.
 ```bash
 ./mcp_gateway memoria.db            # stdout: gateway: 127.0.0.1:<porta> db: memoria.db
 ./mcp_gateway memoria.db 1          # fix the clock at tick 1
+./mcp_gateway --exit-empty memoria.db   # leave after 60 s without clients
 ```
 
 The first line of stdout reports the port actually bound (an ephemeral one by
@@ -67,13 +68,31 @@ db, go through the gateway.
   client **even if it reads at once** — a declared renunciation, values that
   large are read in process (`mcp_gestisci`), not through the port.
 
+- **One turn per client** [L7]. The notes, the WAL and the learned associations
+  are shared; what a client read since its last `prefill`, and what its last
+  `search` returned, are its own. Otherwise two agents reading different notes
+  would teach the prefetch a link neither of them ever made.
+- **The first line must be a request** [L8]: a JSON object with a `method`. If it
+  is not, the connection closes with no answer and nothing runs. A web page can
+  POST to `127.0.0.1`, and the body of that request would be a valid line. After
+  a good first line, a broken one gets a JSON-RPC error, as on stdio.
+
 Loopback only, by construction [L6]: the socket binds `127.0.0.1`. There is no
-authentication because there is no network.
+authentication: any program running on the machine that speaks the wire can read
+and write the board.
+
+## Leaving when empty
+
+By default the gateway runs until you stop it. With `--exit-empty` it leaves
+after 60 seconds without clients (`--exit-empty=N` for N seconds), removes its
+port file and exits with 0 [L9]. No `save` is needed: the notes are in the WAL.
+An option it does not know is refused with exit 2.
 
 ## The port file
 
 `<db>.porta` is derived state: written atomically (`tmp` + rename) when the
-gateway starts, safe to delete while stopped. `prefetch_hook db lavagna` reads it
+gateway starts, removed by `--exit-empty`, safe to delete while stopped. After a
+crash it stays, with the old port in it. `prefetch_hook db lavagna` reads it
 to find the board without being told the port. If the file is missing or the
 port answers nothing, that turn gets no prediction and no error — fail-open, as
 everywhere else; it does not fall back to the snapshot. The viewer does not read

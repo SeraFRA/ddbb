@@ -27,16 +27,39 @@
  * PUNTATORE — e chi non fa ricerca non deve vedere il lessico. */
 typedef struct ricerca ricerca_t;
 
+/* [S2] l'ultima cerca di UNA sessione: le chiavi che ha mostrato e la
+ * query che le ha prodotte. I tre tetti stanno qui e non in ricerca.h
+ * perche' la sessione li deve conoscere per intero. */
+#define RICERCA_KEY_MAX        256  /* chiave copiata per il click [S2]  */
+#define RICERCA_ULTIMA_MAX       8  /* chiavi dell'ultima cerca          */
+#define RICERCA_QUERY_MAX      256
+
+/* [L7] CIO' CHE E' DI UN CLIENTE E NON DELLA LAVAGNA. Il motore, il WAL, il
+ * grafo e il lessico sono di tutti; il FILO DEL DISCORSO no: quali note ho
+ * letto da quando e' cominciato il turno, che cosa mi ha mostrato l'ultima
+ * cerca. Fino al 28-12 vivevano in struct mcp, uno per processo: col gateway
+ * due clienti riempivano lo stesso turno, e le note di uno si legavano a
+ * quelle dell'altro (visto dal vivo: due associazioni inventate). */
+struct mcp_sessione {
+    /* `turno` e' la finestra fra due `prefill`: le chiavi lette da allora,
+     * al massimo PREFETCH_ASSOC_TURNO_MAX. Il turno lo delimita il
+     * CHIAMANTE (un prefill = un turno nuovo), perche' il server non sa
+     * quando un pensiero finisce e non lo deve indovinare. */
+    char      turno[PREFETCH_ASSOC_TURNO_MAX][PREFETCH_ASSOC_CHIAVE];
+    size_t    n_turno;
+    /* [S2] la generazione del click: le chiavi dell'ULTIMA cerca */
+    char      ultima[RICERCA_ULTIMA_MAX][RICERCA_KEY_MAX];
+    size_t    n_ultima;
+    char      ultima_query[RICERCA_QUERY_MAX];
+};
+
 struct mcp {
     motore_t *mo;
     uint64_t  richieste;
     uint64_t  byte_payload;
     /* [P13] IL GRAFO APPRESO DALL'USO: chi e' stato toccato con chi. Vive
      * in RAM, come il calore [I14], e si riapprende al riavvio — dichiarato
-     * in prefetch.h. `turno` e' la finestra fra due `prefill`: le chiavi
-     * toccate da allora, al massimo PREFETCH_ASSOC_TURNO_MAX. Il turno lo
-     * delimita il CHIAMANTE (un prefill = un turno nuovo), perche' il
-     * server non sa quando un pensiero finisce e non lo deve indovinare. */
+     * in prefetch.h. Il turno da cui impara e' della sessione, qui sotto. */
     prefetch_assoc_t *assoc;
     /* IL LESSICO E' DEL CHIAMANTE (18-12): il ponte dei tipi si deduce dalla
      * forma delle parole, la TRADUZIONE no. Il motore non ne ha una propria;
@@ -45,8 +68,10 @@ struct mcp {
      * il campo resta NULL e il pacco usa il ponte dedotto: e' il default del
      * prodotto, e il banco che vuole le traduzioni se le dichiara. */
     prefetch_lessico_t *lessico;
-    char              turno[PREFETCH_ASSOC_TURNO_MAX][PREFETCH_ASSOC_CHIAVE];
-    size_t            n_turno;
+    /* [L7] la sessione che sta parlando ADESSO, mai NULL dopo mcp_apri.
+     * Chi ha un cliente solo (stdio, i banchi) resta su `casa`. */
+    struct mcp_sessione  casa;
+    struct mcp_sessione *ses;
 
     /* il parcheggio del prefetcher (capitolo 12): vive dove vive
      * il motore, consuma lo staging derivato dal db [P3][P6] */
