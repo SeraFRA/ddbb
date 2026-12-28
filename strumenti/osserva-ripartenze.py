@@ -93,8 +93,8 @@ def compila(cartella):
     """per-nome.c, col prefetch.c di questo albero."""
     fuori = Path(cartella) / "per-nome.exe"
     subprocess.run([os.environ.get("CC") or shutil.which("gcc") or "cc",
-                    "-std=c11", "-O2", "-Wall", "-Wextra", "-Wpedantic",
-                    "-Werror", "-I", str(RADICE), "-o", str(fuori)]
+                    "-std=c11", "-D_POSIX_C_SOURCE=200809L", "-O2", "-Wall",
+                    "-Wextra", "-Wpedantic", "-Werror", "-I", str(RADICE), "-o", str(fuori)]
                    + [str(RADICE / f) for f in (
                        "strumenti/per-nome.c", "prefetch.c", "json.c",
                        "motore.c")] + ["-lm"], check=True)
