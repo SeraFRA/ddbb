@@ -1,4 +1,4 @@
-# Copia di esperimenti/m7b/estratto.txt di github.com/SeraFRA/wwrr, commit e96b32d (ramo m7b-traduttore).
+# Copia di esperimenti/m7b/estratto.txt di github.com/SeraFRA/wwrr, commit e96b32d.
 # M7b, risultati del 2026-12-27. Codice: commit 72336d2 di questo repo.
 # Stati: Kaggle, due Tesla T4, fp32, 6009 secondi, 1,67 ore di quota.
 # Misura: sul PC di docs/AMBIENTE.md, misura.py lanciato una volta sola, EXIT 1.

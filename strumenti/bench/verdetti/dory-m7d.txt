@@ -1,4 +1,4 @@
-# Copia di esperimenti/m7d/estratto.txt di github.com/SeraFRA/wwrr, commit 21ffd3d (ramo m7b-traduttore).
+# Copia di esperimenti/m7d/estratto.txt di github.com/SeraFRA/wwrr, commit 21ffd3d.
 # M7d, risultati del 2026-12-28. Codice: commit f0c9102 di questo repo.
 # misura_unione.py lanciato una volta sola sul PC, EXIT 0. Zero GPU: i vettori
 # sono quelli della corsa di M7c (commit b2c4fa7).

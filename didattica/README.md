@@ -309,7 +309,7 @@ Contro e5 tradotto, il rivale piu' vicino: +12,8 punti con Dory (p = 2,2e-10) e 
 
 **Per il database.** Il vettore e5 della nota si calcola una volta, alla scrittura. A ogni messaggio ne servono due: lo stato, che il motore di inferenza ha gia' e traduce con una moltiplicazione, e quello di e5, che e' un secondo modello. Il database confronta e somma. I vettori li calcola chi chiama, e oggi ddbb non ha un verbo che li accetti. Su un PC conta piu' Qwen di Dory: wwrr lo fa gia' girare (e5 no), mentre Dory a stima vorrebbe da 14 a 33 secondi per domanda.
 
-Fonti: `docs/M7A.md` (main), `docs/M7B.md`, `M7C.md` e `M7D.md` (ramo `m7b-traduttore`) di [wwrr](https://github.com/SeraFRA/wwrr). Gli estratti sono copiati in `strumenti/bench/verdetti/`, da `dory-m7a.txt` a `dory-m7d.txt`; `strumenti/prova-dory.py` li confronta con queste tabelle.
+Fonti: da `docs/M7A.md` a `docs/M7D.md` di [wwrr](https://github.com/SeraFRA/wwrr). Gli estratti sono copiati in `strumenti/bench/verdetti/`, da `dory-m7a.txt` a `dory-m7d.txt`; `strumenti/prova-dory.py` li confronta con queste tabelle.
 
 ## Dove proseguire
 

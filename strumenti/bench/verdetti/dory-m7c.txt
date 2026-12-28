@@ -1,4 +1,4 @@
-# Copia di esperimenti/m7c/estratto.txt di github.com/SeraFRA/wwrr, commit 39261ed (ramo m7b-traduttore).
+# Copia di esperimenti/m7c/estratto.txt di github.com/SeraFRA/wwrr, commit 39261ed.
 # M7c, risultati del 2026-12-28. Codice della corsa: commit b2c4fa7.
 # Kaggle, due Tesla T4, fp32, 488 secondi, circa 8 minuti di quota.
 # giudica.py (commit d0bdb0a) lanciato una volta sola sul PC, EXIT 1.
