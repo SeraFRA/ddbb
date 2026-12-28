@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 """prova-lavagna.py: il gateway vero, con piu' clienti insieme.
 
-Le prove del passo 1 di didattica/preregistrazione-ponte.md, coi loro numeri:
+Le prove dei passi 1 e 3 di didattica/preregistrazione-ponte.md, coi loro numeri:
 
   T1   4 clienti scrivono 250 note a testa INSIEME, il gateway viene ucciso
        senza `save` e riaperto: 1000 ritrovate su 1000, coi valori giusti
   T2   A e B leggono note diverse, 20 turni alternati: 0 note legate;
        due lette dallo stesso cliente: almeno 1
   T3   una POST HTTP con dentro una `put`, intera e spezzata: 0 note scritte
+  T4   due clienti leggono la stessa lista INSIEME e poi la riscrivono, 200
+       volte: 400 aggiunte su 400, chi arriva secondo e' rifiutato e unisce.
+       Undici casi uno a uno (creata in due, letta a meta', cancellata...). Un
+       cliente solo, 3000 richieste a caso: 0 rifiuti
   T8   --exit-empty: vivo finche' c'e' un cliente, poi si spegne da solo entro
        10 secondi oltre il tempo chiesto, esce con 0 e toglie il file-porta
   T11  in modo trained, A cerca e B apre: la ricerca di A non riceve il voto
@@ -20,6 +24,7 @@ Uso: python strumenti/prova-lavagna.py [--lunga]
 """
 import json
 import os
+import random
 import socket
 import subprocess
 import sys
@@ -151,6 +156,161 @@ def t3(d, _):
         "%d note scritte, %d porte chiuse su 2" % (scritte, chiuse)
 
 
+RIFIUTO = -32003
+
+# i verbi che portano il valore intero: leggere con uno qualsiasi e' leggere
+# (`open` c'e' solo nel modo small: ha il suo caso)
+LETTURE = {
+    "get": lambda c, k: c("get", key=k)["value"],
+    "peek": lambda c, k: c("peek", key=k, byte_max=4096)["value"],
+    "describe": lambda c, k: c("describe", key=k)["value"],
+    "range": lambda c, k: c("range", **{"from": k, "to": k})
+    ["matches"][0]["value"],
+    "ask": lambda c, k: next(x["value"] for x in c("ask", query=k)
+                             if x["key"] == k)}
+
+
+def rifiutata(r, valore):
+    return r.get("code") == RIFIUTO and r.get("value") == valore
+
+
+def t4_lista(porta):
+    """200 giri: tutti e due leggono, POI tutti e due scrivono."""
+    Cliente(porta)("put", key="lista", value="")
+    insieme, rifiuti, verbi = threading.Barrier(2, timeout=30), [], \
+        list(LETTURE.values())
+
+    def agente(nome):
+        c = Cliente(porta)
+        for i in range(200):
+            testo = verbi[i % len(verbi)](c, "lista")
+            insieme.wait()
+            for _ in range(9):
+                r = c("put", key="lista", value=testo + "%s%d " % (nome, i))
+                if r.get("written"):
+                    break
+                if r.get("code") != RIFIUTO:
+                    raise RuntimeError(r)
+                rifiuti.append(nome)
+                testo = r["value"]            # unisce: il nuovo piu' il suo
+            else:
+                raise RuntimeError("rifiutata anche dopo aver unito")
+            insieme.wait()
+
+    with ThreadPoolExecutor(2) as e:
+        for f in [e.submit(agente, n) for n in "ab"]:
+            f.result()
+    voci = Cliente(porta)("get", key="lista")["value"].split()
+    return len(set(voci)) if len(voci) == len(set(voci)) else -1, len(rifiuti)
+
+
+def t4_casi(d):
+    db, no = d / "t4-casi.db", []
+
+    def caso(nome, ok):
+        if not ok:
+            no.append(nome)
+
+    with Lavagna(db) as g:
+        a, b = Cliente(g.porta), Cliente(g.porta)
+
+        def prepara(k):
+            a("put", key=k, value="prima versione")
+            a("get", key=k)
+            b("get", key=k)
+            a("put", key=k, value="seconda versione")
+
+        a("get", key="creata"), b("get", key="creata")
+        a("put", key="creata", value="di A")
+        caso("creata in due", rifiutata(b("put", key="creata", value="di B"),
+                                        "di A"))
+        prepara("meta")
+        b("describe", key="meta", byte_max=3)
+        b("peek", key="meta", byte_max=3)
+        b("range", **{"from": "meta", "to": "meta", "byte_max": 90})
+        caso("letta a meta'", rifiutata(b("put", key="meta", value="x"),
+                                        "seconda versione"))
+        prepara("del")
+        caso("cancellata", rifiutata(b("delete", key="del"),
+                                     "seconda versione") and
+             b("delete", key="del").get("deleted") is True)
+        prepara("uguale")
+        caso("stesso testo", b("put", key="uguale", value="seconda versione")
+             .get("written") is True)
+        prepara("sparita")
+        a("delete", key="sparita")
+        caso("sparita", b("put", key="sparita", value="x")
+             .get("written") is True)
+        a("put", key="mai-letta", value="v")
+        caso("mai letta", b("put", key="mai-letta", value="x")
+             .get("written") is True)
+        caso("dopo aver scritto", a("put", key="mai-letta", value="y")
+             .get("code") == RIFIUTO)
+        a("put", key="riletta", value="uno")
+        c = Cliente(g.porta)              # nuovo: 512 posti liberi
+        c("get", key="riletta")
+        for i in range(511):              # la tabella delle viste si riempie
+            c("get", key="altra/%d" % i)
+        c("get", key="riletta")
+        c("get", key="altra/ancora")      # e una se ne deve andare
+        a("put", key="riletta", value="due")
+        caso("tabella piena", rifiutata(c("put", key="riletta", value="x"),
+                                        "due"))
+        for k in ("calda", "calda"):
+            a("put", key=k, value="v")
+        prima = a("encoding", key="calda")["touches"]
+        a("put", key="calda", value="w")      # il controllo non e' un uso
+        caso("il calore", a("encoding", key="calda")["touches"] == prima + 1)
+        prepara("disco")
+        b("put", key="disco", value="non deve restare")
+    with Lavagna(db) as g:
+        caso("sul disco", Cliente(g.porta)("get", key="disco")["value"] ==
+             "seconda versione")
+    with Lavagna(d / "t4-small.db", modo="small") as g:
+        a, b = Cliente(g.porta), Cliente(g.porta)
+        a("remember", key="nota", value="uno"), b("open", key="nota")
+        a("remember", key="nota", value="due")
+        caso("modo small", rifiutata(b("remember", key="nota", value="x"),
+                                     "due"))
+    return no
+
+
+def t4_solo(d):
+    """Un cliente solo non viene mai rifiutato, qualunque cosa faccia."""
+    q, rifiuti, scritte, ora = random.Random(4), 0, 0, 1
+    with Lavagna(d / "t4-solo.db") as g:
+        c = Cliente(g.porta)
+        for _ in range(3000):
+            k = "n/%d" % q.randrange(40)
+            che = q.random()
+            if che < 0.45:
+                r = c("put", key=k, value="v%d" % q.randrange(9999),
+                      ttl=q.choice((0, 0, 3)))
+                scritte += "written" in r
+            elif che < 0.55:
+                r = c("delete", key=k)
+            elif che < 0.6:
+                ora += 1
+                r = c("advance", now=ora)
+            else:
+                verbo = q.choice(("get", "range", "peek", "describe"))
+                r = c(verbo, **({"from": k, "to": k} if verbo == "range"
+                                else {"key": k}))
+            rifiuti += isinstance(r, dict) and r.get("code") == RIFIUTO
+    return rifiuti, scritte
+
+
+def t4(d, _):
+    with Lavagna(d / "t4.db") as g:
+        voci, rifiuti = t4_lista(g.porta)
+    no = t4_casi(d)
+    solo, scritte = t4_solo(d)
+    return voci == 400 and rifiuti >= 200 and not no and solo == 0 and \
+        scritte > 1000, "aggiunte %d su 400, rifiuti %d; casi rossi: %s; da " \
+        "solo %d rifiuti su %d scritture" % (
+            voci, rifiuti, ", ".join(no) or "nessuno", solo, scritte)
+
+
 def t8(d, lunga):
     db, attesa = d / "t8.db", 60 if lunga else 2
     porta = Path(str(db) + ".porta")
@@ -198,9 +358,10 @@ def main(argv):
     if argv not in ([], ["--lunga"]):
         print(__doc__)
         return 2
-    prove = {"T1": t1, "T2": t2, "T3": t3, "T8": t8, "T11": t11}
+    prove = {"T1": t1, "T2": t2, "T3": t3, "T4": t4, "T8": t8,
+             "T11": t11}
     rosse = 0
-    with tempfile.TemporaryDirectory() as d, ThreadPoolExecutor(5) as e:
+    with tempfile.TemporaryDirectory() as d, ThreadPoolExecutor(6) as e:
         attese = {n: e.submit(f, Path(d), bool(argv))
                   for n, f in prove.items()}
         for nome, a in attese.items():

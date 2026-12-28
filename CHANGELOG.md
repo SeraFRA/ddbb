@@ -36,6 +36,10 @@ This section fills with the next work; the released history stays below, dated.
 
 ### Fixed
 
+- **Two clients no longer erase each other's additions.** A `put` or `delete` on a
+  note that changed after the client last saw it is refused with code `-32003`, and
+  the answer carries the new text to merge. A client alone is never refused. Gate:
+  T4 in `strumenti/prova-lavagna.py`.
 - **Two clients of the gateway no longer share a turn.** Notes read by one were
   linked to notes read by the other, and in `trained` mode one client's `get`
   could count as a vote for another client's `search`.

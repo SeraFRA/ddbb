@@ -193,7 +193,7 @@ chat che l'ha acceso: in quel caso le altre chat devono riaccenderlo da sole.
 
 1. **Il gateway**: [L7], [L8], [L9]. Prove T1, T2, T3, T8, T11. *Claude, 28-12.*
 2. **Il ponte**: [L11]-[L14]. Prove T5, T6, T7, T9, T10, T13. *Vibe e Claude, 28-12.*
-3. **Le scritture in due**: [L10]. Prova T4.
+3. **Le scritture in due**: [L10]. Prova T4. *Vibe, 28-12; prove e revisione Claude.*
 4. **Dal vivo su una copia**: due chat vere insieme, una di Claude Code e una di
    Vibe, 30 collegamenti su 30 riusciti. Solo dopo si passa a `memoria-claude.db`.
 
@@ -280,3 +280,27 @@ con centinaia di clienti e non è successo: la riga resta, il gate no.
 **La previsione:** T10 centrata (1,3 volte). T6 non è stata la più difficile, ma
 qui il gateway lo uccide la prova: se l'app di Windows lo chiude insieme alla chat
 si vede solo dal vivo, al passo 4.
+
+**28-12, passo 3 fatto.** Il codice di [L10] l'ha scritto Vibe, la prova e la
+revisione Claude.
+
+| | Soglia | Misurato | Prima |
+|---|---|---|---|
+| **T4**, in due | 0 aggiunte perse, 200 giri | 400 su 400, 200 rifiuti | 200 su 400 |
+| **T4**, da solo | 0 rifiuti | 0 su 1358 scritture | 0 |
+
+Nei 200 giri i due leggono sempre prima che uno dei due scriva: è il caso peggiore.
+In più undici casi uno a uno, e dieci copie col difetto rimesso, tutte rosse. Con un
+cliente solo, 40.000 richieste a caso danno le stesse risposte del server di prima,
+byte per byte.
+
+**Che cosa conta come letto.** Solo una nota arrivata intera. Chi ha in testa la
+versione vecchia e poi vede metà di quella nuova non l'ha letta: se contasse, la
+cancellerebbe.
+
+**Un'aggiunta al contratto approvato:** vale anche per `delete`. Cancellare una
+lista a cui un altro ha appena aggiunto una riga perde quella riga come una `put`.
+
+**I limiti:** ogni cliente ricorda le ultime 512 note viste, in RAM. Se il gateway
+riparte la memoria di chi ha letto che cosa si perde, e finché non si rilegge vale
+la regola di prima.

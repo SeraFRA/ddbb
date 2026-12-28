@@ -113,8 +113,29 @@ gateway if it is off.
 
 The gateway is looked for beside the bridge; `DDBB_GATEWAY` overrides it. The
 environment of the bridge that starts it is the one the gateway gets, for
-everyone. Two clients that rewrite the same note still overwrite each other: the
-last one wins. Gate: `strumenti/prova-ponte.py`.
+everyone. Gate: `strumenti/prova-ponte.py`.
+
+## Two clients, one note
+
+If a note changed after a client last saw it, that client's `put` or `delete` is
+refused [L10]. Nothing is written, and the answer carries the note as it is now:
+
+```json
+{"error":"the note changed after you read it: ...","code":-32003,"key":"...","value":"..."}
+```
+
+Merge and write again: the second try goes through, unless the note changed once
+more. A client alone is never refused.
+
+- **Seen** means the whole value arrived: `get`, `peek`, `describe`, `open`,
+  `range` and `ask` when nothing is cut, or the client's own write. A note read
+  as missing counts too. `prefill`, `search`, `search_text` and `exists` do not.
+- **A note never seen is overwritten**, as before. So is one that was deleted or
+  has expired since.
+- Each client remembers the last 512 notes it saw, in memory. After the gateway
+  restarts, or a bridge reconnects, nothing is remembered: read again.
+
+Gate: T4 in `strumenti/prova-lavagna.py`.
 
 ## The port file
 

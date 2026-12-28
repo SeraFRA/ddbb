@@ -594,6 +594,10 @@
 #define CERCA_TESTO_K_MAX  32  /* [I17] gli estratti in una risposta   */
 #define PRESENTE_BATCH_MAX  256
 #define TTL_FINESTRA       4096 /* N_TICK del motore: oltre, rifiuto */
+/* [L10] il codice del rifiuto per concorrenza ottimistica: la nota e'
+ * cambiata dopo l'ultima lettura di QUESTA sessione, e la risposta
+ * porta il valore di adesso da unire col proprio */
+#define MCP_ERR_CONCORRENZA (-32003)
 
 /* [S9] il tetto del valore nel profilo small: NON e' un default, e' la
  * decisione del LAYER [M12]. Una costante sola, letta dalle due facce
@@ -1208,6 +1212,147 @@ static void scrivi_lista_budget(jbuf_t *out, const motore_risposta_t *risp,
     lista_budget(out, risp, n, byte_max, BUDGET_CODA, omessi, NULL);
 }
 
+/* --------------- [L10] una scrittura non cancella quella di un altro
+ *
+ * Il controllo ottimistico della concorrenza (didattica/preregistrazione-
+ * ponte.md): due clienti leggono la stessa nota e tutti e due la
+ * riscrivono: senza controllo resta solo l'ultimo. Qui la sessione
+ * ricorda COSA ha visto di ogni nota (l'impronta del valore, non il
+ * valore: la tabella fissa sta in mcp_interno.h); se al momento della
+ * scrittura il valore di adesso non e' quello che QUESTA sessione ha
+ * visto, la scrittura e' rifiutata e la risposta porta il valore di
+ * adesso, che l'agente unisce col suo e riscrive. [L10] protegge chi ha
+ * letto: chi scrive su una nota mai vista scrive come oggi. */
+
+/* [L10] l'impronta FNV-1a a 64 bit di una chiave o di un valore: e' la
+ * "versione" che la tabella delle viste ricorda. Le collisioni sono
+ * possibili e dichiarate (mcp_interno.h): qui non si inventa una
+ * certezza che non c'e'. */
+static uint64_t impronta64(const void *p, size_t n)
+{
+    const uint8_t *b = (const uint8_t *)p;
+    uint64_t h = 14695981039346656037ULL;   /* offset basis FNV-1a 64 */
+    for (size_t i = 0; i < n; i++) {
+        h ^= (uint64_t)b[i];
+        h *= 1099511628211ULL;               /* primo FNV 64           */
+    }
+    return h;
+}
+
+/* [L10] CHE COSA HA VISTO QUESTA SESSIONE. Si chiama SOLO quando il
+ * valore e' arrivato INTERO al cliente (get; sbircia, tutto_di e apri
+ * quando non troncano; chiedi e intervallo nel ramo senza budget; la
+ * put riuscita col valore scritto; il rifiuto col valore di adesso) o
+ * quando la risposta dice che la nota non c'e' (v NULL = vista ASSENTE).
+ * Un valore TRONCATO non aggiorna niente: chi ha visto mezza nota nuova
+ * e in testa ha quella vecchia intera la cancellerebbe credendo di
+ * averla letta. prefill, search, search_text ed exists non contano: il
+ * pacco e' una proposta, la cerca mostra i primi colpi (e puo' tagliare),
+ * exists non porta valori. Il replay del WAL, il caricamento e
+ * dimentica non passano di qui e non toccano la tabella. ATTENZIONE ai
+ * puntatori: chiave e valore si leggono qui subito, prima di qualunque
+ * chiamata che possa spostare l'arena. */
+static void vista_nota(mcp_t *s, const char *chiave, size_t kl,
+                       const uint8_t *v, size_t vl)
+{
+    struct mcp_sessione *ses = s->ses;
+    uint64_t ck = impronta64(chiave, kl);
+    if (ck == 0)
+        ck = 1;                    /* 0 significa "casella libera" */
+    uint64_t cv = 0;               /* 0 = la vista e' "assente"    */
+    if (v) {
+        cv = impronta64(v, vl);
+        if (cv == 0)
+            cv = 1;                /* 0 significa "assente"        */
+    }
+    /* la sua casella se c'e'; altrimenti quella vista da piu' tempo (una
+     * libera ha `quando` 0, quindi vince lei). Non un cursore che gira:
+     * butterebbe anche la nota riletta un attimo fa. */
+    size_t posto = 0;
+    for (size_t i = 0; i < MCP_VISTE_MAX; i++) {
+        if (ses->viste[i].chiave == ck) {
+            posto = i;
+            break;
+        }
+        if (ses->viste[i].quando < ses->viste[posto].quando)
+            posto = i;
+    }
+    ses->viste[posto].chiave = ck;
+    ses->viste[posto].versione = cv;
+    ses->viste[posto].quando = ++ses->viste_conto;
+}
+
+/* [L10] la versione che QUESTA sessione ha visto di una chiave: torna 1
+ * se c'e' una voce (e *versione la porta, 0 = la vista e' "assente"), 0
+ * se la sessione non l'ha mai vista, e allora la scrittura va come
+ * oggi, perche' [L10] protegge chi ha letto. */
+static int vista_cerca(mcp_t *s, const char *chiave, size_t kl,
+                       uint64_t *versione)
+{
+    uint64_t ck = impronta64(chiave, kl);
+    if (ck == 0)
+        ck = 1;
+    for (size_t i = 0; i < MCP_VISTE_MAX; i++)
+        if (s->ses->viste[i].chiave == ck) {
+            *versione = s->ses->viste[i].versione;
+            return 1;
+        }
+    return 0;
+}
+
+/* [L10] IL CONTROLLO OTTIMISTICO, una funzione sola per put e del.
+ * Torna 1 se la scrittura e' RIFIUTATA (il payload e' gia' scritto in
+ * out, senza toccare WAL ne' motore). Rifiuta quando: la sessione ha
+ * una voce per la chiave; il valore di ADESSO c'e' (con motore_guarda,
+ * che non lascia traccia); la sua impronta non e' quella vista (0 =
+ * era assente: qualcuno l'ha creata); e, solo per la put, non per la
+ * del, non e' gia' uguale a quello che si sta scrivendo (riscrivere lo
+ * stesso testo non cancella niente: succede dopo un esito sconosciuto
+ * [L14]). Se adesso non c'e' (cancellata o scaduta) si scrive: non
+ * c'e' niente da perdere. In caso di rifiuto la sessione prende nota
+ * del valore di adesso: il cliente lo ha appena visto nella risposta,
+ * e la prossima scrittura passa. */
+static int scrittura_rifiutata(mcp_t *s, const char *chiave, size_t kl,
+                               const char *nuovo, size_t nl, int e_del,
+                               jbuf_t *out)
+{
+    uint64_t vista = 0;
+    if (!vista_cerca(s, chiave, kl, &vista))
+        return 0;                    /* mai vista: si scrive come oggi */
+    uint32_t vl = 0;
+    const uint8_t *adesso = motore_guarda(s->mo, chiave, kl, &vl);
+    if (!adesso)
+        return 0;                    /* cancellata o scaduta: si scrive */
+    uint64_t cv = impronta64(adesso, vl);
+    if (cv == 0)
+        cv = 1;
+    if (cv == vista)
+        return 0;                    /* com'e' che l'abbiamo vista     */
+    if (!e_del && vl == nl && memcmp(adesso, nuovo, nl) == 0)
+        return 0;                    /* riscrivere lo stesso testo     */
+    /* il rifiuto porta il valore di ADESSO, intero: e' quello che
+     * l'agente deve unire col suo [L10] */
+    static const char MSG_PUT[] =
+        "the note changed after you read it: nothing was written, merge"
+        " your text with `value` and write again";
+    static const char MSG_DEL[] =
+        "the note changed after you read it: nothing was deleted, read"
+        " `value` and delete again if you still want to";
+    const char *msg = e_del ? MSG_DEL : MSG_PUT;
+    JBUF_LIT(out, "{\"" FILO_K_ERROR "\":\"");
+    jbuf_testo(out, msg, strlen(msg));
+    JBUF_LIT(out, "\",\"" FILO_K_CODE "\":");
+    jbuf_num(out, (double)MCP_ERR_CONCORRENZA);
+    JBUF_LIT(out, ",\"" FILO_K_KEY "\":\"");
+    jbuf_testo(out, chiave, kl);
+    JBUF_LIT(out, "\",\"" FILO_K_VALUE "\":\"");
+    jbuf_testo(out, (const char *)adesso, vl);
+    JBUF_LIT(out, "\"}");
+    /* ora il cliente ha visto il valore di adesso: la prossima put passa */
+    vista_nota(s, chiave, kl, adesso, vl);
+    return 1;
+}
+
 int tool_put(mcp_t *s, const jval_t *arg, jbuf_t *out)
 {
     size_t kl = 0, vl = 0;
@@ -1227,6 +1372,12 @@ int tool_put(mcp_t *s, const jval_t *arg, jbuf_t *out)
         payload_errore(out, MOTORE_ERR_TTL, msg_motore(MOTORE_ERR_TTL));
         return 1;
     }
+    /* [L10] il controllo ottimistico PRIMA del WAL: se la nota e'
+     * cambiata dopo l'ultima vista di QUESTA sessione la scrittura e'
+     * rifiutata e nel payload c'e' il valore di adesso (la funzione e'
+     * una sola, condivisa con tool_del) */
+    if (scrittura_rifiutata(s, chiave, kl, valore, vl, 0, out))
+        return 1;
     /* il log viene PRIMA del motore [W1]: un crash fra i due riapplica,
      * il contrario perderebbe la put accettata */
     if (s->wal && wal_put(s->wal, chiave, kl, valore, vl,
@@ -1257,6 +1408,8 @@ int tool_put(mcp_t *s, const jval_t *arg, jbuf_t *out)
             payload_errore(out, r, msg_motore(r));
         return 1;
     }
+    /* [L10] la put riesce: la sessione ha visto il valore scritto */
+    vista_nota(s, chiave, kl, (const uint8_t *)valore, vl);
     JBUF_LIT(out, "{\"written\":true,\"ttl\":");
     jbuf_num(out, ttl);
     JBUF_LIT(out, "}");
@@ -1292,6 +1445,7 @@ int tool_get(mcp_t *s, const jval_t *arg, jbuf_t *out)
     const uint8_t *v = motore_get(s->mo, chiave, kl, &vl);
     if (!v) {
         JBUF_LIT(out, "null");        /* il silenzio e' onesto [M4] */
+        vista_nota(s, chiave, kl, NULL, 0);   /* [L10] vista ASSENTE */
         return 0;
     }
     /* [S2] il click implicito: la chiave aperta era fra i risultati
@@ -1309,6 +1463,7 @@ int tool_get(mcp_t *s, const jval_t *arg, jbuf_t *out)
     r.valore_len = vl;
     r.confidenza = 1.0;                  /* l'esatto non mente [M3]   */
     scrivi_item(out, &r, 0);
+    vista_nota(s, chiave, kl, v, vl);   /* [L10] il valore e' intero */
     return 0;
 }
 
@@ -1332,6 +1487,7 @@ int tool_sbircia(mcp_t *s, const jval_t *arg, jbuf_t *out)
     const uint8_t *v = motore_get(s->mo, chiave, kl, &vl);
     if (!v) {
         JBUF_LIT(out, "null");        /* il silenzio e' onesto [M4] */
+        vista_nota(s, chiave, kl, NULL, 0);   /* [L10] vista ASSENTE */
         return 0;
     }
     /* [S2] il click implicito: la chiave aperta era fra i risultati
@@ -1356,6 +1512,9 @@ int tool_sbircia(mcp_t *s, const jval_t *arg, jbuf_t *out)
     else
         JBUF_LIT(out, "false");
     JBUF_LIT(out, "}");
+    /* [L10] solo se il valore e' arrivato INTERO: un troncato non aggiorna */
+    if (!troncato)
+        vista_nota(s, chiave, kl, v, vl);
     return 0;
 }
 
@@ -1381,6 +1540,7 @@ int tool_tutto_di(mcp_t *s, const jval_t *arg, jbuf_t *out)
     const uint8_t *v = motore_get(s->mo, chiave, kl, &vl);
     if (!v) {
         JBUF_LIT(out, "null");        /* il silenzio e' onesto [M4] */
+        vista_nota(s, chiave, kl, NULL, 0);   /* [L10] vista ASSENTE */
         return 0;
     }
     /* [S2] il click implicito: la chiave aperta era fra i risultati
@@ -1393,6 +1553,10 @@ int tool_tutto_di(mcp_t *s, const jval_t *arg, jbuf_t *out)
     size_t mostra = 0;
     int troncato = 0;
     taglia(vl, (size_t)bd, &mostra, &troncato);
+    /* [L10] qui e non in fondo: `v` sta nell'arena, e sotto si chiama ancora
+     * il motore. Un valore troncato non aggiorna niente */
+    if (!troncato)
+        vista_nota(s, chiave, kl, v, vl);
     uint32_t morte = 0;
     int ha_scadenza = motore_scadenza(s->mo, chiave, kl, &morte) ==
                       MOTORE_OK;
@@ -1487,6 +1651,9 @@ int tool_chiedi(mcp_t *s, const jval_t *arg, jbuf_t *out)
             if (i)
                 JBUF_LIT(out, ",");
             scrivi_item(out, &risp[i], 0);
+            /* [L10] ogni voce e' arrivata intera: la sessione l'ha vista */
+            vista_nota(s, (const char *)risp[i].chiave, risp[i].chiave_len,
+                       risp[i].valore, risp[i].valore_len);
         }
         JBUF_LIT(out, "]");
         return 0;
@@ -1538,6 +1705,9 @@ int tool_intervallo(mcp_t *s, const jval_t *arg, jbuf_t *out)
             if (i)
                 JBUF_LIT(out, ",");
             scrivi_item(out, &risp[i], 0);
+            /* [L10] ogni voce e' arrivata intera: la sessione l'ha vista */
+            vista_nota(s, (const char *)risp[i].chiave, risp[i].chiave_len,
+                       risp[i].valore, risp[i].valore_len);
         }
         JBUF_LIT(out, "]}");
         return 0;
@@ -1690,6 +1860,11 @@ int tool_del(mcp_t *s, const jval_t *arg, jbuf_t *out)
     const char *chiave = arg_stringa(out, arg, FILO_A_KEY, &kl);
     if (!chiave)
         return 1;
+    /* [L10] lo stesso controllo della put, prima del WAL e senza il
+     * terzo punto (qui non si scrive un valore): se la nota e' cambiata
+     * dopo l'ultima vista di QUESTA sessione la del e' rifiutata */
+    if (scrittura_rifiutata(s, chiave, kl, NULL, 0, 1, out))
+        return 1;
     /* la vittima si fotografa PRIMA (la get e' a costo ~zero): se il
      * motore poi rifiuta per memoria, la compensazione la rimette nel
      * log — il TTL si perde, limite dichiarato del mondo-OOM. Per la
@@ -1729,6 +1904,8 @@ int tool_del(mcp_t *s, const jval_t *arg, jbuf_t *out)
                           " write is refused");
         return 1;
     }
+    /* [L10] la del riesce: la sessione ha visto la nota ASSENTE */
+    vista_nota(s, chiave, kl, NULL, 0);
     JBUF_LIT(out, "{\"deleted\":true}");
     return 0;
 }
@@ -3152,6 +3329,9 @@ int tool_apri(mcp_t *s, const jval_t *arg, jbuf_t *out)
     }
     if (!v) {
         JBUF_LIT(out, "null");        /* il silenzio e' onesto [M4] */
+        /* [L10] assente: la vista e' sulla chiave CHIESTA, non su quella
+         * che la risoluzione avrebbe potuto trovare */
+        vista_nota(s, chiave, kl, NULL, 0);
         return 0;
     }
     /* [S2] il click implicito: la chiave aperta era fra i risultati
@@ -3196,6 +3376,10 @@ int tool_apri(mcp_t *s, const jval_t *arg, jbuf_t *out)
     else
         JBUF_LIT(out, "false");
     JBUF_LIT(out, "}");
+    /* [L10] solo se il valore e' arrivato INTERO, e sulla chiave RISOLTA
+     * (quella chiesta quando l'apertura e' diretta) */
+    if (!troncato)
+        vista_nota(s, chiave_vera, chiave_vera_len, v, vl);
     return 0;
 }
 

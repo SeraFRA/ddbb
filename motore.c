@@ -1418,15 +1418,25 @@ int motore_put(motore_t *m, const char *chiave, size_t klen,
     return MOTORE_OK;
 }
 
-const uint8_t *motore_get(motore_t *m, const char *chiave, size_t klen,
-                          uint32_t *valore_len)
+/* [L10] LA RICERCA CONDIVISA fra motore_get e motore_guarda: la stessa
+ * passeggiata (ripara, bloom, slot, scadenza), con gli effetti
+ * collaterali lasciati al chiamante: il conto delle sonde [I9], le
+ * esequie della scaduta [I3], il tocco del calore [I14]. Qui si legge e
+ * basta. Torna l'entry (non il valore) quando la chiave c'e' ed e' viva;
+ * *id riceve la voce anche quando e' scaduta (a chi la deve seppellire),
+ * *scaduta vale 1 in quel caso, *bloom_no vale 1 quando il bloom ha
+ * risposto "certamente no". */
+static const uint8_t *cerca_entry(motore_t *m, const char *chiave, size_t klen,
+                                  size_t *id, int *scaduta, int *bloom_no)
 {
+    *scaduta = 0;
+    *bloom_no = 0;
     if (ripara(m) != MOTORE_OK)          /* mai servire i derivati
-                                          * stantii: il get e' muto    */
+                                          * stantii: la lettura e' muta */
         return NULL;
     /* la porta del "certamente no" [I9]: mai un falso negativo */
     if (!bloom_contiene(m, chiave, klen)) {
-        m->sonde_risparmiate++;
+        *bloom_no = 1;
         return NULL;
     }
 
@@ -1434,18 +1444,52 @@ const uint8_t *motore_get(motore_t *m, const char *chiave, size_t klen,
     size_t idx = trova_slot(m, calcolo_hash(chiave, klen), chiave, klen, &trovata);
     if (!trovata)
         return NULL;
-    size_t id = (size_t)m->slot[idx].id1 - 1;
+    *id = (size_t)m->slot[idx].id1 - 1;
 
-    const uint8_t *e = m->data + m->voci[id].off1 - 1;
+    const uint8_t *e = m->data + m->voci[*id].off1 - 1;
     uint32_t ttl  = leggi_u32(e + 12);
     uint32_t nato = leggi_u32(e + 16) & ~MORTA_BIT;
     if (ttl != 0 && (uint32_t)(m->adesso - nato) >= ttl) {
-        muore(m, id);                    /* cintura e bretelle [I8]   */
+        *scaduta = 1;                    /* morta di ttl: le esequie le
+                                          * decide il chiamante [I3]   */
+        return NULL;
+    }
+    return e;
+}
+
+const uint8_t *motore_get(motore_t *m, const char *chiave, size_t klen,
+                          uint32_t *valore_len)
+{
+    size_t id = 0;
+    int scaduta = 0, bloom_no = 0;
+    const uint8_t *e = cerca_entry(m, chiave, klen, &id, &scaduta, &bloom_no);
+    if (bloom_no)
+        m->sonde_risparmiate++;          /* il conto e' di chi legge  */
+    if (!e) {
+        if (scaduta)
+            muore(m, id);                /* cintura e bretelle [I8]   */
         return NULL;
     }
     if (valore_len)
         *valore_len = leggi_u32(e + 8);
     tocca(m, id);                        /* [I14] leggere e' usare    */
+    return e + DIM_HEADER + klen;
+}
+
+/* [L10] lo sguardo senza traccia: la stessa ricerca del get, nessuno
+ * dei suoi effetti. Il calore non si tocca (un controllo interno non e'
+ * un uso), le sonde risparmiate non si contano, la scaduta torna NULL
+ * senza sepoltura. */
+const uint8_t *motore_guarda(motore_t *m, const char *chiave, size_t klen,
+                             uint32_t *valore_len)
+{
+    size_t id = 0;
+    int scaduta = 0, bloom_no = 0;
+    const uint8_t *e = cerca_entry(m, chiave, klen, &id, &scaduta, &bloom_no);
+    if (!e)
+        return NULL;
+    if (valore_len)
+        *valore_len = leggi_u32(e + 8);
     return e + DIM_HEADER + klen;
 }
 

@@ -310,7 +310,7 @@ jobs:
       # Piu' clienti insieme sul gateway vero: 1000 note scritte in quattro, i
       # turni che non si mescolano, la POST HTTP che resta fuori, lo spegnimento
       # da solo. Visto rosso su quattro prove col gateway di prima.
-      - name: la lavagna con piu' clienti (preregistrazione-ponte, passo 1)
+      - name: la lavagna con piu' clienti (preregistrazione-ponte, passi 1 e 3)
         run: DDBB_GW=./mcp_gateway python strumenti/prova-lavagna.py
 
       # il ponte vero: 60 aperture insieme, la lavagna uccisa a meta'

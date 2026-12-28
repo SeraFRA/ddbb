@@ -34,6 +34,20 @@ typedef struct ricerca ricerca_t;
 #define RICERCA_ULTIMA_MAX       8  /* chiavi dell'ultima cerca          */
 #define RICERCA_QUERY_MAX      256
 
+/* [L10] le note che UNA sessione ricorda di aver visto: la tabella delle
+ * versioni viste e' fissa, e 512 e' il tetto dichiarato (vedi il
+ * commento in struct mcp_sessione). */
+#define MCP_VISTE_MAX         512
+
+/* [L10] una voce della tabella delle viste: l'impronta FNV-1a a 64 bit
+ * della chiave e quella della versione vista. I significati degli zeri
+ * (casella libera / vista assente) stanno in struct mcp_sessione. */
+typedef struct {
+    uint64_t chiave;
+    uint64_t versione;
+    uint64_t quando;      /* l'ultima vista: la piu' piccola se ne va */
+} mcp_vista_t;
+
 /* [L7] CIO' CHE E' DI UN CLIENTE E NON DELLA LAVAGNA. Il motore, il WAL, il
  * grafo e il lessico sono di tutti; il FILO DEL DISCORSO no: quali note ho
  * letto da quando e' cominciato il turno, che cosa mi ha mostrato l'ultima
@@ -51,6 +65,20 @@ struct mcp_sessione {
     char      ultima[RICERCA_ULTIMA_MAX][RICERCA_KEY_MAX];
     size_t    n_ultima;
     char      ultima_query[RICERCA_QUERY_MAX];
+    /* [L10] CHE COSA HA VISTO QUESTA SESSIONE, nota per nota: serve al
+     * controllo ottimistico della concorrenza: una put o una del su una
+     * nota cambiata da un ALTRO cliente dopo l'ultima vista qui viene
+     * rifiutata, e la risposta porta il valore di adesso
+     * (didattica/preregistrazione-ponte.md). `chiave` e' l'impronta
+     * FNV-1a a 64 bit della chiave: 0 = casella libera (se l'impronta
+     * di una chiave venisse 0, si usa 1). `versione` e' l'impronta del
+     * valore visto: 0 = vista ASSENTE (se l'impronta di un valore
+     * venisse 0, si usa 1). LIMITI DICHIARATI: sono impronte, non le
+     * chiavi: una collisione FNV fa credere vista una nota che non si
+     * e' vista; la tabella e' fissa, e quando e' piena la nota vista da
+     * piu' tempo lascia il posto e torna senza protezione. */
+    mcp_vista_t viste[MCP_VISTE_MAX];
+    uint64_t  viste_conto;      /* il contatore dietro `quando`          */
 };
 
 struct mcp {

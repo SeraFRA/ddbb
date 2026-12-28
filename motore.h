@@ -75,6 +75,17 @@ int             motore_put(motore_t *m, const char *chiave, size_t klen,
                           const char *valore, size_t vlen, uint32_t ttl);
 const uint8_t  *motore_get(motore_t *m, const char *chiave, size_t klen,
                            uint32_t *valore_len);
+
+/* [L10] LO SGUARDO SENZA TRACCIA: come motore_get, ma un controllo
+ * interno non e' un uso. Non tocca il calore [I14] (tocchi e ultimo
+ * tocco decidono evizione [I14] e promozione [I15]), non alza il
+ * contatore delle sonde risparmiate [I9], e una voce scaduta torna NULL
+ * senza sepoltura (muore): chi guarda non cambia la stanza. Il
+ * puntatore resta nell'arena, valido come quello di motore_get. Serve
+ * al controllo ottimistico della concorrenza del layer MCP [L10]. */
+const uint8_t  *motore_guarda(motore_t *m, const char *chiave, size_t klen,
+                              uint32_t *valore_len);
+
 int             motore_del(motore_t *m, const char *chiave, size_t klen);
 
 /* il verdetto sulla morte di UNA chiave viva, senza leggerne il valore
