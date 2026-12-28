@@ -271,10 +271,12 @@ the gate names the question.
 ---
 
 
-### And the model's own hidden state? A hint, not a result
+### And the model's own hidden state? It helps, but not alone
 
 While it reads a conversation, a model builds an internal state. Can that state
-be the search query? Two experiments, run on Kaggle in the sister project
+be the search query? Raw, no. Translated and added to an embedding model, it
+finds more notes than that model alone, on invented questions. Four experiments,
+run on Kaggle in the sister project
 [wwrr](https://github.com/SeraFRA/wwrr) with NVIDIA's Dory2.0 4B, a **looped**
 model: its middle 24 layers run 1 to 4 times with the same weights. Every reader
 proposes 4 notes; the tables say how often the right one is among them.
@@ -308,11 +310,42 @@ A control written before the run copies the answer into the question and expects
 every reader to find it. e5 does in 97.5% of cases, translated Dory in 5.0%, so
 by our own rules these numbers are **observed, not established**. The idea that
 the state keeps nuances a written query loses did not pass either: 9.0% against
-9.5% on conversations. A confirmation with new questions is under way. Nothing of
-this is in ddbb, which has no verb that accepts a vector.
+9.5% on conversations.
+
+**The confirmation: stopped by a control** (M7c). 400 new questions, half written
+by Mistral, to be opened only if every reader found at least half of 40 easy
+ones, which name the thing they want. Translated Dory found 7.5%, translated Qwen
+2.5%, e5 100%. A translated state knows what kind of note is needed and loses
+which one. The new questions stayed closed.
+
+**Two readers added together: valid, all thresholds green** (M7d). The two
+readers' scores are put on the same scale and summed: meaning from the state,
+names from e5 (translated too, trained on the same examples, so the comparison is
+fair). The easy questions go back to 100%. The 400 questions, opened once:
+
+| reader | all (400) | by Claude (200) | by Mistral (200) |
+|---|---|---|---|
+| ddbb prefetch | 2.2% | 1.5% | 3.0% |
+| e5-small alone | 15.8% | 13.0% | 18.5% |
+| Dory writes a query, e5 reads it | 21.8% | 18.5% | 25.0% |
+| e5 + e5 translated | 25.0% | 24.0% | 26.0% |
+| e5 translated | 26.0% | 24.5% | 27.5% |
+| Qwen translated | 26.8% | 24.0% | 29.5% |
+| Dory writes + e5 translated | 31.0% | 26.0% | 36.0% |
+| Qwen + e5 translated | 33.2% | 29.5% | 37.0% |
+| Dory, translated | 37.5% | 37.0% | 38.0% |
+| Dory + e5 translated | 38.8% | 34.5% | 43.0% |
+
+Against translated e5, the closest rival: +12.8 points with Dory (McNemar
+p = 2.2e-10) and +7.2 with the half-billion Qwen (p = 5.7e-05).
+
+**What it does not say.** The questions are invented. The best reader still
+misses about 6 notes in 10. Speed and memory are not measured, and the sum needs
+a second model, e5, at every message. Nothing of this is in ddbb, which has no
+verb that accepts a vector, and nobody has used it in real work.
 
 `python strumenti/prova-dory.py` checks these tables against the extracts in
-`strumenti/bench/verdetti/dory-m7a.txt` and `dory-m7b.txt`. The full story, in
+`strumenti/bench/verdetti/`, `dory-m7a.txt` to `dory-m7d.txt`. The full story, in
 Italian: [didattica/README.md](didattica/README.md) and chapter 19 of the
 [book](didattica/libro/).
 

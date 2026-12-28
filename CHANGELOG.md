@@ -29,7 +29,8 @@ This section fills with the next work; the released history stays below, dated.
 
 ### Docs
 
-- A model's hidden states as search vectors: a negative result and a hint, in
+- A model's hidden states as search vectors: negative when raw, useful when
+  translated and added to e5 (invented questions, nothing in ddbb), in
   `BENCHMARK.md`, `didattica/README.md` and a new chapter 19 of the book.
 - Fixed in the book and in `didattica/README.md`: the best raw-state variant at
   r@3 is last-mean, 5/20, not echo2-mean, 4/20.

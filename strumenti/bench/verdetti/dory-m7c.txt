@@ -1,0 +1,51 @@
+# Copia di esperimenti/m7c/estratto.txt di github.com/SeraFRA/wwrr, commit 39261ed (ramo m7b-traduttore).
+# M7c, risultati del 2026-12-28. Codice della corsa: commit b2c4fa7.
+# Kaggle, due Tesla T4, fp32, 488 secondi, circa 8 minuti di quota.
+# giudica.py (commit d0bdb0a) lanciato una volta sola sul PC, EXIT 1.
+  [OK] C1 Dory tradotto sulle parafrasi di M7b: 31.5%, era 31,5
+  [ROSSO] C2 dory domande facili: 7.5%
+  [ROSSO] C2 qwen domande facili: 2.5%
+  [OK] C2 e5 domande facili: 100.0%
+  [OK] C2 e5 tradotto domande facili: 100.0%
+  [OK] C2 controprova dory traduttore rimescolato: 0.0%
+  [OK] C2 controprova qwen traduttore rimescolato: 0.0%
+  [OK] C3 dory legami: 0.0%
+  [OK] C3 dory scrive legami: 0.0%
+  [OK] C3 e5 legami: 0.0%
+  [OK] C3 e5 tradotto legami: 0.0%
+  [OK] C3 qwen legami: 0.0%
+  [OK] C4 prefetch: 2.2%
+CONTROLLI ROSSI: le domande nuove non sono state aperte
+
+# Dopo il verdetto, esplora.py (commit bf2adb7) sulle 40 domande facili.
+# Quante volte fra le 4 note c'e' quella giusta, una con lo stesso oggetto, con
+# la stessa persona, una qualsiasi del tipo oggetti/; posto mediano su 800.
+lettore       giusta oggetto persona oggetti/ mediana  somiglianza media fra le domande
+dory            7.5%   27.5%   20.0%   100.0%      56  0.81
+dory scrive    77.5%   82.5%   82.5%    97.5%       3  0.84
+e5            100.0%  100.0%  100.0%   100.0%       1  0.51
+e5 tradotto   100.0%  100.0%  100.0%   100.0%       1  0.31
+qwen            2.5%   20.0%   15.0%    90.0%      37  0.75
+
+# Dopo il verdetto, unione.py (commit 71a9d1d): due lettori insieme, solo su
+# domande gia' consumate. 14 unioni provate: la migliore e' vista a posteriori.
+lettore                             facili vecchie  legami  p su e5 tradotto, parafrasi
+dory                                   7.5    31.5     0.0  0.033
+dory scrive                           77.5    17.0     0.0  0.085
+e5                                   100.0    11.5     0.0  7e-05
+e5 tradotto                          100.0    23.5     0.0  1
+qwen                                   2.5    19.0     0.0  0.18
+dory + e5, ranghi                     42.5    22.5     0.0  0.87
+dory + e5, punti                     100.0    28.0     0.0  0.21
+dory + e5 tradotto, ranghi            47.5    28.0     0.0  0.14
+dory + e5 tradotto, punti            100.0    29.5     0.0  0.036
+qwen + e5, ranghi                     50.0    19.5     0.0  0.27
+qwen + e5, punti                     100.0    18.5     0.0  0.14
+qwen + e5 tradotto, ranghi            50.0    24.0     0.0  1
+qwen + e5 tradotto, punti            100.0    26.5     0.0  0.26
+e5 + e5 tradotto, ranghi             100.0    17.0     0.0  0.015
+e5 + e5 tradotto, punti              100.0    21.0     0.0  0.33
+dory scrive + e5, ranghi              90.0    15.5     0.0  0.017
+dory scrive + e5, punti               97.5    15.5     0.0  0.02
+dory scrive + e5 tradotto, ranghi     90.0    23.0     0.0  1
+dory scrive + e5 tradotto, punti     100.0    24.0     0.0  1

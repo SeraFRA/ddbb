@@ -1,0 +1,58 @@
+# Copia di esperimenti/m7d/estratto.txt di github.com/SeraFRA/wwrr, commit 21ffd3d (ramo m7b-traduttore).
+# M7d, risultati del 2026-12-28. Codice: commit f0c9102 di questo repo.
+# misura_unione.py lanciato una volta sola sul PC, EXIT 0. Zero GPU: i vettori
+# sono quelli della corsa di M7c (commit b2c4fa7).
+# sha256 dei file sul PC, non committati:
+#   misura.json 6a57ff2a89d479c7f95898ad9803009599336d85e3b9f7cc6717099b31240163
+#   note.npz d7d8816e3bab2b7ef853d24953c2982133967c1e2f3793c1a61a4b18794b6c90
+#   controlli-dory.npz ca1ccc79cdf056c9ce2c11adfc017d49bf82ecd41feb54c3bfb99cd4bffa32f0
+#   controlli-e5.npz 5ad59ae60dcfb8d56102e95858e7a455bf821efd5cc765698f2f41019b693c47
+#   controlli-frasi.npz af0aa9b827c0568bfd257d58fde5b22bf0c92933ebd054c0118f054798c5881a
+#   controlli-qwen.npz 599c53bde9ad603b6c2296ab7e04dabbdff6c76a03267cb096da36deb510cb73
+#   nuove-dory.npz ce4ad999f81843845f278ffd8dadc09d9dca442b2fac6c5def344c4a68da26bf
+#   nuove-e5.npz fffac3b1b49a7f1d182c06bd562326280c6e8958960ea52285f88edb83f216b1
+#   nuove-frasi.npz f5329325d0dfe2ac71958ff59b181efb4e85a2aeec85534ac201ed538c89a056
+#   nuove-qwen.npz 548d8d8349f1000fac02321727b5f0cbf96c1faab7169e220d24291ce012ef08
+  [OK] C1 dory (7.5, 31.5, 0.0), attesi (7.5, 31.5, 0)
+  [OK] C1 dory scrive (77.5, 17.0, 0.0), attesi (77.5, 17, 0)
+  [OK] C1 e5 (100.0, 11.5, 0.0), attesi (100, 11.5, 0)
+  [OK] C1 e5 tradotto (100.0, 23.5, 0.0), attesi (100, 23.5, 0)
+  [OK] C1 qwen (2.5, 19.0, 0.0), attesi (2.5, 19, 0)
+  [OK] C1 dory + e5 tradotto (100.0, 29.5, 0.0), attesi (100, 29.5, 0)
+  [OK] C1 qwen + e5 tradotto (100.0, 26.5, 0.0), attesi (100, 26.5, 0)
+  [OK] C1 dory scrive + e5 tradotto (100.0, 24.0, 0.0), attesi (100, 24, 0)
+  [OK] C1 e5 + e5 tradotto (100.0, 21.0, 0.0), attesi (100, 21, 0)
+  [OK] C2 dory + e5 tradotto facili: 100.0%
+  [OK] C2 controprova dory + e5 tradotto note mescolate: 0.0%
+  [OK] C2 qwen + e5 tradotto facili: 100.0%
+  [OK] C2 controprova qwen + e5 tradotto note mescolate: 0.0%
+  [OK] C2 dory scrive + e5 tradotto facili: 100.0%
+  [OK] C2 controprova dory scrive + e5 tradotto note mescolate: 0.0%
+  [OK] C2 e5 facili: 100.0%
+  [OK] C2 controprova e5 note mescolate: 0.0%
+  [OK] C2 e5 tradotto facili: 100.0%
+  [OK] C2 controprova e5 tradotto note mescolate: 0.0%
+  [OK] C3 dory legami: 0.0%
+  [OK] C3 dory scrive legami: 0.0%
+  [OK] C3 e5 legami: 0.0%
+  [OK] C3 e5 tradotto legami: 0.0%
+  [OK] C3 qwen legami: 0.0%
+  [OK] C3 dory + e5 tradotto legami: 0.0%
+  [OK] C3 qwen + e5 tradotto legami: 0.0%
+  [OK] C3 dory scrive + e5 tradotto legami: 0.0%
+  [OK] C3 e5 + e5 tradotto legami: 0.0%
+lettore                      tutte  claude mistral
+dory                          37.5    37.0    38.0
+dory scrive                   21.8    18.5    25.0
+e5                            15.8    13.0    18.5
+e5 tradotto                   26.0    24.5    27.5
+qwen                          26.8    24.0    29.5
+dory + e5 tradotto            38.8    34.5    43.0
+qwen + e5 tradotto            33.2    29.5    37.0
+dory scrive + e5 tradotto     31.0    26.0    36.0
+e5 + e5 tradotto              25.0    24.0    26.0
+prefetch                       2.2     1.5     3.0
+  [OK] V1 dory + e5 tradotto: su e5 +23.0, p=2.4e-21; su e5 tradotto +12.8, p=2.2e-10; su e5 + e5 tradotto +13.8, p=2e-10
+  [OK] V2 dory + e5 tradotto: su dory scrive + e5 tradotto +7.8, p=0.00088
+  [OK] V3 qwen + e5 tradotto: su e5 +17.5, p=2.5e-14; su e5 tradotto +7.2, p=5.7e-05; su e5 + e5 tradotto +8.2, p=1.3e-05
+CONTROLLI VERDI, risultati letti una volta

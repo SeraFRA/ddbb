@@ -255,7 +255,7 @@ Il **contratto con ddbb** e' per dichiarazione, non per codice condiviso: **wwrr
 
 *La versione lunga, con le formule, e' il capitolo 19 del [libro](libro/).*
 
-Mentre legge una conversazione, un modello si costruisce dentro una fila di numeri per ogni token: lo **stato interno**. Puo' diventare lui la domanda da fare al database, senza passare dalle parole? Al 27-12: **preso cosi' com'e', no; tradotto, forse**. Il «forse» e' un indizio, perche' la misura che lo porta non e' valida per le nostre regole.
+Mentre legge una conversazione, un modello si costruisce dentro una fila di numeri per ogni token: lo **stato interno**. Puo' diventare lui la domanda da fare al database, senza passare dalle parole? Al 28-12: **preso cosi' com'e', no; tradotto, si', ma non da solo**. Lo stato tradotto capisce che genere di nota serve e perde i nomi; sommato a un lettore che i nomi li tiene, trova piu' note di quel lettore da solo. Le domande sono inventate, e circa 6 note su 10 mancano ancora.
 
 **Il modello looped.** Dory2.0 4B di NVIDIA ha 14 strati di ingresso, 24 condivisi e 14 di uscita. I 24 condivisi girano da 1 a 4 volte con gli stessi pesi. A ogni giro il blocco propone uno stato nuovo, e un passo imparato decide quanto muoversi verso la proposta. Lo stato ha 3072 numeri e la stessa forma a ogni giro: si puo' fotografare giro per giro.
 
@@ -284,12 +284,33 @@ Lo stato e' fatto per indovinare la parola dopo, non per stare vicino ai testi c
 | Qwen2.5-0.5B-Instruct tradotto | 19,0% | 6,0% |
 | Dory tradotto | 31,5% | 9,0% |
 
-Un controllo scritto prima della corsa copia la risposta nella domanda e pretende che ogni lettore la trovi: e5 lo fa nel 97,5% dei casi, Dory tradotto nel 5,0%. Rosso, quindi i numeri sono **osservati, non acquisiti**. E l'ipotesi che lo stato colga sfumature perse dalla frase scritta **non e' passata**: 9,0% contro 9,5%. La conferma, M7c, non ha ancora risultati.
+Un controllo scritto prima della corsa copia la risposta nella domanda e pretende che ogni lettore la trovi: e5 lo fa nel 97,5% dei casi, Dory tradotto nel 5,0%. Rosso, quindi i numeri sono **osservati, non acquisiti**. E l'ipotesi che lo stato colga sfumature perse dalla frase scritta **non e' passata**: 9,0% contro 9,5%. 
 
-**Per il database.** Se reggesse: il vettore della nota si calcola una volta, alla scrittura; a ogni messaggio il motore di inferenza ha gia' lo stato e lo traduce con una moltiplicazione; il database confronta. I vettori li calcola chi chiama, e oggi ddbb non ha un verbo che li accetti. Su un PC conta piu' Qwen di Dory: wwrr lo fa gia' girare, mentre Dory a stima vorrebbe da 14 a 33 secondi per domanda.
+**Terzo esperimento (M7c): fermato da un controllo.** 400 domande nuove, meta' scritte da Mistral, da aprire solo se ogni lettore trovava almeno meta' di 40 domande facili, che chiamano le cose per nome. Dory tradotto ne trova il 7,5%, Qwen tradotto il 2,5%, e5 il 100%. Le domande nuove sono rimaste chiuse. Dory tradotto propone sempre note del tipo giusto, ma solo nel 27,5% dei casi una con l'oggetto chiesto.
 
-Fonti: `docs/M7A.md` (main) e `docs/M7B.md` (ramo `m7b-traduttore`) di [wwrr](https://github.com/SeraFRA/wwrr). Gli estratti sono copiati in `strumenti/bench/verdetti/dory-m7a.txt` e `dory-m7b.txt`; `strumenti/prova-dory.py` li confronta con queste tabelle.
+**Quarto esperimento, due lettori insieme (M7d): valido, tutto verde.** Si mettono i punteggi dei due lettori sulla stessa scala e si sommano: il senso dallo stato tradotto, i nomi da e5 (tradotto anche lui, perche' il confronto sia onesto). Con e5 accanto le domande facili tornano al 100%, e le 400 domande si sono aperte una volta sola:
+
+| chi cerca | tutte (400) | di Claude (200) | di Mistral (200) |
+|---|---|---|---|
+| prefetch di ddbb | 2,2% | 1,5% | 3,0% |
+| e5-small da solo | 15,8% | 13,0% | 18,5% |
+| Dory che scrive, poi e5 | 21,8% | 18,5% | 25,0% |
+| e5 + e5 tradotto | 25,0% | 24,0% | 26,0% |
+| e5 tradotto | 26,0% | 24,5% | 27,5% |
+| Qwen tradotto | 26,8% | 24,0% | 29,5% |
+| Dory che scrive + e5 tradotto | 31,0% | 26,0% | 36,0% |
+| Qwen + e5 tradotto | 33,2% | 29,5% | 37,0% |
+| Dory tradotto | 37,5% | 37,0% | 38,0% |
+| Dory + e5 tradotto | 38,8% | 34,5% | 43,0% |
+
+Contro e5 tradotto, il rivale piu' vicino: +12,8 punti con Dory (p = 2,2e-10) e +7,2 con Qwen da mezzo miliardo (p = 5,7e-05), che la previsione dava per perdente. Lo stato serve anche piu' della frase scritta dallo stesso Dory, +7,8 punti (p = 0,00088), con la riserva che lo stato passa da uno strato addestrato e la frase no.
+
+**Che cosa non dice.** Le domande sono inventate da due modelli; circa 6 note su 10 mancano ancora; velocita' e memoria non sono misurate; in ddbb non c'e' niente di tutto questo e nessuno l'ha usato lavorando. Il bisogno che si intuisce soltanto resta debole: nelle conversazioni di M7b nessuno superava il 9,5%.
+
+**Per il database.** Il vettore e5 della nota si calcola una volta, alla scrittura. A ogni messaggio ne servono due: lo stato, che il motore di inferenza ha gia' e traduce con una moltiplicazione, e quello di e5, che e' un secondo modello. Il database confronta e somma. I vettori li calcola chi chiama, e oggi ddbb non ha un verbo che li accetti. Su un PC conta piu' Qwen di Dory: wwrr lo fa gia' girare (e5 no), mentre Dory a stima vorrebbe da 14 a 33 secondi per domanda.
+
+Fonti: `docs/M7A.md` (main), `docs/M7B.md`, `M7C.md` e `M7D.md` (ramo `m7b-traduttore`) di [wwrr](https://github.com/SeraFRA/wwrr). Gli estratti sono copiati in `strumenti/bench/verdetti/`, da `dory-m7a.txt` a `dory-m7d.txt`; `strumenti/prova-dory.py` li confronta con queste tabelle.
 
 ## Dove proseguire
 
-Il motore dichiara i suoi limiti nell'header di `motore.c`: single-thread, statistiche via `printf` (progetto didattico), risposte vive fino alla prossima put. La concorrenza «a un estremo per volta» e' arrivata col capitolo 14 (lucchetto, snapshot atomico, gateway) — ma dichiarata nei suoi limiti, non promessa: zero thread, zero keepalive, nessuna autenticazione. Il banco **vivente** qui promesso e' arrivato: le fasi 13, 14 e 15 (sezione «Il banco con gli agenti veri» qui sopra) sono agenti LLM veri che rispondono attraverso la memoria — coi verdetti onesti, incluse le falsificazioni (H4, H6, P2 su Nanbeige) e i non concludenti dichiarati (P1/P3 su Nanbeige). I passi aperti ora: il **braccio semantico HNSW** (idea del 26-12; spike 1 e 2 gia' misurati sul branch `sperimentale-semantico-hnsw` — capitolo di teoria qui sopra — con la regola che gli embedding li calcola chi chiama); la **fase 16** su Dory2.0, in attesa dell'esito dello smoke v2 (float16) e da dimensionare coi tempi misurati a k = 1/2/4; la **conferma M7c** sugli stati interni tradotti in vettori di ricerca (sezione qui sopra); e nel motore il tick dentro il file PDB1 (formato v2, per le TTL replayate a orologio mobile) e iteratori stabili.
+Il motore dichiara i suoi limiti nell'header di `motore.c`: single-thread, statistiche via `printf` (progetto didattico), risposte vive fino alla prossima put. La concorrenza «a un estremo per volta» e' arrivata col capitolo 14 (lucchetto, snapshot atomico, gateway) — ma dichiarata nei suoi limiti, non promessa: zero thread, zero keepalive, nessuna autenticazione. Il banco **vivente** qui promesso e' arrivato: le fasi 13, 14 e 15 (sezione «Il banco con gli agenti veri» qui sopra) sono agenti LLM veri che rispondono attraverso la memoria — coi verdetti onesti, incluse le falsificazioni (H4, H6, P2 su Nanbeige) e i non concludenti dichiarati (P1/P3 su Nanbeige). I passi aperti ora: il **braccio semantico HNSW** (idea del 26-12; spike 1 e 2 gia' misurati sul branch `sperimentale-semantico-hnsw` — capitolo di teoria qui sopra — con la regola che gli embedding li calcola chi chiama); la **fase 16** su Dory2.0, in attesa dell'esito dello smoke v2 (float16) e da dimensionare coi tempi misurati a k = 1/2/4; gli **stati interni tradotti** in vettori di ricerca, da provare su note vere e con velocita' e memoria misurate (sezione qui sopra); e nel motore il tick dentro il file PDB1 (formato v2, per le TTL replayate a orologio mobile) e iteratori stabili.

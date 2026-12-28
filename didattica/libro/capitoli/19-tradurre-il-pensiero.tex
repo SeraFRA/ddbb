@@ -11,18 +11,22 @@ una terza cosa da guardare: mentre legge la conversazione, il modello che
 risponde si costruisce dentro una rappresentazione di ciò che ha capito. È già
 fatta di numeri. Può diventare lei la domanda da fare al database?
 
-La risposta corta, al 27 dicembre 2026: \textbf{presa così com'è, no; tradotta,
-forse}. Il ``no'' è misurato. Il ``forse'' è un indizio, perché la misura che
-lo porta \textbf{non è valida per le nostre stesse regole}: un controllo è
-uscito rosso. Il capitolo racconta tutte e due le cose.
+La risposta corta, al 28 dicembre 2026: \textbf{presa così com'è, no;
+tradotta, sì, ma non da sola}. Lo stato tradotto capisce che genere di nota
+serve e perde i nomi. Sommato a un lettore che i nomi li tiene, trova più note
+di quel lettore da solo, su domande nuove e con soglie scritte prima. Le domande
+però sono \textbf{inventate}, e la nota giusta manca ancora circa 6 volte su 10.
 
-Gli esperimenti si chiamano M7a e M7b e vivono nel progetto fratello wwrr
-\cite{wwrr}: \texttt{docs/M7A.md} su main, \texttt{docs/M7B.md} sul ramo
-\texttt{m7b-traduttore}. Le soglie sono state scritte prima dei numeri. I due
-estratti sono copiati qui, in
+Per arrivarci sono serviti quattro esperimenti. Il primo è andato male, il
+secondo non era valido, il terzo l'ha fermato un controllo. Il capitolo li
+racconta tutti, perché il quarto si capisce solo da lì.
+
+Si chiamano M7a, M7b, M7c e M7d e vivono nel progetto fratello wwrr \cite{wwrr}:
+\texttt{docs/M7A.md} su main, gli altri sul ramo \texttt{m7b-traduttore}. I
+quattro estratti sono copiati qui, in
 \texttt{strumenti/bench/verdetti/}\allowbreak\texttt{dory-m7a.txt} e
-\texttt{dory-m7b.txt}, e \texttt{strumenti/prova-dory.py} confronta con loro le
-tabelle di questo capitolo a ogni push.
+seguenti, e \texttt{strumenti/prova-dory.py} confronta con loro le tabelle dei
+risultati di questo capitolo a ogni push.
 
 \section{Che cos'è uno stato interno}
 
@@ -200,53 +204,146 @@ la risposta copiata la trova nel 77,5\% dei casi. In quel caso sarebbe sbagliato
 il controllo, non il lettore. Ma una spiegazione arrivata dopo i numeri non
 riapre una soglia scritta prima.
 
-\subsection*{Che cosa suggerisce}
+\subsection*{Che cosa suggeriva}
+
+Sulle parafrasi la traduzione sembrava funzionare: 22,5 punti sopra lo stato
+grezzo, 20 sopra e5 e 8 sopra la versione di e5 migliore a posteriori, al 23,5\%.
+Sulle \textbf{conversazioni} invece l'ipotesi di partenza non è passata. L'idea
+era che lo stato cogliesse sfumature che la frase scritta perde. Serviva un
+vantaggio di 10 punti: lo stato fa 9,0\%, la frase scritta 9,5\%.
+
+\section{Terzo esperimento: il controllo che ferma tutto}
+
+M7c doveva confermare le parafrasi: traduttori congelati, 400 domande nuove, metà
+scritte da un altro modello (Mistral), e un controllo nuovo. Quaranta domande
+\textbf{facili}, che chiamano le cose per nome: ``dove si trova la calamita di
+Fedora?''. Ogni lettore doveva trovarne almeno metà, \emph{prima} di aprire le
+domande nuove.
+
+Dory tradotto ne trova il 7,5\%, Qwen tradotto il 2,5\%. Rosso: il programma si
+è fermato e \textbf{le 400 domande sono rimaste chiuse}. Guardando poi solo i
+controlli, si vede come sbagliano. Ecco quante volte, fra le 4 note proposte, ce
+n'è una:
+
+\begin{center}\small
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+chi cerca & del tipo & con l'oggetto & con la persona & giusta \\
+ & giusto & chiesto & chiesta & \\
+\midrule
+Dory tradotto & 100,0\% & 27,5\% & 20,0\% & 7,5\% \\
+Qwen tradotto & 90,0\% & 20,0\% & 15,0\% & 2,5\% \\
+Dory che scrive & 97,5\% & 82,5\% & 82,5\% & 77,5\% \\
+e5-small & 100,0\% & 100,0\% & 100,0\% & 100,0\% \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Il lettore tradotto sa \textbf{che genere} di nota serve, e perde
+\textbf{quale}. È coerente con il controllo rosso di M7b. Il perché non è
+dimostrato: può essere lo stato dell'ultimo token, lo strato lineare o le coppie
+usate per addestrarlo.
+
+Da solo, quindi, non basta a un prefetch, che deve trovare anche le cose chiamate
+per nome.
+
+\section{Quarto esperimento: il senso da uno, i nomi dall'altro}
+
+L'idea di M7d è \textbf{non scegliere}. Per ogni domanda si calcola la
+somiglianza $x_n$ con tutte le note, una volta per lettore, e si rimette ogni
+lettore sulla stessa scala prima di sommare:
+\[
+\text{punti}_n = \frac{x^{A}_n - \mathrm{media}(x^{A})}{\mathrm{scarto}(x^{A})}
+ + \frac{x^{B}_n - \mathrm{media}(x^{B})}{\mathrm{scarto}(x^{B})}
+\]
+Senza questo passo vincerebbe il lettore coi numeri più grandi, non il più
+convinto. Il secondo lettore è \textbf{e5 tradotto}: lo stesso e5, con uno strato
+addestrato sugli stessi esempi, perché un vantaggio non venga
+dall'addestramento.
+
+L'unione era stata scelta fra 14 guardando domande già usate, quindi poteva essere
+fortuna. Per questo servivano le 400 chiuse, su 800 note. I controlli stavolta
+sono \textbf{tutti verdi}: con e5 accanto, le domande facili tornano al 100\%.
+Le domande si sono aperte una volta sola:
+
+\begin{center}\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+chi cerca & tutte & scritte & scritte \\
+ & (400) & da Claude & da Mistral \\
+\midrule
+prefetch di ddbb & 2,2\% & 1,5\% & 3,0\% \\
+e5-small da solo & 15,8\% & 13,0\% & 18,5\% \\
+Dory che scrive, poi e5 & 21,8\% & 18,5\% & 25,0\% \\
+e5 + e5 tradotto & 25,0\% & 24,0\% & 26,0\% \\
+e5 tradotto & 26,0\% & 24,5\% & 27,5\% \\
+Qwen tradotto & 26,8\% & 24,0\% & 29,5\% \\
+Dory che scrive + e5 tradotto & 31,0\% & 26,0\% & 36,0\% \\
+Qwen + e5 tradotto & 33,2\% & 29,5\% & 37,0\% \\
+Dory tradotto & 37,5\% & 37,0\% & 38,0\% \\
+Dory + e5 tradotto & 38,8\% & 34,5\% & 43,0\% \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Le soglie chiedevano almeno 4 punti di vantaggio e $p < 0{,}01$. Sono verdi tutte
+e tre; ecco il confronto più stretto di ognuna:
 
 \begin{itemize}
-  \item \textbf{Sulle parafrasi la traduzione sembra funzionare}: 22,5 punti
-        sopra lo stato grezzo e 20 sopra e5. Il secondo vantaggio è generoso:
-        contro la versione di e5 migliore a posteriori, al 23,5\%, scende a 8.
-  \item \textbf{L'ipotesi delle sfumature non è passata.} L'idea era che lo
-        stato cogliesse ciò che la frase scritta perde, proprio nelle
-        conversazioni. Serviva un vantaggio di 10 punti: lo stato fa 9,0\%, la
-        frase scritta 9,5\%.
-  \item \textbf{Le conversazioni restano difficili per tutti}: nove volte su
-        dieci la nota giusta non è fra le quattro.
-  \item Anche il piccolo \textbf{Qwen da mezzo miliardo}, tradotto, sta sopra
-        e5 sulle parafrasi. È l'indizio più utile in pratica, per la ragione
-        della prossima sezione.
+  \item \textbf{Lo stato aggiunge qualcosa che e5 non ha}: Dory + e5 tradotto
+        sta 12,8 punti sopra e5 tradotto ($p = 2{,}2 \times 10^{-10}$).
+  \item \textbf{Lo stato serve più della frase scritta} dallo stesso modello:
+        7,8 punti ($p = 0{,}00088$). Con una riserva: lo stato passa da uno strato
+        addestrato, la frase no.
+  \item \textbf{Funziona anche con un modello piccolo}: Qwen da mezzo miliardo
+        + e5 tradotto sta 7,2 punti sopra e5 tradotto ($p = 5{,}7 \times
+        10^{-5}$). La previsione scritta prima diceva di no: era sbagliata.
 \end{itemize}
 
-La conferma si chiama M7c: traduttori congelati, domande nuove, metà delle quali
-scritte da un altro modello, e un controllo adatto. Al 27 dicembre
-\textbf{non ha ancora risultati}. Se li smentirà, questo capitolo cambierà.
+L'unione serve soprattutto per i nomi. Sulle parafrasi Dory da solo fa quasi
+uguale, 37,5\% contro 38,8\%; sulle domande facili passa dal 7,5\% al 100\%.
+
+\subsection*{Che cosa non dice}
+
+\begin{itemize}
+  \item \textbf{Circa 6 note su 10 mancano ancora}, anche col lettore migliore.
+  \item \textbf{Le domande sono inventate}, da due modelli. Non sono le note
+        vere di nessuno.
+  \item \textbf{Velocità e memoria non sono misurate.}
+  \item \textbf{In ddbb non c'è niente di tutto questo}, e nessuno l'ha usato
+        lavorando.
+  \item Il bisogno che si intuisce soltanto resta debole: nelle conversazioni di
+        M7b nessuno superava il 9,5\%, e M7d non le ha riprovate.
+\end{itemize}
 
 \section{Che cosa vorrebbe dire per un database}
 
 \begin{enumerate}
   \item \textbf{Alla scrittura}: chi chiama calcola il vettore e5 della nota, una
         volta. In int8 sono 388 byte (capitolo 17).
-  \item \textbf{A ogni messaggio}: il motore di inferenza ha già lo stato, perché
-        sta leggendo la conversazione. Tradurlo costa una moltiplicazione fra
-        una tabella e un vettore, non un secondo modello.
-  \item \textbf{Nel database}: il coseno con le note, e le prime entrano nel
-        pacchetto del prefetch.
+  \item \textbf{A ogni messaggio} servono due vettori. Lo stato il motore di
+        inferenza ce l'ha già, perché sta leggendo la conversazione: tradurlo
+        costa una moltiplicazione fra una tabella e un vettore. L'altro lo fa e5,
+        che è un \textbf{secondo modello} da far girare.
+  \item \textbf{Nel database}: due confronti con le note, la somma dei punti, e le
+        prime entrano nel pacchetto del prefetch.
 \end{enumerate}
 
-Tre conseguenze, che valgono qualunque sia l'esito di M7c:
+Tre conseguenze:
 
 \begin{itemize}
   \item \textbf{Il traduttore appartiene al modello.} Se cambia il modello, la
         tabella $W$ va rifatta; le note no, finché il loro spazio resta quello di
         e5. È il vantaggio di tradurre la domanda e non le note.
-  \item \textbf{Il database non deve sapere niente.} Riceve un vettore e
+  \item \textbf{Il database non deve sapere niente dei modelli.} Riceve vettori e
         confronta. Vale la regola del capitolo 18: i vettori li calcola chi
         chiama. \textbf{Oggi ddbb non ha un verbo che li accetti}, e questo
         capitolo non lo promette.
   \item \textbf{Lo stato bisogna averlo.} Un modello dietro un'API di solito non
         lo dà. E Dory, su un PC senza GPU, a stima impiegherebbe da 14 a 33
         secondi per domanda. Qwen da 0,5B invece è il modello che wwrr fa già
-        girare: per questo conta più lui di Dory.
+        girare: per questo il suo risultato conta più di quello di Dory. e5,
+        però, wwrr oggi non lo fa girare.
 \end{itemize}
 
 \section{L'altra strada}
@@ -256,5 +353,5 @@ ricorda quali note si leggono insieme. Le due strade rispondono a domande
 diverse. La traduzione serve per la nota \textbf{mai aperta}, detta con altre
 parole. L'associazione serve per la nota che \textbf{nessun testo rivela}, e che
 solo l'uso può collegare: è il caso delle 40 domande ``legame'', messe negli
-esperimenti apposta perché dal testo non si risolvano. Lì Dory tradotto trova lo
-0,0\%, come deve.
+esperimenti apposta perché dal testo non si risolvano. Lì in M7d ogni lettore
+fa 0,0\%, come deve.
