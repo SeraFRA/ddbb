@@ -194,8 +194,10 @@ chat che l'ha acceso: in quel caso le altre chat devono riaccenderlo da sole.
 1. **Il gateway**: [L7], [L8], [L9]. Prove T1, T2, T3, T8, T11. *Claude, 28-12.*
 2. **Il ponte**: [L11]-[L14]. Prove T5, T6, T7, T9, T10, T13. *Vibe e Claude, 28-12.*
 3. **Le scritture in due**: [L10]. Prova T4. *Vibe, 28-12; prove e revisione Claude.*
-4. **Dal vivo su una copia**: due chat vere insieme, una di Claude Code e una di
+4. **Dal vivo, su note inventate** (non più una copia: Vibe manda a Mistral ciò che
+   legge): due chat vere insieme, una di Claude Code e una di
    Vibe, 30 collegamenti su 30 riusciti. Solo dopo si passa a `memoria-claude.db`.
+   *Claude e fra, 29-12.*
 
 Ci si ferma e si decide insieme dopo ogni passo. Se una soglia è rossa non si va
 avanti: si ripara, o si scrive qui perché si rinuncia.
@@ -304,3 +306,46 @@ lista a cui un altro ha appena aggiunto una riga perde quella riga come una `put
 **I limiti:** ogni cliente ricorda le ultime 512 note viste, in RAM. Se il gateway
 riparte la memoria di chi ha letto che cosa si perde, e finché non si rilegge vale
 la regola di prima.
+
+**29-12, passo 4, prima metà: da riga di comando.** Su note inventate, con
+`claude -p` e `vibe -p` veri.
+
+| | Soglia | Misurato |
+|---|---|---|
+| collegamenti, 15 chat di Claude e 15 di Vibe in due file parallele | 30 su 30 | 30 su 30 |
+| il gateway acceso da Vibe, che poi esce con un'altra chat collegata, 3 volte | nessuna fissata | ogni volta 1 errore dichiarato (-32001), poi si riprende in 2,1 secondi |
+
+**Vibe chiude il gateway che ha acceso.** Il pacchetto MCP per Python, che Vibe usa,
+su Windows mette ogni server in un gruppo che muore tutto insieme (un Job con
+KILL_ON_JOB_CLOSE) e non lascia uscire nessuno. È la previsione del §7, sull'agente
+che non ci aspettavamo: `claude -p` il gateway lo lascia vivo. Le note non si
+perdono e le altre chat lo riaccendono, ma ciò che vive in RAM riparte da zero:
+associazioni, calore, chi ha letto che cosa. Succede solo se l'ha acceso Vibe.
+
+**La protezione non corregge gli agenti.** Nelle 30 chat Vibe, senza ragionamento, a
+volte ha riscritto nella nota tutta la risposta di `get` invece del solo testo. Tre
+righe su 30 alla fine mancavano: due (v00, v02) le ha tolte una chat di Claude
+ripulendo quel testo, dopo averlo letto; la terza (v10) non è mai stata scritta,
+perché la guardia di Vibe ha negato la `put`. Nessuna è stata persa dalla lavagna. Con
+il ragionamento acceso e una richiesta più precisa, 12 chat: 12 righe su 12, nessuna
+doppia.
+
+**Prima del conteggio, Vibe da riga di comando non è partito in tre lanci**: due con
+"initialize failed: app-server closed", il terzo scaduto senza messaggio letto. Due
+erano in un'altra cartella, uno in questa. Nel lancio in questa cartella il ponte non
+c'entra per quanto si vede, ma la causa non è nota; poi 25 lanci di fila sono riusciti.
+
+**29-12, passo 4, seconda metà: le due app di Windows, provate da fra.** Una chat
+nell'app di Vibe e una in quella di Claude, aperte insieme sulla stessa lista: le tre
+righe aggiunte ci sono tutte. Chiudendo Vibe il gateway è morto nello stesso istante;
+alla domanda dopo il ponte di Claude l'ha riacceso, senza nessun errore nella chat. I
+programmi seguiti per tutta la prova: nessun `mcp_server` avviato da Vibe, le memorie
+vere non sono state toccate.
+
+**Una parola cambiata, e non dalla lavagna.** La lista è finita con "nuova" al posto
+di "uova". Nel file la parola era giusta: `get` risponde in JSON, dove l'a capo si
+scrive `\n`, e `latte\nuova` è stato letto "latte, nuova". L'ha fatto Claude Opus 5.6
+nell'app, che aveva scritto "uova" e si è corretto da solo in peggio, e l'aveva già
+fatto una chat di Vibe nel giro da 30 (v09), senza che la prova lo notasse: guardava
+solo le righe aggiunte. In tutto 2 scritture su 53. Il difetto non è del ponte: è nel
+modo in cui il server mostra il testo, e c'era anche prima. Da riparare a parte.
