@@ -17,6 +17,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "json.h"
 #include "motore.h"
 #include "mcp_server.h"
 #include "prefetch.h"
@@ -38,6 +39,11 @@ typedef struct ricerca ricerca_t;
  * versioni viste e' fissa, e 512 e' il tetto dichiarato (vedi il
  * commento in struct mcp_sessione). */
 #define MCP_VISTE_MAX         512
+
+/* [M25] chi riceve la nota in chiaro. Un nome solo perche' uno solo e' stato
+ * misurato: mistral-vibe con due blocchi peggiora, da 5 a 11 sbagliate su 15
+ * (didattica/preregistrazione-acapo.md). Un altro nome entra dopo una misura. */
+#define MCP_CHIARO_A          "claude-code"
 
 /* [L10] una voce della tabella delle viste: l'impronta FNV-1a a 64 bit
  * della chiave e quella della versione vista. I significati degli zeri
@@ -79,12 +85,18 @@ struct mcp_sessione {
      * piu' tempo lascia il posto e torna senza protezione. */
     mcp_vista_t viste[MCP_VISTE_MAX];
     uint64_t  viste_conto;      /* il contatore dietro `quando`          */
+    /* [M25] 1 = all'apertura si e' presentato come MCP_CHIARO_A: le note di
+     * piu' righe gli arrivano anche in chiaro. Zero per chi non dice niente */
+    int       in_chiaro;
 };
 
 struct mcp {
     motore_t *mo;
     uint64_t  richieste;
     uint64_t  byte_payload;
+    /* [M25] dove il verbo in corso lascia la nota in chiaro; NULL fuori da
+     * una tools/call, e per chi non la riceve */
+    jbuf_t   *chiaro;
     /* [P13] IL GRAFO APPRESO DALL'USO: chi e' stato toccato con chi. Vive
      * in RAM, come il calore [I14], e si riapprende al riavvio — dichiarato
      * in prefetch.h. Il turno da cui impara e' della sessione, qui sotto. */

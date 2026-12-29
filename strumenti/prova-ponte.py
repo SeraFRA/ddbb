@@ -19,6 +19,11 @@ Le prove del passo 2 di didattica/preregistrazione-ponte.md, coi loro numeri:
        corso risponde -32002 e poi riprende. Chiusa la chat che ha acceso la
        lavagna, le altre continuano con lo stesso gateway
 
+  T14  claude-code e mistral-vibe insieme sulla stessa lavagna, 1.000 letture a
+       testa mentre il gateway muore 4 volte: la nota in chiaro [M25] arriva
+       sempre al primo e mai al secondo, e il testo e' quello giusto
+       (didattica/preregistrazione-acapo.md)
+
 Uso: python strumenti/prova-ponte.py [T5 T6 ...]
      DDBB_BRIDGE, DDBB_GATEWAY, DDBB_BIN = i tre programmi (default in radice)
      EXIT 1 se una prova e' rossa
@@ -350,9 +355,49 @@ def t13(d):
                                  for c, x in zip(casi, esiti))
 
 
+def t14(d):
+    db, valore = d / "t14.db", "latte\nuova\n"
+    chiaro = "\nvalue as plain text:\n" + valore
+    pronti = threading.Barrier(3)
+
+    def cliente(nome, attesi):
+        giuste = 0
+        with ponte(db, 5) as p:
+            p.manda(json.dumps({
+                "jsonrpc": "2.0", "id": 1, "method": "initialize",
+                "params": {"clientInfo": {"name": nome, "version": "1"}}}))
+            p.leggi()
+            p("put", key="lista", value=valore)
+            for i in range(1000):
+                if i % 200 == 199:        # qui il gateway muore, a riposo
+                    pronti.wait(LIMITE)
+                    pronti.wait(LIMITE)
+                p.manda(riga("get", i, key="lista"))
+                r = p.leggi()
+                testi = [b["text"] for b in r["result"]["content"]]
+                giuste += (r["id"] == i and testi[1:] == attesi and
+                           json.loads(testi[0])["value"] == valore)
+        return giuste
+
+    with ThreadPoolExecutor(2) as e:
+        claude = e.submit(cliente, "claude-code", [chiaro])
+        vibe = e.submit(cliente, "mistral-vibe", [])
+        padroni = set()
+        for _ in range(5):
+            pronti.wait(LIMITE)
+            padroni.add(pid_di(db))
+            if len(padroni) < 5:
+                segnale(pid_di(db), "uccidi")
+                time.sleep(0.3)
+            pronti.wait(LIMITE)
+        s = claude.result(), vibe.result(), len(padroni) - 1
+    return s == (1000, 1000, 4), "claude-code %d, mistral-vibe %d su 1000; " \
+        "ripartenze %d" % s
+
+
 def main(argv):
     prove = {"T5": t5, "T6": t6, "T7": t7, "T9": t9, "T13": t13,
-             "T10": t10}
+             "T14": t14, "T10": t10}
     if any(a not in prove for a in argv):
         print(__doc__)
         return 2

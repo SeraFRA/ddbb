@@ -10,6 +10,8 @@
  *
  * IL CONTRATTO (didattica/preregistrazione-ponte.md):
  *  [L11] Porta le righe e basta: le risposte passano senza essere toccate.
+ *        Una riga la ripete: l'`initialize` del client, quando la lavagna e'
+ *        ripartita. Chi parla lo sa la sessione [M25], e quella e' nuova.
  *  [L12] Accende la lavagna se e' spenta. Se piu' ponti ci provano insieme
  *        decide il lucchetto [I11]. Entro 5 secondi risponde o dice perche'.
  *  [L13] Sa con chi parla: il segno nel file-porta e quello nel saluto
@@ -60,6 +62,8 @@ typedef struct {
     char        gateway[PERCORSO_MAX];
 
     gateway_cliente_t cl;             /* fd < 0 = non collegato             */
+    char  *apertura;                  /* l'ultima initialize, col newline   */
+    size_t apertura_len;
 
     uint32_t porta_no;                /* l'ultima coppia che ha fallito     */
     char     segno_no[GATEWAY_SEGNO_MAX];
@@ -221,6 +225,17 @@ static void avvia_gateway(ponte_t *p)
 
 /* -------------------------------------------------------- il collegamento */
 
+/* la lavagna e' ripartita: si ripete chi e' il client, e la risposta non si
+ * inoltra perche' lui l'ha gia' avuta. 0 = fatto, o niente da ripetere */
+static int ripresenta(ponte_t *p)
+{
+    char riga[1024];
+    if (!p->apertura)
+        return 0;
+    return gateway_cliente_scrivi(&p->cl, p->apertura, p->apertura_len) == 0 &&
+           gateway_cliente_leggi(&p->cl, riga, sizeof riga) == 1 ? 0 : -1;
+}
+
 /* [L13] bussa e chiede il segno. 1 = e' la nostra lavagna, collegati. */
 static int saluta(ponte_t *p, uint32_t porta, const char *segno)
 {
@@ -241,7 +256,7 @@ static int saluta(ponte_t *p, uint32_t porta, const char *segno)
         nostra = suo && strcmp(suo, segno) == 0;
         json_libera(v);
     }
-    if (!nostra) {
+    if (!nostra || ripresenta(p) != 0) {
         gateway_cliente_chiudi(&p->cl);
         return 0;
     }
@@ -340,6 +355,16 @@ static int porta_riga(ponte_t *p, char *riga, size_t len, char *risposta,
         ok = gateway_cliente_leggi(&p->cl, risposta, cap) == 1;
         if (ok)
             rispondi(risposta, strlen(risposta));
+        const char *metodo = v ? json_str(json_get(v, "method"), NULL) : NULL;
+        if (ok && metodo && strcmp(metodo, "initialize") == 0) {
+            char *copia = malloc(len + 1);
+            if (copia) {
+                memcpy(copia, riga, len + 1);
+                free(p->apertura);
+                p->apertura = copia;
+                p->apertura_len = len + 1;
+            }
+        }
     }
     if (!ok) {
         /* [L14] partita, e poi il silenzio: puo' essere stata eseguita */
@@ -446,6 +471,7 @@ int main(int argc, char **argv)
         }
     }
     gateway_cliente_chiudi(&p.cl);
+    free(p.apertura);
     free(riga);
     free(risposta);
     return esito;

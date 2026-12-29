@@ -68,6 +68,18 @@ A verb's payload is a **JSON string** nested inside the MCP envelope:
   "text":"{\"key\":\"nota/prova\",\"value\":\"hello\"}"}]}}
 ```
 
+**The first block is the payload, always.** Claude Code gets a second one: if
+`initialize` carries `clientInfo.name` = `claude-code` and the answer is **one whole
+note with at least one line break** (`get`, `describe`, `open`, or the `value` of a
+write refused with `-32003`), a second text block follows, with the same note as
+plain text after the line `value as plain text:`. In JSON a line break is `\n`, and
+the model sometimes read `latte\nuova` as "nuova" and wrote it back that way.
+
+Every other client gets one block, as before. It is one name because one was
+measured: Mistral Vibe parses the answer with a script and does worse with two
+blocks. Lists, truncated values, one-line notes, and replies that would exceed
+64 KiB keep one block for Claude Code too.
+
 `isError: true` is added when the *call* failed in a way the model must see as
 a failure (dirty argument, verb not in this mode, write refused). Inside the
 payload, the verb's own `error` object carries the teaching message. The two

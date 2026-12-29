@@ -1501,3 +1501,31 @@ spezzata in due.
 
 Lezione: **un protocollo che perdona le righe sbagliate esegue quelle nascoste in
 mezzo.** L'errore cortese va bene con chi ha gia' parlato la lingua giusta.
+
+## 29-12-2026 — «uova» diventava «nuova»
+
+Fra prova la lavagna con due chat vere e trova "nuova" in una lista della spesa.
+Nel file c'era "uova". La risposta viaggia in JSON, l'a capo si scrive `\n`, e il
+modello legge `latte\nuova`: a volte ci vede "nuova", e quando riscrive la nota
+l'errore entra in memoria. Claude Opus l'aveva scritta giusta e si e' corretto in
+peggio. C'era dal primo giorno, con ogni nota di piu' righe.
+
+Perche' nessun gate lo vedeva: tutti i banchi leggono il JSON con un parser, che
+l'a capo lo capisce. Chi sbaglia e' il lettore che il parser non ce l'ha. E la prova
+con trenta chat, il giorno prima, controllava solo le righe aggiunte: il primo
+"nuova" era gia' li', stampato, e non l'ha guardato nessuno.
+
+Fix nel commit che porta questa voce: un secondo blocco con la nota in chiaro
+[M25], e il primo identico. Su 100 note trappola Haiku passa da 25 sbagliate a 6. Il
+rimedio piu' ovvio, un avviso nella descrizione del verbo, peggiorava: 0 giuste su
+16. Soglie e misure in `preregistrazione-acapo.md`.
+
+Il primo tentativo mandava i due blocchi a tutti, e Vibe peggiorava: da 5 a 11
+sbagliate su 15. Vibe non legge la risposta, scrive un programma che la apre, e due
+blocchi incollati non sono piu' JSON: ricopiava nella nota la risposta intera. L'ha
+fermato la soglia su Vibe, scritta prima del codice. Ora il secondo blocco parte solo
+per chi si presenta come `claude-code`, e il ponte ripete il nome quando la lavagna
+riparte: senza, Claude tornava alla forma vecchia senza un segno (gate T14).
+
+Lezione: **un formato giusto per il parser puo' essere sbagliato per chi legge.** E chi
+legge non e' uno solo: ogni agente si misura, non si deduce da un altro.

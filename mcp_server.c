@@ -1084,6 +1084,27 @@ static void taglia(size_t valore_len, size_t byte_max,
     }
 }
 
+/* [M25] LA NOTA IN CHIARO. In JSON l'a capo si scrive `\n`, e una nota con
+ * "latte" e sotto "uova" arriva al modello come latte\nuova: qualcuno ci
+ * legge "nuova", riscrive la nota, e l'errore entra in memoria (dal vivo 2
+ * scritture su 53, didattica/preregistrazione-acapo.md). Chi restituisce UNA
+ * nota intera con almeno un a capo la lascia qui: `mcp_gestisci` la spedisce
+ * in un secondo blocco di testo, dopo il JSON che resta quello di sempre.
+ * Solo a chi si presenta come MCP_CHIARO_A: Vibe scrive un programma che apre
+ * la risposta, e due blocchi incollati non sono piu' JSON.
+ * Si COPIA, perche' `v` sta nell'arena e dopo si puo' chiamare il motore. Se
+ * la memoria manca il blocco non parte: e' un aiuto, non la risposta. */
+static void nota_in_chiaro(mcp_t *s, const uint8_t *v, size_t len)
+{
+    if (!s->chiaro || s->chiaro->p || !memchr(v, '\n', len) ||
+        jbuf_init(s->chiaro) != 0)
+        return;
+    /* l'a capo in testa: c'e' un cliente che incolla i blocchi senza niente
+     * in mezzo, e la nota si attaccherebbe alla graffa */
+    JBUF_LIT(s->chiaro, "\nvalue as plain text:\n");
+    jbuf_add(s->chiaro, (const char *)v, len);
+}
+
 /* la voce col taglio ESPLICITO: serve al budget [M13], che cerca il
  * mostra piu' lungo che sta nel buffer — il troncamento si dichiara
  * SEMPRE, con la dimensione totale che dice quanto resta */
@@ -1350,6 +1371,7 @@ static int scrittura_rifiutata(mcp_t *s, const char *chiave, size_t kl,
     JBUF_LIT(out, "\"}");
     /* ora il cliente ha visto il valore di adesso: la prossima put passa */
     vista_nota(s, chiave, kl, adesso, vl);
+    nota_in_chiaro(s, adesso, vl);      /* [M25] il testo su cui unire */
     return 1;
 }
 
@@ -1464,6 +1486,7 @@ int tool_get(mcp_t *s, const jval_t *arg, jbuf_t *out)
     r.confidenza = 1.0;                  /* l'esatto non mente [M3]   */
     scrivi_item(out, &r, 0);
     vista_nota(s, chiave, kl, v, vl);   /* [L10] il valore e' intero */
+    nota_in_chiaro(s, v, vl);           /* [M25] */
     return 0;
 }
 
@@ -1555,8 +1578,10 @@ int tool_tutto_di(mcp_t *s, const jval_t *arg, jbuf_t *out)
     taglia(vl, (size_t)bd, &mostra, &troncato);
     /* [L10] qui e non in fondo: `v` sta nell'arena, e sotto si chiama ancora
      * il motore. Un valore troncato non aggiorna niente */
-    if (!troncato)
+    if (!troncato) {
         vista_nota(s, chiave, kl, v, vl);
+        nota_in_chiaro(s, v, vl);       /* [M25] */
+    }
     uint32_t morte = 0;
     int ha_scadenza = motore_scadenza(s->mo, chiave, kl, &morte) ==
                       MOTORE_OK;
@@ -3378,8 +3403,10 @@ int tool_apri(mcp_t *s, const jval_t *arg, jbuf_t *out)
     JBUF_LIT(out, "}");
     /* [L10] solo se il valore e' arrivato INTERO, e sulla chiave RISOLTA
      * (quella chiesta quando l'apertura e' diretta) */
-    if (!troncato)
+    if (!troncato) {
         vista_nota(s, chiave_vera, chiave_vera_len, v, vl);
+        nota_in_chiaro(s, v, vl);       /* [M25] */
+    }
     return 0;
 }
 
@@ -3599,10 +3626,16 @@ static void scrivi_tools_list(const mcp_t *s, jbuf_t *b)
     JBUF_LIT(b, "]}");
 }
 
-/* l'involucro di tools/call: il payload viaggia come testo [M2] */
-static void scrivi_result_tool(jbuf_t *b, const jval_t *id,
-                               const char *payload, size_t plen,
-                               int is_error)
+/* [M25] oltre questa riga il secondo blocco non parte: Claude Code taglia le
+ * risposte lunghe (25.000 token se nessuno lo cambia), e una nota che prima
+ * arrivava intera deve arrivare intera ancora. */
+#define CHIARO_RIGA_MAX (64u * 1024u)
+
+/* l'involucro di tools/call: il payload viaggia come testo [M2]; `chiaro`
+ * e' la nota in chiaro [M25], o NULL. Torna i byte di testo spediti. */
+static size_t scrivi_result_tool(jbuf_t *b, const jval_t *id,
+                                 const char *payload, size_t plen,
+                                 int is_error, const jbuf_t *chiaro)
 {
     JBUF_LIT(b, "{\"jsonrpc\":\"2.0\",\"id\":");
     json_scrivi(b, id);
@@ -3611,7 +3644,18 @@ static void scrivi_result_tool(jbuf_t *b, const jval_t *id,
         JBUF_LIT(b, "\"isError\":true,");
     JBUF_LIT(b, "\"content\":[{\"type\":\"text\",\"text\":\"");
     jbuf_testo(b, payload, plen);
+    size_t spediti = plen;
+    if (chiaro && chiaro->p && !chiaro->rotto) {
+        size_t segno = b->n;
+        JBUF_LIT(b, "\"},{\"type\":\"text\",\"text\":\"");
+        jbuf_testo(b, chiaro->p, chiaro->n);
+        if (b->n > CHIARO_RIGA_MAX)
+            b->n = segno;                /* troppo lunga: come prima      */
+        else
+            spediti += chiaro->n;
+    }
     JBUF_LIT(b, "\"}]}}");
+    return spediti;
 }
 
 int mcp_gestisci(mcp_t *s, const char *richiesta, size_t len,
@@ -3650,6 +3694,10 @@ int mcp_gestisci(mcp_t *s, const char *richiesta, size_t len,
         } else if (!id) {
             /* notifica: accettata, nessuna risposta e' la risposta */
         } else if (strcmp(metodo, "initialize") == 0) {
+            /* [M25] il nome vale per questa sessione, e l'ultimo vince */
+            const char *chi = json_str(json_get(json_get(params,
+                                       "clientInfo"), "name"), NULL);
+            s->ses->in_chiaro = chi && strcmp(chi, MCP_CHIARO_A) == 0;
             /* [S7] il modo viaggia nel saluto: chi si collega sa subito
              * quale promessa sta comprando, senza una chiamata in piu' */
             JBUF_LIT(&b, "{\"jsonrpc\":\"2.0\",\"id\":");
@@ -3690,8 +3738,8 @@ int mcp_gestisci(mcp_t *s, const char *richiesta, size_t len,
                                     " be written");
                 } else {
                     payload_errore_profilo(s, &payload, nome);
-                    scrivi_result_tool(&b, id, payload.p, payload.n, 1);
-                    s->byte_payload += payload.n;
+                    s->byte_payload += scrivi_result_tool(
+                        &b, id, payload.p, payload.n, 1, NULL);
                     jbuf_libera(&payload);
                 }
             } else if (!t) {
@@ -3705,10 +3753,13 @@ int mcp_gestisci(mcp_t *s, const char *richiesta, size_t len,
                                    "memory: the tool could not even"
                                    " begin");
                 } else {
+                    jbuf_t chiaro = { NULL, 0, 0, 0 };
+                    s->chiaro = s->ses->in_chiaro ? &chiaro : NULL;
                     int is_error = t->gira(s, args, &payload);
-                    scrivi_result_tool(&b, id, payload.p, payload.n,
-                                       is_error);
-                    s->byte_payload += payload.n;
+                    s->chiaro = NULL;
+                    s->byte_payload += scrivi_result_tool(
+                        &b, id, payload.p, payload.n, is_error, &chiaro);
+                    jbuf_libera(&chiaro);
                     jbuf_libera(&payload);
                 }
             }

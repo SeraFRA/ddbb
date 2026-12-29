@@ -36,6 +36,14 @@ This section fills with the next work; the released history stays below, dated.
 
 ### Fixed
 
+- **Claude Code reads a line break as the letter "n" less often.** In JSON `latte` and
+  `uova` on two lines travel as `latte\nuova`, and a model may write back "nuova".
+  Now `get`, `describe`, `open` and a refused write add a second text block with the
+  note as plain text, when it has more than one line. On 100 notes full of such
+  words, Claude Haiku 5.5 got 25 wrong before and 6 after. Only a client that calls
+  itself `claude-code` gets it; the others get the same bytes as before, because
+  Mistral Vibe did worse with two blocks. Gate `[M25]`, and T14 in
+  `strumenti/prova-ponte.py`.
 - **Two clients no longer erase each other's additions.** A `put` or `delete` on a
   note that changed after the client last saw it is refused with code `-32003`, and
   the answer carries the new text to merge. A client alone is never refused. Gate:

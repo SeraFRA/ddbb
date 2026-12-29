@@ -106,6 +106,8 @@ gateway if it is off.
 - **It checks who is there** [L13]: `<db>.porta` carries a random mark under the
   port, and the gateway repeats it when greeted. A stale file cannot send your
   notes to another program.
+- **It says again who you are**: when the gateway restarts, the bridge repeats your
+  `initialize`, because the answers depend on the client's name (`docs/wire.md`).
 - **It does not pretend** [L14]: if the gateway dies during a request, the answer
   is error `-32001`, outcome unknown, and the request is **not** sent again. Read
   before writing. If the gateway cannot be reached the error is `-32002` and

@@ -149,8 +149,11 @@ def chiamate(file):
             elif p.get("type") == "tool_result" and \
                     p.get("tool_use_id") in aperte:
                 t, v, a = aperte.pop(p["tool_use_id"])
+                # il primo blocco: il secondo e' la nota in chiaro [M25]
+                b = p.get("content")
                 try:
-                    r = json.loads(testo(p.get("content")))
+                    r = json.loads(testo(b if isinstance(b, str)
+                                         else (b or [])[:1]))
                 except ValueError:
                     r = None
                 yield t, v, a, r

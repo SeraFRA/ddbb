@@ -5048,6 +5048,112 @@ int main(void)
                " dichiarati\n");
     }
 
+    printf("\n[M25] la nota in chiaro: un a capo non si legge come una n...\n");
+    {
+        mcp_t *st = mcp_apri(NULL, 1, NULL);
+        mcp_sessione_t *altra = mcp_sessione_apri();
+        if (!st || !altra)
+            return 1;
+        size_t grande = 90000;           /* 180000 byte: raddoppiata sfora */
+        char *req = malloc(grande * 3 + 200);
+        if (!req)
+            return 1;
+        /* a mano: il buffer di tool() e' per richieste piccole */
+        size_t n = (size_t)sprintf(req, "{\"jsonrpc\":\"2.0\",\"id\":1,"
+            "\"method\":\"tools/call\",\"params\":{\"name\":\"put\","
+            "\"arguments\":{\"key\":\"grande\",\"value\":\"");
+        for (size_t i = 0; i < grande; i++)
+            n += (size_t)sprintf(req + n, "%s", i % 2 ? "\\n" : "x");
+        sprintf(req + n, "\"}}}");
+        json_libera(chiama(st, req));
+        free(req);
+        json_libera(tool(st, "put", "{\"key\":\"n/lista\",\"value\":"
+                                    "\"latte\\nuova \\\"6\\\"\\n\"}"));
+        json_libera(tool(st, "put", "{\"key\":\"n/riga\",\"value\":\"uova\"}"));
+        const char *lista = "\nvalue as plain text:\nlatte\nuova \"6\"\n";
+        /* verbo, argomenti, il secondo blocco atteso (NULL = non c'e') */
+        const char *casi[][3] = {
+            { "get",      "{\"key\":\"n/lista\"}", lista },
+            { "describe", "{\"key\":\"n/lista\"}", lista },
+            { "describe", "{\"key\":\"n/lista\",\"byte_max\":7}", NULL },
+            { "peek",     "{\"key\":\"n/lista\"}", NULL },
+            { "range",    "{\"from\":\"n/\",\"to\":\"n/z\"}", NULL },
+            { "get",      "{\"key\":\"n/riga\"}",  NULL },
+            { "get",      "{\"key\":\"n/niente\"}", NULL },
+            { "exists",   "{\"keys\":[\"grande\"]}", NULL },
+            { "get",      "{\"key\":\"grande\"}",  NULL },
+            /* un altro ha cambiato la nota: il rifiuto porta il testo */
+            { "put",      "{\"key\":\"n/lista\",\"value\":\"mia\"}",
+              "\nvalue as plain text:\nlatte\nuova\nmele\n" },
+            { "open",     "{\"key\":\"lista\"}",
+              "\nvalue as plain text:\nlatte\nuova\nmele\n" },
+        };
+        /* chi si presenta come claude-code, e solo lui */
+        json_libera(chiama(st, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":"
+            "\"initialize\",\"params\":{\"clientInfo\":{\"name\":"
+            "\"claude-code\",\"version\":\"1\"}}}"));
+        for (size_t i = 0; i < sizeof casi / sizeof casi[0]; i++) {
+            if (strcmp(casi[i][0], "put") == 0) {
+                mcp_sessione_usa(st, altra);
+                json_libera(tool(st, "put", "{\"key\":\"n/lista\",\"value\":"
+                                            "\"latte\\nuova\\nmele\\n\"}"));
+                mcp_sessione_usa(st, NULL);
+            }
+            if (strcmp(casi[i][0], "open") == 0)
+                mcp_modo_imposta(st, MCP_MODO_SMALL);
+            char r[256];
+            snprintf(r, sizeof r, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":"
+                     "\"tools/call\",\"params\":{\"name\":\"%s\","
+                     "\"arguments\":%s}}", casi[i][0], casi[i][1]);
+            jval_t *risp = chiama(st, r);
+            json_libera(payload_di(risp));   /* il primo e' JSON, sempre */
+            const jval_t *c = json_get(json_get(risp, "result"), "content");
+            const char *t2 = c->n > 1
+                ? json_str(json_get(c->figli[1], "text"), NULL) : NULL;
+            const char *atteso = casi[i][2];
+            if (c->n != (atteso ? 2u : 1u) ||
+                (atteso && (!t2 || strcmp(t2, atteso) != 0))) {
+                fprintf(stderr, "GATE [M25] ROTTO: %s %s, %zu blocchi, il"
+                                " secondo: %s\n", casi[i][0], casi[i][1],
+                        c->n, t2 ? t2 : "(manca)");
+                return 1;
+            }
+            json_libera(risp);
+        }
+        /* lo stesso server, un altro nome: la risposta di sempre. NULL = una
+         * sessione che non ha detto chi e' */
+        mcp_modo_imposta(st, MCP_MODO_DETERMINISTICO);
+        const char *nomi[] = { NULL, "claude-code", "mistral-vibe",
+                               "claude-code-2", "Claude-Code", "",
+                               "claude-code" };
+        mcp_sessione_usa(st, altra);
+        for (size_t i = 0; i < sizeof nomi / sizeof nomi[0]; i++) {
+            char r[256];
+            snprintf(r, sizeof r, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":"
+                     "\"initialize\",\"params\":{\"clientInfo\":{\"name\":"
+                     "\"%s\"}}}", nomi[i] ? nomi[i] : "");
+            if (nomi[i])
+                json_libera(chiama(st, r));
+            jval_t *risp = chiama(st, "{\"jsonrpc\":\"2.0\",\"id\":1,"
+                "\"method\":\"tools/call\",\"params\":{\"name\":\"get\","
+                "\"arguments\":{\"key\":\"n/lista\"}}}");
+            size_t n2 = json_get(json_get(risp, "result"), "content")->n;
+            json_libera(risp);
+            if (n2 != (nomi[i] && strcmp(nomi[i], "claude-code") == 0
+                       ? 2u : 1u)) {
+                fprintf(stderr, "GATE [M25] ROTTO: a \"%s\" %zu blocchi\n",
+                        nomi[i] ? nomi[i] : "(nessun nome)", n2);
+                return 1;
+            }
+        }
+        mcp_sessione_usa(st, NULL);
+        mcp_sessione_chiudi(altra);
+        mcp_chiudi(st);
+        printf("     %zu casi: c'e' quando la nota e' una, intera e di piu'"
+               " righe; %zu nomi: solo a claude-code\n",
+               sizeof casi / sizeof casi[0], sizeof nomi / sizeof nomi[0]);
+    }
+
     printf("\nTUTTI I GATE VERDI: il motore e' uno strumento onesto.\n");
     return salti_riepiloga();       /* SALTATI: ... e, con
                                      * DDBB_GATES_STRICT=1, l'EXIT */
